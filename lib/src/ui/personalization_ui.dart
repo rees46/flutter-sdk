@@ -21,7 +21,9 @@ export 'components/personalization_toggle.dart';
 export 'components/personalization_radio.dart';
 export 'components/personalization_radio_with_label.dart';
 export 'components/personalization_loader.dart';
+export 'components/personalization_progress_bar.dart';
 export 'components/personalization_empty_state.dart';
+export 'components/personalization_state.dart';
 export 'components/personalization_button.dart';
 export 'components/personalization_button_group.dart';
 export 'components/personalization_input_field.dart';
@@ -60,6 +62,9 @@ export 'components/personalization_instant_search.dart';
 export 'components/personalization_filters.dart';
 export 'components/personalization_catalog.dart';
 export 'components/personalization_toast.dart';
+export 'components/personalization_modal_bar.dart'
+    hide PersonalizationModalBarSurface;
+export 'components/personalization_alert_bar.dart';
 // Кодировщик Code 128 (personalization_code128.dart) не экспортируется — это
 // внутренность штрихкода.
 export 'components/personalization_barcode.dart';
