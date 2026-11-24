@@ -34,8 +34,8 @@ class PersonalizationRadioWithLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = PersonalizationTheme.of(context);
     final colors = theme.colors;
-    final (double fontSize, double? letterSpacing) = switch (size) {
-      PersonalizationRadioWithLabelSize.md => (16, null),
+    final (double fontSize, double letterSpacing) = switch (size) {
+      PersonalizationRadioWithLabelSize.md => (16, 0),
       PersonalizationRadioWithLabelSize.sm => (14, 0.05),
     };
     final enabled = !disabled && onSelected != null;
