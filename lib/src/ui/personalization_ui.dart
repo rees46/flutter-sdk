@@ -25,6 +25,9 @@ export 'components/personalization_empty_state.dart';
 export 'components/personalization_button.dart';
 export 'components/personalization_button_group.dart';
 export 'components/personalization_input_field.dart';
+export 'components/personalization_field_label.dart'
+    hide personalizationFieldTextStyle;
+export 'components/personalization_field_message.dart';
 export 'components/personalization_title.dart';
 export 'components/personalization_link.dart';
 export 'components/personalization_accordion.dart';

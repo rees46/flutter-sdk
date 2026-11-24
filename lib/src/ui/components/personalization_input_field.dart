@@ -1,25 +1,38 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart'
     show InputDecoration, Material, MaterialType, TextField;
-import 'package:flutter/services.dart' show TextInputAction;
+import 'package:flutter/services.dart'
+    show FilteringTextInputFormatter, TextInputAction, TextInputType;
 import 'package:flutter/widgets.dart';
 
 import '../personalization_colors.dart';
 import '../personalization_theme.dart';
 import '../personalization_icons.dart';
+import 'personalization_field_label.dart';
+import 'personalization_field_message.dart';
 
 /// Размер поля ввода.
 enum PersonalizationInputFieldSize { lg, md, sm }
 
 /// Тип поля ввода.
-enum PersonalizationInputFieldType { search, input, select }
+///
+/// - [number] — число с кнопками минус и плюс, см. [PersonalizationInputField.min],
+///   [PersonalizationInputField.max], [PersonalizationInputField.step];
+/// - [password] — скрытый текст, иконка справа показывает и прячет его.
+enum PersonalizationInputFieldType { search, input, select, number, password }
 
 /// Поле ввода дизайн-системы.
 ///
 /// Источник: Figma Mobile SDK UI Kit, секция Input (167:3746), фрейм Input Field (205:10194).
-/// Матрица: 3 размера x 4 состояния x 3 типа.
+/// Матрица: 3 размера x 5 состояний x 4 типа; тип password собран на тех же размерах.
 ///
-/// Состояния из макета не задаются снаружи, а выводятся из самого поля:
-/// Default — пусто, Filled — есть текст, Focus — поле в фокусе, Disabled — [enabled].
+/// Состояния из макета не задаются снаружи, а выводятся из самого поля: Default — пусто,
+/// Filled — есть текст, Focus — поле в фокусе, Disabled — [enabled]. Danger — [danger]:
+/// рамка, подпись и сообщение Semantic/Danger, и в фокусе тоже.
+///
+/// Над полем — подпись [label], под ним — сообщение [message]; без них поле рисуется
+/// одно.
 ///
 /// Иконки отдаются путями к SVG-ассетам: пакет не рисует SVG сам,
 /// отрисовку выбирает потребитель через [iconBuilder].
@@ -46,7 +59,19 @@ class PersonalizationInputField extends StatefulWidget {
     this.onClear,
     this.onSelectTap,
     this.iconBuilder,
-  });
+    this.label,
+    this.message,
+    this.danger = false,
+    this.min,
+    this.max,
+    this.step = 1,
+    this.onNumberChanged,
+    this.clearLabel = 'Clear',
+    this.decreaseLabel = 'Decrease',
+    this.increaseLabel = 'Increase',
+    this.showPasswordLabel = 'Show password',
+    this.hidePasswordLabel = 'Hide password',
+  }) : assert(step > 0);
 
   final TextEditingController? controller;
   final String? placeholder;
@@ -63,6 +88,35 @@ class PersonalizationInputField extends StatefulWidget {
 
   /// Нажатие на поле у типа Select: список открывает потребитель.
   final VoidCallback? onSelectTap;
+
+  /// Подпись над полем. `null` — без подписи.
+  final String? label;
+
+  /// Сообщение под полем: подсказка или, при [danger], ошибка. `null` — без него.
+  final String? message;
+
+  /// Ошибка в поле. Недоступное поле ([enabled] `false`) её не показывает.
+  final bool danger;
+
+  /// Границы числа у типа Number: у границы кнопка гаснет, введённое вне границ
+  /// приводится к ним, когда ввод закончен.
+  final num? min;
+  final num? max;
+
+  /// На сколько кнопки типа Number меняют число.
+  final num step;
+
+  /// Число типа Number изменилось — кнопкой или вводом. [onChanged] зовётся тоже.
+  /// Пустое поле и недописанное число сюда не приходят.
+  final ValueChanged<num>? onNumberChanged;
+
+  /// Подписи кнопок-иконок для скринридера: крестик Search, минус и плюс Number, иконка
+  /// Password (по тому, что она сделает).
+  final String clearLabel;
+  final String decreaseLabel;
+  final String increaseLabel;
+  final String showPasswordLabel;
+  final String hidePasswordLabel;
 
   /// Как нарисовать иконку заданного размера и цвета из ассета. Не задан —
   /// место под иконку остаётся пустым, но отступы сохраняются.
@@ -83,9 +137,16 @@ class _PersonalizationInputFieldState extends State<PersonalizationInputField> {
   late final TextEditingController _controller =
       widget.controller ?? TextEditingController();
   final FocusNode _focusNode = FocusNode();
+
+  /// Поле остаётся тем же, когда над или под ним появляется текст: ошибка приходит во
+  /// время ввода, и терять из-за неё фокус нельзя.
+  final GlobalKey _fieldKey = GlobalKey();
   bool _focused = false;
+  bool _revealed = false;
 
   bool get _ownsController => widget.controller == null;
+
+  bool get _danger => widget.danger && widget.enabled;
 
   @override
   void initState() {
@@ -103,19 +164,54 @@ class _PersonalizationInputFieldState extends State<PersonalizationInputField> {
     super.dispose();
   }
 
-  void _onFocusChanged() => setState(() => _focused = _focusNode.hasFocus);
+  void _onFocusChanged() {
+    if (!_focusNode.hasFocus) _normalizeNumber();
+    setState(() => _focused = _focusNode.hasFocus);
+  }
 
   void _onTextChanged() => setState(() {});
 
   @override
   Widget build(BuildContext context) {
+    final field = KeyedSubtree(key: _fieldKey, child: _field(context));
+    final label = widget.label;
+    final message = widget.message;
+    if (label == null && message == null) return field;
+
+    final state = !widget.enabled
+        ? PersonalizationFieldState.disabled
+        : _danger
+        ? PersonalizationFieldState.danger
+        : PersonalizationFieldState.normal;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        if (label != null)
+          // Скринридер читает подпись у самого поля.
+          ExcludeSemantics(
+            child: PersonalizationFieldLabel(
+              text: label,
+              size: widget.size,
+              state: state,
+            ),
+          ),
+        field,
+        if (message != null)
+          PersonalizationFieldMessage(
+            text: message,
+            size: widget.size,
+            state: state,
+          ),
+      ],
+    );
+  }
+
+  Widget _field(BuildContext context) {
     final theme = PersonalizationTheme.of(context);
     final colors = theme.colors;
     final metrics = _inputMetrics[widget.size]!;
     final filled = _controller.text.isNotEmpty;
-    final foreground = filled && widget.enabled
-        ? colors.textPrimary
-        : colors.textHint;
 
     final style = TextStyle(
       fontSize: metrics.fontSize,
@@ -124,22 +220,16 @@ class _PersonalizationInputFieldState extends State<PersonalizationInputField> {
       fontWeight: FontWeight.w400,
       fontFamily: theme.fontFamily.familyFor(FontWeight.w400),
       package: theme.fontFamily.package,
-      color: foreground,
+      color: filled && widget.enabled ? colors.textPrimary : colors.textHint,
     );
 
-    // Крестик — это очистка, поэтому он появляется только когда есть что чистить.
-    final String? endAsset;
-    switch (widget.type) {
-      case PersonalizationInputFieldType.select:
-        endAsset = PersonalizationIcons.angleDown;
-      case PersonalizationInputFieldType.search:
-        endAsset = filled && widget.enabled ? PersonalizationIcons.cross : null;
-      case PersonalizationInputFieldType.input:
-        endAsset = null;
-    }
+    // Рамка добавляется к размеру сверх отступов, поэтому отступ уменьшен на её
+    // толщину: иначе поле выходит на 2px выше макета.
+    final double inset = metrics.paddingVertical - _border;
+    final start = _start(context, colors, metrics, inset);
+    final end = _end(context, colors, metrics, inset);
 
     final field = Container(
-      padding: _padding(metrics),
       decoration: BoxDecoration(
         color: widget.enabled
             ? colors.backgroundInput
@@ -148,7 +238,11 @@ class _PersonalizationInputFieldState extends State<PersonalizationInputField> {
           theme.radius.resolve(metrics.radius),
         ),
         border: Border.all(
-          color: _focused && widget.enabled
+          color: !widget.enabled
+              ? colors.lineInput
+              : _danger
+              ? colors.semanticDanger
+              : _focused
               ? colors.lineInputFocus
               : colors.lineInput,
           width: _border,
@@ -157,33 +251,183 @@ class _PersonalizationInputFieldState extends State<PersonalizationInputField> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: <Widget>[
-          if (widget.type == PersonalizationInputFieldType.search) ...<Widget>[
-            // В макете иконка идёт в цвет текста: серая в Default и Disabled, тёмная в Filled.
-            _icon(context, PersonalizationIcons.magnifier, metrics, foreground),
-            const SizedBox(width: 8),
-          ],
-          Expanded(child: _body(style, colors)),
-          if (endAsset != null) ...<Widget>[
-            const SizedBox(width: 8),
-            GestureDetector(
-              onTap: widget.type == PersonalizationInputFieldType.search
-                  ? _clear
-                  : widget.onSelectTap,
-              child: _icon(context, endAsset, metrics, foreground),
+          ?start,
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(
+                left: start == null ? _textInset(metrics) - _border : 0,
+                right: end == null ? _textInset(metrics) - _border : 0,
+                top: inset,
+                bottom: inset,
+              ),
+              child: _body(style, colors),
             ),
-          ],
+          ),
+          ?end,
         ],
       ),
     );
 
     // Select — не поле ввода: список открывает потребитель по нажатию на всю строку.
     if (widget.type == PersonalizationInputFieldType.select) {
-      return GestureDetector(
-        onTap: widget.enabled ? widget.onSelectTap : null,
-        child: field,
+      return Semantics(
+        container: true,
+        button: true,
+        enabled: widget.enabled,
+        label: widget.label,
+        child: GestureDetector(
+          onTap: widget.enabled ? widget.onSelectTap : null,
+          child: field,
+        ),
       );
     }
     return field;
+  }
+
+  /// Отступ текста от края поля, у которого нет иконки.
+  double _textInset(_InputMetrics metrics) => switch (widget.type) {
+    PersonalizationInputFieldType.search ||
+    PersonalizationInputFieldType.number => metrics.paddingVertical,
+    PersonalizationInputFieldType.input => metrics.paddingInput,
+    PersonalizationInputFieldType.select ||
+    PersonalizationInputFieldType.password => metrics.paddingSelectStart,
+  };
+
+  /// Иконка перед текстом вместе с отступами.
+  Widget? _start(
+    BuildContext context,
+    PersonalizationColors colors,
+    _InputMetrics metrics,
+    double inset,
+  ) => switch (widget.type) {
+    PersonalizationInputFieldType.search => Padding(
+      padding: EdgeInsets.fromLTRB(inset, inset, _gap, inset),
+      child: _icon(
+        context,
+        PersonalizationIcons.magnifier,
+        metrics,
+        colors.textSecondary,
+      ),
+    ),
+    PersonalizationInputFieldType.number => _stepButton(
+      context,
+      colors,
+      metrics,
+      inset,
+      direction: -1,
+    ),
+    _ => null,
+  };
+
+  /// Иконка после текста вместе с отступами.
+  Widget? _end(
+    BuildContext context,
+    PersonalizationColors colors,
+    _InputMetrics metrics,
+    double inset,
+  ) {
+    final padding = EdgeInsets.fromLTRB(_gap, inset, inset, inset);
+    switch (widget.type) {
+      case PersonalizationInputFieldType.input:
+        return null;
+      case PersonalizationInputFieldType.search:
+        // Крестик — это очистка, поэтому он появляется только когда есть что чистить.
+        if (_controller.text.isEmpty || !widget.enabled) return null;
+        return _iconButton(
+          context,
+          asset: PersonalizationIcons.cross,
+          label: widget.clearLabel,
+          color: colors.textHint,
+          metrics: metrics,
+          padding: padding,
+          onTap: _clear,
+        );
+      case PersonalizationInputFieldType.select:
+        return Padding(
+          padding: padding,
+          child: _icon(
+            context,
+            PersonalizationIcons.angleDown,
+            metrics,
+            colors.textHint,
+          ),
+        );
+      case PersonalizationInputFieldType.password:
+        return _iconButton(
+          context,
+          asset: PersonalizationIcons.eyeSlash,
+          label: _revealed
+              ? widget.hidePasswordLabel
+              : widget.showPasswordLabel,
+          // Показанного пароля в макете нет: та же иконка цвета Text/Brand.
+          color: _revealed && widget.enabled
+              ? colors.textBrand
+              : colors.textHint,
+          metrics: metrics,
+          padding: padding,
+          onTap: widget.enabled
+              ? () => setState(() => _revealed = !_revealed)
+              : null,
+        );
+      case PersonalizationInputFieldType.number:
+        return _stepButton(context, colors, metrics, inset, direction: 1);
+    }
+  }
+
+  Widget _stepButton(
+    BuildContext context,
+    PersonalizationColors colors,
+    _InputMetrics metrics,
+    double inset, {
+    required int direction,
+  }) {
+    final minus = direction < 0;
+    final number = _number;
+    final bound = minus ? widget.min : widget.max;
+    final atBound =
+        number != null &&
+        bound != null &&
+        (minus ? number <= bound : number >= bound);
+    final enabled = widget.enabled && !atBound;
+    return _iconButton(
+      context,
+      asset: minus
+          ? PersonalizationIcons.minusLarge
+          : PersonalizationIcons.plusLarge,
+      label: minus ? widget.decreaseLabel : widget.increaseLabel,
+      color: enabled ? colors.textSecondary : colors.textHint,
+      metrics: metrics,
+      padding: minus
+          ? EdgeInsets.fromLTRB(inset, inset, _gap, inset)
+          : EdgeInsets.fromLTRB(_gap, inset, inset, inset),
+      onTap: enabled ? () => _stepBy(direction) : null,
+    );
+  }
+
+  /// Кнопка-иконка поля: нажимается вместе с отступами до краёв и до текста.
+  Widget _iconButton(
+    BuildContext context, {
+    required String asset,
+    required String label,
+    required Color color,
+    required _InputMetrics metrics,
+    required EdgeInsets padding,
+    required VoidCallback? onTap,
+  }) {
+    return Semantics(
+      container: true,
+      button: true,
+      enabled: onTap != null,
+      label: label,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Padding(
+          padding: padding,
+          child: _icon(context, asset, metrics, color),
+        ),
+      ),
+    );
   }
 
   Widget _body(TextStyle style, PersonalizationColors colors) {
@@ -196,19 +440,42 @@ class _PersonalizationInputFieldState extends State<PersonalizationInputField> {
         overflow: TextOverflow.ellipsis,
       );
     }
+    final number = widget.type == PersonalizationInputFieldType.number;
+    final password = widget.type == PersonalizationInputFieldType.password;
     // TextField требует предка Material — без этой обёртки он падает на ассерте
     // везде, кроме Scaffold. Прозрачный тип ничего не рисует поверх нашего фона.
-    return Material(
+    Widget field = Material(
       type: MaterialType.transparency,
       child: TextField(
         controller: _controller,
         focusNode: _focusNode,
         enabled: widget.enabled,
-        onChanged: widget.onChanged,
-        onSubmitted: widget.onSubmitted,
+        onChanged: _changed,
+        onSubmitted: _submitted,
         textInputAction: widget.type == PersonalizationInputFieldType.search
             ? TextInputAction.search
             : TextInputAction.done,
+        textAlign: number ? TextAlign.center : TextAlign.start,
+        keyboardType: number
+            ? TextInputType.numberWithOptions(
+                signed: _signed,
+                decimal: _decimal,
+              )
+            : password
+            ? TextInputType.visiblePassword
+            : null,
+        inputFormatters: number
+            ? <FilteringTextInputFormatter>[
+                FilteringTextInputFormatter.allow(
+                  RegExp(
+                    '^${_signed ? '-?' : ''}\\d*${_decimal ? '[.,]?\\d*' : ''}',
+                  ),
+                ),
+              ]
+            : null,
+        obscureText: password && !_revealed,
+        enableSuggestions: !password,
+        autocorrect: password ? false : null,
         style: style,
         decoration: InputDecoration.collapsed(
           hintText: widget.placeholder,
@@ -216,12 +483,106 @@ class _PersonalizationInputFieldState extends State<PersonalizationInputField> {
         ),
       ),
     );
+    final label = widget.label;
+    if (label != null) {
+      field = MergeSemantics(
+        child: Semantics(label: label, child: field),
+      );
+    }
+    return field;
   }
 
   void _clear() {
     _controller.clear();
     widget.onChanged?.call('');
     widget.onClear?.call();
+  }
+
+  void _changed(String text) {
+    widget.onChanged?.call(text);
+    if (widget.type != PersonalizationInputFieldType.number) return;
+    final number = _number;
+    if (number != null && number == _clamp(number)) {
+      widget.onNumberChanged?.call(number);
+    }
+  }
+
+  void _submitted(String text) {
+    _normalizeNumber();
+    widget.onSubmitted?.call(_controller.text);
+  }
+
+  // --- Number ---------------------------------------------------------------
+
+  bool get _signed => widget.min == null || widget.min! < 0;
+
+  bool get _decimal => <num?>[
+    widget.step,
+    widget.min,
+    widget.max,
+  ].any((value) => value != null && value != value.roundToDouble());
+
+  num? get _number {
+    final text = _controller.text.trim().replaceAll(',', '.');
+    return int.tryParse(text) ?? double.tryParse(text);
+  }
+
+  num _clamp(num value) {
+    final min = widget.min;
+    final max = widget.max;
+    if (max != null && value > max) value = max;
+    if (min != null && value < min) value = min;
+    return value;
+  }
+
+  /// Шаг кнопкой. Пустое поле считается нулём.
+  void _stepBy(int direction) {
+    final current = _number ?? 0;
+    final fraction = <num>[
+      current,
+      widget.step,
+      ?widget.min,
+      ?widget.max,
+    ].map(_fraction).reduce(math.max);
+    _setNumber(_clamp(current + direction * widget.step), fraction);
+  }
+
+  /// Ввод закончен: число приводится к границам, недописанное — к нулю. Пустое поле
+  /// остаётся пустым.
+  void _normalizeNumber() {
+    if (widget.type != PersonalizationInputFieldType.number ||
+        _controller.text.isEmpty) {
+      return;
+    }
+    final number = _number;
+    final next = _clamp(number ?? 0);
+    if (next == number) return;
+    _setNumber(next, _fraction(next));
+  }
+
+  void _setNumber(num value, int fraction) {
+    final text = _format(value, fraction);
+    if (text == _controller.text) return;
+    _controller.text = text;
+    widget.onChanged?.call(text);
+    widget.onNumberChanged?.call(num.parse(text));
+  }
+
+  /// Знаков после запятой. У шага 0.1 сумма 0.1 + 0.2 — 0.3, а не 0.30000000000000004.
+  static int _fraction(num value) {
+    final text = value.toString();
+    final dot = text.indexOf('.');
+    if (dot < 0 || value == value.roundToDouble()) return 0;
+    // Больше двадцати знаков toStringAsFixed не принимает.
+    return math.min(text.length - dot - 1, 20);
+  }
+
+  /// Без хвостовых нулей: 2.50 — это 2.5, 3.0 — 3.
+  static String _format(num value, int fraction) {
+    final number = num.parse(value.toStringAsFixed(fraction));
+    return number == number.roundToDouble()
+        ? number.round().toString()
+        : number.toString();
   }
 
   Widget _icon(
@@ -236,31 +597,12 @@ class _PersonalizationInputFieldState extends State<PersonalizationInputField> {
       child: widget.iconBuilder?.call(context, asset, metrics.iconSize, color),
     );
   }
-
-  EdgeInsets _padding(_InputMetrics metrics) {
-    // Рамка добавляется к размеру сверх отступов, поэтому отступ уменьшен на её
-    // толщину: иначе поле выходит на 2px выше макета.
-    final double vertical = metrics.paddingVertical - _border;
-    switch (widget.type) {
-      case PersonalizationInputFieldType.search:
-        return EdgeInsets.all(vertical);
-      case PersonalizationInputFieldType.input:
-        return EdgeInsets.symmetric(
-          vertical: vertical,
-          horizontal: metrics.paddingInput - _border,
-        );
-      case PersonalizationInputFieldType.select:
-        return EdgeInsets.only(
-          left: metrics.paddingSelectStart - _border,
-          right: vertical,
-          top: vertical,
-          bottom: vertical,
-        );
-    }
-  }
 }
 
 const double _border = 1;
+
+/// Между иконкой и текстом.
+const double _gap = 8;
 
 class _InputMetrics {
   const _InputMetrics({
@@ -280,10 +622,10 @@ class _InputMetrics {
   final PersonalizationRadiusToken radius;
   final double paddingVertical;
 
-  /// Горизонтальный отступ типа Input. У Search он равен вертикальному.
+  /// Горизонтальный отступ типа Input. У Search и Number он равен вертикальному.
   final double paddingInput;
 
-  /// Отступ слева у типа Select. Справа там тоже вертикальный.
+  /// Отступ слева у типов Select и Password. Справа там тоже вертикальный.
   final double paddingSelectStart;
   final double iconSize;
 }
