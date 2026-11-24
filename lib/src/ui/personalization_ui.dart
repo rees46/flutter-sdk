@@ -7,6 +7,7 @@ export 'personalization_typography.dart';
 export 'personalization_spacing.dart';
 export 'personalization_radius.dart';
 export 'personalization_elevation.dart';
+export 'personalization_opacity.dart';
 export 'personalization_icons.dart';
 export 'personalization_colors.dart';
 export 'personalization_theme.dart';
