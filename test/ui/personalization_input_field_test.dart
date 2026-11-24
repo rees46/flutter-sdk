@@ -215,7 +215,7 @@ void main() {
           );
           expect(base.right - chevron.left, right - 8, reason: reason);
         } else {
-          final body = tester.getRect(find.byType(TextField));
+          final body = tester.getRect(find.byType(EditableText));
           expect(body.left - base.left, left, reason: reason);
           expect(base.right - body.right, right, reason: reason);
         }
@@ -478,6 +478,30 @@ void main() {
       await tester.pump();
       expect(numbers, [2, 1]);
     });
+  });
+
+  testWidgets('a press beside the line of text is a press on the field', (
+    tester,
+  ) async {
+    for (final size in PersonalizationInputFieldSize.values) {
+      await _pump(
+        tester,
+        PersonalizationInputField(
+          key: UniqueKey(),
+          type: PersonalizationInputFieldType.input,
+          size: size,
+        ),
+      );
+      final base = tester.getRect(_base);
+      await tester.tapAt(base.topCenter + const Offset(0, 2));
+      await tester.pumpAndSettle();
+      expect(_textField(tester).focusNode!.hasFocus, isTrue, reason: size.name);
+      _textField(tester).focusNode!.unfocus();
+      await tester.pumpAndSettle();
+      await tester.tapAt(base.bottomLeft + const Offset(3, -3));
+      await tester.pumpAndSettle();
+      expect(_textField(tester).focusNode!.hasFocus, isTrue, reason: size.name);
+    }
   });
 
   testWidgets('the cross clears, as before', (tester) async {

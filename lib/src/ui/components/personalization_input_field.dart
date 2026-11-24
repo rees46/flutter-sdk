@@ -253,14 +253,15 @@ class _PersonalizationInputFieldState extends State<PersonalizationInputField> {
         children: <Widget>[
           ?start,
           Expanded(
-            child: Padding(
-              padding: EdgeInsets.only(
+            child: _body(
+              style,
+              colors,
+              EdgeInsets.only(
                 left: start == null ? _textInset(metrics) - _border : 0,
                 right: end == null ? _textInset(metrics) - _border : 0,
                 top: inset,
                 bottom: inset,
               ),
-              child: _body(style, colors),
             ),
           ),
           ?end,
@@ -430,14 +431,21 @@ class _PersonalizationInputFieldState extends State<PersonalizationInputField> {
     );
   }
 
-  Widget _body(TextStyle style, PersonalizationColors colors) {
+  Widget _body(
+    TextStyle style,
+    PersonalizationColors colors,
+    EdgeInsets padding,
+  ) {
     if (widget.type == PersonalizationInputFieldType.select) {
       final filled = _controller.text.isNotEmpty;
-      return Text(
-        filled ? _controller.text : (widget.placeholder ?? ''),
-        style: style,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
+      return Padding(
+        padding: padding,
+        child: Text(
+          filled ? _controller.text : (widget.placeholder ?? ''),
+          style: style,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
       );
     }
     final number = widget.type == PersonalizationInputFieldType.number;
@@ -477,10 +485,11 @@ class _PersonalizationInputFieldState extends State<PersonalizationInputField> {
         enableSuggestions: !password,
         autocorrect: password ? false : null,
         style: style,
+        // Отступы внутри: строка текста ниже поля, а нажимается всё поле.
         decoration: InputDecoration.collapsed(
           hintText: widget.placeholder,
           hintStyle: style.copyWith(color: colors.textHint),
-        ),
+        ).copyWith(contentPadding: padding),
       ),
     );
     final label = widget.label;
