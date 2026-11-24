@@ -30,6 +30,7 @@ export 'components/personalization_field_label.dart'
 export 'components/personalization_field_message.dart';
 export 'components/personalization_dropdown.dart';
 export 'components/personalization_title.dart';
+export 'components/personalization_drawer.dart';
 export 'components/personalization_link.dart';
 export 'components/personalization_accordion.dart';
 export 'components/personalization_list_label.dart';
