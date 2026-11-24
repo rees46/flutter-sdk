@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rees46_sdk/src/ui/personalization_ui.dart';
 
+import 'kit_host.dart';
+
 /// Чекбокс в приложении светлой или тёмной темы.
 Widget _host(Widget child, {Brightness brightness = Brightness.light}) =>
     MaterialApp(
@@ -129,5 +131,141 @@ void main() {
       paints
         ..rrect(color: colors.buttonPrimaryDisabled, style: PaintingStyle.fill),
     );
+  });
+
+  for (final (brightness, colors) in kitSchemes) {
+    testWidgets('disabled: the disabled fills, a light hint mark and a hint '
+        'label, ${brightness.name}', (tester) async {
+      for (final size in PersonalizationCheckboxWithLabelSize.values) {
+        for (final state in PersonalizationCheckboxState.values) {
+          await tester.pumpWidget(
+            _host(
+              PersonalizationCheckboxWithLabel(
+                label: 'Label',
+                state: state,
+                size: size,
+                disabled: true,
+                onChanged: (_) => fail('a disabled checkbox was pressed'),
+              ),
+              brightness: brightness,
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(
+            _box,
+            state == PersonalizationCheckboxState.unchecked
+                ? _unchecked(colors.backgroundInputDisabled, colors.lineInput)
+                : _checked(colors.buttonPrimaryDisabled, colors.textLightHint),
+            reason: state.name,
+          );
+          expect(kitTextStyle(tester, 'Label').color, colors.textHint);
+          await tester.tap(find.text('Label'));
+        }
+      }
+    });
+  }
+
+  testWidgets('a custom mark colour stays in a disabled checkbox', (
+    tester,
+  ) async {
+    const mark = Color(0xff111827);
+    await tester.pumpWidget(
+      _host(
+        const PersonalizationCheckbox(
+          state: PersonalizationCheckboxState.checked,
+          disabled: true,
+          checkmarkColor: mark,
+        ),
+      ),
+    );
+    expect(
+      _box,
+      _checked(PersonalizationColors.light.buttonPrimaryDisabled, mark),
+    );
+  });
+
+  testWidgets('the label: 16/20 in MD (the default), 14/20 in SM', (
+    tester,
+  ) async {
+    for (final (size, fontSize) in [
+      (null, 16.0),
+      (PersonalizationCheckboxWithLabelSize.md, 16.0),
+      (PersonalizationCheckboxWithLabelSize.sm, 14.0),
+    ]) {
+      await tester.pumpWidget(
+        _host(
+          size == null
+              ? const PersonalizationCheckboxWithLabel(label: 'Label')
+              : PersonalizationCheckboxWithLabel(label: 'Label', size: size),
+        ),
+      );
+      final style = kitTextStyle(tester, 'Label');
+      expect(style.fontSize, fontSize);
+      expect(kitLineHeight(style), 20);
+      expect(style.color, PersonalizationColors.light.textPrimary);
+      expect(
+        tester.getRect(find.text('Label')).left - tester.getRect(_box).right,
+        8,
+      );
+      expect(
+        tester.getSize(find.byType(PersonalizationCheckboxWithLabel)).height,
+        20,
+      );
+    }
+  });
+
+  testWidgets('with a label the reader gets the role, the label and the state, '
+      'and a touch target of 44', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final changes = <PersonalizationCheckboxState>[];
+    await tester.pumpWidget(
+      _host(
+        PersonalizationCheckboxWithLabel(
+          label: 'Label',
+          state: PersonalizationCheckboxState.checked,
+          onChanged: changes.add,
+        ),
+      ),
+    );
+    final node = tester.getSemantics(
+      find.byType(PersonalizationCheckboxWithLabel),
+    );
+    expect(
+      node,
+      matchesSemantics(
+        label: 'Label',
+        hasCheckedState: true,
+        isChecked: true,
+        hasEnabledState: true,
+        isEnabled: true,
+        hasTapAction: true,
+      ),
+    );
+    expect(node.rect.height, 44);
+
+    // 10 above the box: outside of what is drawn, inside of the target.
+    final box = tester.getRect(_box);
+    await tester.tapAt(box.topCenter - const Offset(0, 10));
+    expect(changes, [PersonalizationCheckboxState.unchecked]);
+
+    await tester.pumpWidget(
+      _host(
+        const PersonalizationCheckboxWithLabel(
+          label: 'Label',
+          state: PersonalizationCheckboxState.indeterminate,
+          disabled: true,
+        ),
+      ),
+    );
+    expect(
+      tester.getSemantics(find.byType(PersonalizationCheckboxWithLabel)),
+      matchesSemantics(
+        label: 'Label',
+        hasCheckedState: true,
+        isCheckStateMixed: true,
+        hasEnabledState: true,
+      ),
+    );
+    semantics.dispose();
   });
 }
