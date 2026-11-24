@@ -963,7 +963,9 @@ final List<_Exhibit> _componentExhibits = [
   }),
   _Exhibit('Icons — the full set, 24 dp', (context) {
     final color = PersonalizationTheme.of(context).colors.textPrimary;
-    return _ScrollRow(
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
       children: [
         for (final asset in PersonalizationIcons.all)
           _icon(context, asset, 24, color),
