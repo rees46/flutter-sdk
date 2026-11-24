@@ -32,9 +32,9 @@ class PersonalizationCheckboxWithLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = PersonalizationTheme.of(context);
     final colors = theme.colors;
-    final double fontSize = switch (size) {
-      PersonalizationCheckboxWithLabelSize.md => 16,
-      PersonalizationCheckboxWithLabelSize.sm => 14,
+    final (double fontSize, double? letterSpacing) = switch (size) {
+      PersonalizationCheckboxWithLabelSize.md => (16, null),
+      PersonalizationCheckboxWithLabelSize.sm => (14, 0.05),
     };
     final enabled = !disabled && onChanged != null;
 
@@ -49,6 +49,7 @@ class PersonalizationCheckboxWithLabel extends StatelessWidget {
           style: TextStyle(
             fontSize: fontSize,
             height: 20 / fontSize,
+            letterSpacing: letterSpacing,
             fontWeight: FontWeight.w400,
             fontFamily: theme.fontFamily.familyFor(FontWeight.w400),
             package: theme.fontFamily.package,
@@ -66,6 +67,7 @@ class PersonalizationCheckboxWithLabel extends StatelessWidget {
         enabled: enabled,
         child: enabled
             ? GestureDetector(
+                behavior: HitTestBehavior.opaque,
                 onTap: () => onChanged!(
                   state == PersonalizationCheckboxState.checked
                       ? PersonalizationCheckboxState.unchecked

@@ -28,7 +28,10 @@ class KitIcon extends StatelessWidget {
   final Color color;
 
   @override
-  Widget build(BuildContext context) => SizedBox.square(dimension: size);
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: size,
+    child: ColoredBox(color: color),
+  );
 }
 
 /// The host's icon renderer of the tests.
