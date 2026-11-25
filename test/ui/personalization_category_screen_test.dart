@@ -183,6 +183,32 @@ void main() {
     expect(_catalog(tester).count!.shown, 40);
   });
 
+  testWidgets('the arrow of subcategories is there only with its callback', (
+    tester,
+  ) async {
+    var presses = 0;
+    for (final onSubcategories in <VoidCallback?>[null, () => presses++]) {
+      await tester.pumpWidget(
+        _host(
+          PersonalizationCategoryScreen(
+            sdk: sdk,
+            categoryId: 'tehnika-dlja-kuhni',
+            titleText: 'Техника',
+            onSubcategories: onSubcategories,
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(_title(tester).onSubcategories, onSubcategories);
+      expect(
+        find.bySemanticsLabel('Subcategories'),
+        onSubcategories == null ? findsNothing : findsOneWidget,
+      );
+    }
+    await tester.tap(find.bySemanticsLabel('Subcategories'));
+    expect(presses, 1);
+  });
+
   testWidgets('hearts of the host\'s set; a press gives the raw product', (
     tester,
   ) async {

@@ -420,6 +420,10 @@ abstract class PersonalizationResultsScreenState<
   PersonalizationProduct card(P product);
   String idOf(P product);
 
+  /// Стрелка подкатегорий в заголовке и её подпись; у экрана без подкатегорий её нет.
+  VoidCallback? get onSubcategories => null;
+  String get subcategoriesLabel => '';
+
   /// Инстанс SDK экрана, `null` — не нашёлся.
   PersonalizationSdk? get sdk => _sdk;
 
@@ -848,6 +852,8 @@ abstract class PersonalizationResultsScreenState<
         suffix: widget.foundSuffix,
       ),
       filters: _appliedTags(),
+      onSubcategories: onSubcategories,
+      subcategoriesLabel: subcategoriesLabel,
       iconBuilder: widget.iconBuilder,
     );
 

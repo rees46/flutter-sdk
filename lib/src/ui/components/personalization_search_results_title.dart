@@ -2,8 +2,10 @@ import 'package:flutter/widgets.dart';
 
 import '../personalization_theme.dart';
 import '../personalization_icons.dart';
+import '../personalization_spacing.dart';
 import 'personalization_button.dart';
 import 'personalization_button_group.dart';
+import 'personalization_icon_button.dart';
 import 'personalization_tag.dart';
 import 'personalization_title.dart';
 
@@ -41,6 +43,9 @@ class PersonalizationSearchResults {
 /// Два нижних ряда в макете скрываемые (showResults, showFilters) — здесь они
 /// прячутся сами, когда данных нет.
 ///
+/// С [onSubcategories] справа от заголовка — стрелка вниз Text/Hint: подкатегории на
+/// экране категории (Title/Page/Category, 733:20353).
+///
 /// Собран из готовых компонентов: [PersonalizationTitle], [PersonalizationButton],
 /// [PersonalizationButtonGroup], [PersonalizationTag].
 class PersonalizationSearchResultsTitle extends StatelessWidget {
@@ -57,6 +62,8 @@ class PersonalizationSearchResultsTitle extends StatelessWidget {
     this.results,
     this.filters = const <PersonalizationSearchFilter>[],
     this.iconBuilder,
+    this.onSubcategories,
+    this.subcategoriesLabel = 'Subcategories',
   });
 
   final String title;
@@ -73,6 +80,12 @@ class PersonalizationSearchResultsTitle extends StatelessWidget {
   final bool showSortButton;
   final PersonalizationSearchResults? results;
   final List<PersonalizationSearchFilter> filters;
+
+  /// Нажата стрелка справа от заголовка. `null` — без стрелки.
+  final VoidCallback? onSubcategories;
+
+  /// Подпись стрелки для скринридера.
+  final String subcategoriesLabel;
 
   final Widget Function(
     BuildContext context,
@@ -96,6 +109,21 @@ class PersonalizationSearchResultsTitle extends StatelessWidget {
       color: colors.textSecondary,
     );
     final TextStyle strong = regular.copyWith(fontWeight: FontWeight.w600);
+    final Widget views = PersonalizationButtonGroup(
+      items: const <PersonalizationButtonGroupItem>[
+        PersonalizationButtonGroupItem(
+          icon: PersonalizationIcons.grid2x2,
+          activeIcon: PersonalizationIcons.grid2x2Fill,
+        ),
+        PersonalizationButtonGroupItem(
+          icon: PersonalizationIcons.list,
+          activeIcon: PersonalizationIcons.listFill,
+        ),
+      ],
+      selectedIndex: selectedViewIndex,
+      onSelected: onViewChanged,
+      iconBuilder: iconBuilder,
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -110,21 +138,22 @@ class PersonalizationSearchResultsTitle extends StatelessWidget {
             iconBuilder: iconBuilder,
             onPressed: onBack,
           ),
-          trailing: PersonalizationButtonGroup(
-            items: const <PersonalizationButtonGroupItem>[
-              PersonalizationButtonGroupItem(
-                icon: PersonalizationIcons.grid2x2,
-                activeIcon: PersonalizationIcons.grid2x2Fill,
-              ),
-              PersonalizationButtonGroupItem(
-                icon: PersonalizationIcons.list,
-                activeIcon: PersonalizationIcons.listFill,
-              ),
-            ],
-            selectedIndex: selectedViewIndex,
-            onSelected: onViewChanged,
-            iconBuilder: iconBuilder,
-          ),
+          trailing: onSubcategories == null
+              ? views
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: PersonalizationSpacing.sm,
+                  children: <Widget>[
+                    PersonalizationIconButton(
+                      icon: PersonalizationIcons.angleLargeDown,
+                      label: subcategoriesLabel,
+                      color: colors.textHint,
+                      onPressed: onSubcategories,
+                      iconBuilder: iconBuilder,
+                    ),
+                    views,
+                  ],
+                ),
         ),
         if (results != null) ...<Widget>[
           const SizedBox(height: 8),
