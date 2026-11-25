@@ -411,7 +411,7 @@ void main() {
             alignment: Alignment.centerLeft,
             child: PersonalizationRatingSummary(
               value: '4.9',
-              stars: 4.4,
+              rating: 4.4,
               countText: '12 reviews',
               iconBuilder: kitIcon,
             ),
@@ -452,7 +452,7 @@ void main() {
     testWidgets('without the count', (tester) async {
       await _pump(
         tester,
-        const PersonalizationRatingSummary(value: '0', stars: 0),
+        const PersonalizationRatingSummary(value: '0', rating: 0),
       );
       expect(tester.getSize(summary).height, 92);
     });

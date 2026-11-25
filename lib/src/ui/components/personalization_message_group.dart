@@ -18,7 +18,7 @@ class PersonalizationMessageGroup extends StatelessWidget {
     required this.title,
     this.details,
     this.time,
-    this.unread = 0,
+    this.unreadCount = 0,
     this.initials = '',
     this.image,
     this.avatarView = PersonalizationAvatarView.neutral,
@@ -33,7 +33,7 @@ class PersonalizationMessageGroup extends StatelessWidget {
 
   /// Когда пришло последнее. `null` — без времени.
   final String? time;
-  final int unread;
+  final int unreadCount;
 
   /// Инициалы, картинка и подложка аватара.
   final String initials;
@@ -42,9 +42,9 @@ class PersonalizationMessageGroup extends StatelessWidget {
   final VoidCallback? onTap;
 
   /// Как скринридеру прочитать число непрочитанных.
-  final String Function(int unread) unreadLabel;
+  final String Function(int unreadCount) unreadLabel;
 
-  static String defaultUnreadLabel(int unread) => '$unread unread';
+  static String defaultUnreadLabel(int unreadCount) => '$unreadCount unread';
 
   @override
   Widget build(BuildContext context) {
@@ -119,7 +119,7 @@ class PersonalizationMessageGroup extends StatelessWidget {
                   ],
                 ),
               ),
-              if (time != null || unread > 0)
+              if (time != null || unreadCount > 0)
                 Column(
                   mainAxisAlignment: time == null
                       ? MainAxisAlignment.end
@@ -132,9 +132,9 @@ class PersonalizationMessageGroup extends StatelessWidget {
                         time,
                         style: style(12, 16, FontWeight.w400, colors.textHint),
                       ),
-                    if (unread > 0)
+                    if (unreadCount > 0)
                       PersonalizationBadge(
-                        label: unread > 99 ? '99+' : '$unread',
+                        label: unreadCount > 99 ? '99+' : '$unreadCount',
                         size: PersonalizationBadgeSize.sm,
                         view: PersonalizationBadgeView.info,
                       ),
@@ -153,7 +153,7 @@ class PersonalizationMessageGroup extends StatelessWidget {
         title,
         ?details,
         ?time,
-        if (unread > 0) unreadLabel(unread),
+        if (unreadCount > 0) unreadLabel(unreadCount),
       ].join('\n'),
       onTap: onTap,
       child: onTap == null

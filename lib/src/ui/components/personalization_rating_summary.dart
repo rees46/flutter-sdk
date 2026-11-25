@@ -14,7 +14,7 @@ class PersonalizationRatingSummary extends StatelessWidget {
   const PersonalizationRatingSummary({
     super.key,
     required this.value,
-    required this.stars,
+    required this.rating,
     this.countText,
     this.iconBuilder,
   });
@@ -23,7 +23,7 @@ class PersonalizationRatingSummary extends StatelessWidget {
   final String value;
 
   /// Оценка числом, 0…5: по ней закрашиваются звёзды.
-  final double stars;
+  final double rating;
 
   /// Сколько отзывов: «12 reviews». `null` — без подписи.
   final String? countText;
@@ -66,7 +66,7 @@ class PersonalizationRatingSummary extends StatelessWidget {
             // Оценку скринридер читает числом.
             ExcludeSemantics(
               child: PersonalizationReviewStars(
-                value: stars,
+                value: rating,
                 iconBuilder: iconBuilder,
               ),
             ),

@@ -10,8 +10,8 @@ enum PersonalizationOrderStatus { neutral, info, success, warning, danger }
 
 /// Товар в карточке заказа, см. [PersonalizationOrderProduct].
 @immutable
-class PersonalizationOrderItem {
-  const PersonalizationOrderItem({
+class PersonalizationOrderCardProduct {
+  const PersonalizationOrderCardProduct({
     this.image,
     required this.price,
     this.quantityText,
@@ -34,7 +34,7 @@ class PersonalizationOrderCard extends StatelessWidget {
     required this.title,
     this.delivery,
     this.status = PersonalizationOrderStatus.neutral,
-    this.items = const <PersonalizationOrderItem>[],
+    this.products = const <PersonalizationOrderCardProduct>[],
     this.onProductTap,
     this.actionText,
     this.onAction,
@@ -48,9 +48,9 @@ class PersonalizationOrderCard extends StatelessWidget {
   final PersonalizationOrderStatus status;
 
   /// Товары. Пусто — без ленты.
-  final List<PersonalizationOrderItem> items;
+  final List<PersonalizationOrderCardProduct> products;
 
-  /// Нажат товар: его место в [items].
+  /// Нажат товар: его место в [products].
   final ValueChanged<int>? onProductTap;
 
   /// Кнопка внизу; рисуется с [onAction].
@@ -93,7 +93,7 @@ class PersonalizationOrderCard extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: _inset),
                 child: _header(theme),
               ),
-              if (items.isNotEmpty)
+              if (products.isNotEmpty)
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: _inset),
@@ -101,11 +101,11 @@ class PersonalizationOrderCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     spacing: PersonalizationSpacing.sm,
                     children: <Widget>[
-                      for (final (index, item) in items.indexed)
+                      for (final (index, product) in products.indexed)
                         PersonalizationOrderProduct(
-                          image: item.image,
-                          price: item.price,
-                          quantityText: item.quantityText,
+                          image: product.image,
+                          price: product.price,
+                          quantityText: product.quantityText,
                           onTap: onProductTap == null
                               ? null
                               : () => onProductTap!(index),

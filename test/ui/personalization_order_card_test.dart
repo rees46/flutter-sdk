@@ -9,11 +9,11 @@ Finder get _product => find.byType(PersonalizationOrderProduct);
 Finder get _image => find.byType(PersonalizationProductImage);
 Finder get _button => find.byType(PersonalizationButton);
 
-const List<PersonalizationOrderItem> _items = [
-  PersonalizationOrderItem(price: '500', quantityText: '2 x'),
-  PersonalizationOrderItem(price: '1500', quantityText: '1 x'),
-  PersonalizationOrderItem(price: '350'),
-  PersonalizationOrderItem(price: '1500', quantityText: '1 x'),
+const List<PersonalizationOrderCardProduct> _products = [
+  PersonalizationOrderCardProduct(price: '500', quantityText: '2 x'),
+  PersonalizationOrderCardProduct(price: '1500', quantityText: '1 x'),
+  PersonalizationOrderCardProduct(price: '350'),
+  PersonalizationOrderCardProduct(price: '1500', quantityText: '1 x'),
 ];
 
 Future<void> _pump(
@@ -170,7 +170,7 @@ void main() {
         PersonalizationOrderCard(
           title: 'Received',
           delivery: 'Courier',
-          items: _items,
+          products: _products,
           actionText: 'Rate',
           onAction: () {},
         ),
@@ -195,7 +195,7 @@ void main() {
         'stops before it', (tester) async {
       await _pump(
         tester,
-        const PersonalizationOrderCard(title: 'Received', items: _items),
+        const PersonalizationOrderCard(title: 'Received', products: _products),
       );
       final card = tester.getRect(_card);
       final list = find.byType(SingleChildScrollView).last;
@@ -227,7 +227,7 @@ void main() {
         tester,
         PersonalizationOrderCard(
           title: 'Received',
-          items: _items,
+          products: _products,
           onProductTap: (index) => log.add('product $index'),
           actionText: 'Rate',
           onAction: () => log.add('action'),
@@ -249,7 +249,7 @@ void main() {
           PersonalizationOrderCard(
             title: 'Expected on the seventh of October',
             delivery: 'Courier',
-            items: _items,
+            products: _products,
             actionText: 'Rate',
             onAction: () {},
           ),
@@ -275,7 +275,7 @@ void main() {
         PersonalizationOrderCard(
           title: 'Received',
           delivery: 'Courier',
-          items: const [PersonalizationOrderItem(price: '500')],
+          products: const [PersonalizationOrderCardProduct(price: '500')],
           onProductTap: (_) {},
           onTap: () {},
         ),

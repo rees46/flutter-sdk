@@ -47,7 +47,7 @@ void main() {
             title: 'Orders',
             details: 'Status',
             time: 'Now',
-            unread: 5,
+            unreadCount: 5,
             initials: 'O',
             avatarView: PersonalizationAvatarView.info,
           ),
@@ -102,7 +102,7 @@ void main() {
           title: 'Orders',
           details: 'Status',
           time: 'Now',
-          unread: 5,
+          unreadCount: 5,
           initials: 'O',
         ),
       );
@@ -134,7 +134,7 @@ void main() {
           title: 'Orders',
           details: 'Word ' * 20,
           time: 'Now',
-          unread: 5,
+          unreadCount: 5,
           initials: 'O',
         ),
       );
@@ -158,7 +158,7 @@ void main() {
       ]) {
         await _pump(
           tester,
-          PersonalizationMessageGroup(title: 'Orders', unread: unread),
+          PersonalizationMessageGroup(title: 'Orders', unreadCount: unread),
         );
         if (shown == null) {
           expect(badge, findsNothing);
@@ -175,7 +175,7 @@ void main() {
           title: 'Offers and sales',
           details: 'New offers, new goods',
           time: '9:00',
-          unread: 120,
+          unreadCount: 120,
           initials: 'O',
         ),
         width: 320,
@@ -199,7 +199,7 @@ void main() {
           title: 'Orders',
           details: 'Status',
           time: 'Now',
-          unread: 120,
+          unreadCount: 120,
           initials: 'O',
           onTap: () => taps++,
         ),
@@ -218,7 +218,7 @@ void main() {
         tester,
         PersonalizationMessageGroup(
           title: 'Orders',
-          unread: 2,
+          unreadCount: 2,
           unreadLabel: (unread) => 'new: $unread',
         ),
       );

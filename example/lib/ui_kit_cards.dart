@@ -103,7 +103,7 @@ final List<_Exhibit> _cardExhibits = [
             title: title,
             delivery: delivery,
             status: status,
-            items: _orderItems.take(count).toList(),
+            products: _orderProducts.take(count).toList(),
             onProductTap: (index) =>
                 PersonalizationToast.show(context, 'Product ${index + 1}'),
             actionText: count > 0 ? 'Rate the products' : null,
@@ -140,7 +140,7 @@ final List<_Exhibit> _cardExhibits = [
           title: 'Orders',
           details: 'Changes in the status of orders and returns',
           time: 'Now',
-          unread: 5,
+          unreadCount: 5,
           initials: 'O',
           avatarView: PersonalizationAvatarView.info,
           onTap: () {},
@@ -149,7 +149,7 @@ final List<_Exhibit> _cardExhibits = [
           title: 'Offers and discounts',
           details: 'New offers and discounts, new products and special deals',
           time: '9:00',
-          unread: 120,
+          unreadCount: 120,
           initials: 'D',
           avatarView: PersonalizationAvatarView.danger,
           onTap: () {},
@@ -237,7 +237,7 @@ final List<_Exhibit> _cardExhibits = [
       children: [
         const PersonalizationRatingSummary(
           value: '4.9',
-          stars: 4.9,
+          rating: 4.9,
           countText: '12 reviews',
           iconBuilder: _icon,
         ),
@@ -471,7 +471,7 @@ final List<ImageProvider> _reviewPhotos = [
     _image(seed),
 ];
 
-final List<PersonalizationOrderItem> _orderItems = [
+final List<PersonalizationOrderCardProduct> _orderProducts = [
   for (final (seed, price, quantity) in [
     ('pegasus', r'$140', '2 pcs'),
     ('watch', r'$199', '1 pc'),
@@ -479,7 +479,7 @@ final List<PersonalizationOrderItem> _orderItems = [
     ('bottle', r'$12', '1 pc'),
     ('sunglasses', r'$65', '1 pc'),
   ])
-    PersonalizationOrderItem(
+    PersonalizationOrderCardProduct(
       image: _image(seed),
       price: price,
       quantityText: quantity,
