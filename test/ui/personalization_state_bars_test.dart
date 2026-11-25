@@ -19,6 +19,29 @@ Future<void> _pump(
   await tester.pumpAndSettle();
 }
 
+/// [bar] stands on [color] with the top corners of the radius Modal, its content cut by
+/// them.
+void _expectSurface(WidgetTester tester, Finder bar, Color color) {
+  final clip = find.descendant(of: bar, matching: find.byType(ClipRRect));
+  final widget = tester.widget<ClipRRect>(clip);
+  expect(
+    widget.borderRadius,
+    const BorderRadius.vertical(
+      top: Radius.circular(PersonalizationRadius.modal),
+    ),
+  );
+  expect(widget.clipBehavior, isNot(Clip.none));
+  expect(
+    tester
+        .widgetList<ColoredBox>(
+          find.descendant(of: clip, matching: find.byType(ColoredBox)),
+        )
+        .first
+        .color,
+    color,
+  );
+}
+
 /// The opacity the icon of [asset] is drawn with.
 double _opacity(WidgetTester tester, String asset) => tester
     .widgetList<Opacity>(
@@ -201,14 +224,7 @@ void main() {
           const PersonalizationModalBar(children: [SizedBox(height: 56)]),
           brightness: brightness,
         );
-        final decoration = kitDecoration(tester, bar);
-        expect(decoration.color, colors.backgroundModal);
-        expect(
-          decoration.borderRadius,
-          const BorderRadius.vertical(
-            top: Radius.circular(PersonalizationRadius.modal),
-          ),
-        );
+        _expectSurface(tester, bar, colors.backgroundModal);
       });
     }
 
@@ -271,7 +287,7 @@ void main() {
           ),
           brightness: brightness,
         );
-        expect(kitDecoration(tester, bar).color, dark.backgroundModal);
+        _expectSurface(tester, bar, dark.backgroundModal);
         final text = kitTextStyle(tester, 'Leave at least one channel');
         expect(text.color, dark.textSecondary);
         expect(text.fontSize, 16);
@@ -294,7 +310,7 @@ void main() {
         darkColors: dark.copyWith(backgroundModal: surface),
       );
       await _pump(tester, const PersonalizationAlertBar(text: 'Text'));
-      expect(kitDecoration(tester, bar).color, surface);
+      _expectSurface(tester, bar, surface);
     });
 
     testWidgets('geometry: everything from the top, 8 between the parts', (

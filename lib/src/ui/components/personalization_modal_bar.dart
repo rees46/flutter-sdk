@@ -6,8 +6,8 @@ import '../personalization_theme.dart';
 /// Нижняя панель экрана: подложка под содержимое хоста — итог корзины с кнопкой.
 ///
 /// Источник: Figma Mobile SDK UI Kit, секция Modal/Template (665:13604).
-/// Background/Modal, верхние углы с радиусом Modal, поля 16 и 20, содержимое в ряд с
-/// зазором 20 по центру высоты. Панель стоит у нижнего края: безопасную зону под собой
+/// Background/Modal, верхние углы с радиусом Modal (содержимое по ним обрезано), поля 16 и
+/// 20, содержимое в ряд с зазором 20 по центру высоты. Панель стоит у нижнего края: безопасную зону под собой
 /// закрывает фоном.
 class PersonalizationModalBar extends StatelessWidget {
   const PersonalizationModalBar({super.key, required this.children});
@@ -21,7 +21,7 @@ class PersonalizationModalBar extends StatelessWidget {
   );
 }
 
-/// Подложка нижней панели: фон, углы и поля.
+/// Подложка нижней панели: фон, углы с обрезкой и поля.
 ///
 /// Внутренность кита, наружу не экспортируется.
 class PersonalizationModalBarSurface extends StatelessWidget {
@@ -32,21 +32,21 @@ class PersonalizationModalBarSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = PersonalizationTheme.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: theme.colors.backgroundModal,
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(theme.radius.modal),
-        ),
+    return ClipRRect(
+      borderRadius: BorderRadius.vertical(
+        top: Radius.circular(theme.radius.modal),
       ),
-      child: Padding(
-        padding:
-            const EdgeInsets.symmetric(
-              vertical: PersonalizationSpacing.xl,
-              horizontal: PersonalizationSpacing.paddingModal,
-            ) +
-            EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
-        child: child,
+      child: ColoredBox(
+        color: theme.colors.backgroundModal,
+        child: Padding(
+          padding:
+              const EdgeInsets.symmetric(
+                vertical: PersonalizationSpacing.xl,
+                horizontal: PersonalizationSpacing.paddingModal,
+              ) +
+              EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+          child: child,
+        ),
       ),
     );
   }
