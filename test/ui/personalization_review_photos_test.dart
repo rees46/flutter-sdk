@@ -113,7 +113,8 @@ void main() {
         _icon(PersonalizationIcons.trashCanAltFill).first,
       );
       expect(icon.size, const Size(16, 16));
-      expect(icon.topLeft, first.topLeft + const Offset(42, 0));
+      // To the right of the plate, as it is drawn.
+      expect(icon.topRight, first.topRight);
       final plate = tester.getRect(
         find
             .ancestor(
@@ -227,8 +228,8 @@ void main() {
       expect(tester.takeException(), isNull);
       final tile = tester.getRect(tiles.first);
       expect(
-        tester.getRect(_icon(PersonalizationIcons.trashCanAltFill)).topRight,
-        tile.topLeft + const Offset(18, 0),
+        tester.getRect(_icon(PersonalizationIcons.trashCanAltFill)).topLeft,
+        tile.topLeft,
       );
       expect(
         tester.getSemantics(find.bySemanticsLabel('Photo 1 of 1')),

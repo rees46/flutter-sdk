@@ -157,7 +157,7 @@ class PersonalizationReviewPhotos extends StatelessWidget {
                     ),
                     child: Padding(
                       padding: const EdgeInsetsDirectional.only(
-                        end: 2,
+                        start: 2,
                         bottom: 2,
                       ),
                       child: SizedBox.square(
