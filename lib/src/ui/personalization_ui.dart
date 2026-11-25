@@ -20,6 +20,7 @@ export 'components/personalization_checkbox_with_label.dart';
 export 'components/personalization_toggle.dart';
 export 'components/personalization_radio.dart';
 export 'components/personalization_radio_with_label.dart';
+export 'components/personalization_radio_group.dart';
 export 'components/personalization_loader.dart';
 export 'components/personalization_progress_bar.dart';
 export 'components/personalization_empty_state.dart';
