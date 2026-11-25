@@ -2,7 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../personalization_spacing.dart';
 import '../personalization_theme.dart';
-import 'personalization_product_image.dart';
+import 'personalization_card_image.dart';
 
 /// Категория каталога: картинка и название.
 ///
@@ -29,10 +29,7 @@ class PersonalizationCategoryCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: PersonalizationSpacing.sm,
       children: <Widget>[
-        ClipRRect(
-          borderRadius: BorderRadius.circular(theme.radius.buttonMd),
-          child: PersonalizationProductImage(image: image),
-        ),
+        PersonalizationCardImage(image: image, radius: theme.radius.buttonMd),
         Text(
           title,
           style: TextStyle(

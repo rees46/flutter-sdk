@@ -3,7 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../personalization_spacing.dart';
 import '../personalization_theme.dart';
 import 'personalization_badge.dart';
-import 'personalization_product_image.dart';
+import 'personalization_card_image.dart';
 
 /// Товар заказа: картинка с количеством и цена.
 ///
@@ -42,9 +42,9 @@ class PersonalizationOrderProduct extends StatelessWidget {
         children: <Widget>[
           Stack(
             children: <Widget>[
-              ClipRRect(
-                borderRadius: BorderRadius.circular(theme.radius.buttonSm),
-                child: PersonalizationProductImage(image: image),
+              PersonalizationCardImage(
+                image: image,
+                radius: theme.radius.buttonSm,
               ),
               if (quantityText != null)
                 PositionedDirectional(

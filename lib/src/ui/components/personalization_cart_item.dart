@@ -4,10 +4,10 @@ import '../personalization_icons.dart';
 import '../personalization_spacing.dart';
 import '../personalization_theme.dart';
 import 'personalization_button.dart';
+import 'personalization_card_image.dart';
 import 'personalization_checkbox.dart';
 import 'personalization_icon_button.dart';
 import 'personalization_input_field.dart';
-import 'personalization_product_image.dart';
 import 'personalization_touch_target.dart';
 import 'personalization_wrap_row.dart';
 
@@ -142,9 +142,9 @@ class PersonalizationCartItem extends StatelessWidget {
           dimension: _imageSide,
           child: Stack(
             children: <Widget>[
-              ClipRRect(
-                borderRadius: BorderRadius.circular(theme.radius.buttonSm),
-                child: PersonalizationProductImage(image: image),
+              PersonalizationCardImage(
+                image: image,
+                radius: theme.radius.buttonSm,
               ),
               if (onSelectedChanged != null)
                 PositionedDirectional(
