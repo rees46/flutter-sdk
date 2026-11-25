@@ -12,10 +12,14 @@ class PersonalizationDots extends StatelessWidget {
     super.key,
     required this.count,
     this.selectedIndex = 0,
+    this.onDark = false,
   });
 
   final int count;
   final int selectedIndex;
+
+  /// Точки стоят поверх тёмного (просмотр фото): неактивные — Text/Light Hint.
+  final bool onDark;
 
   @override
   Widget build(BuildContext context) {
@@ -36,6 +40,8 @@ class PersonalizationDots extends StatelessWidget {
                 shape: BoxShape.circle,
                 color: index == selectedIndex
                     ? colors.brandPrimary
+                    : onDark
+                    ? colors.textLightHint
                     : colors.lineGeneric,
               ),
             ),
