@@ -41,7 +41,7 @@ void main() {
 
     testWidgets('bars, also on dark, ${brightness.name}', (tester) async {
       for (final (onDark, idle) in [
-        (false, colors.lineGeneric),
+        (false, colors.neutralSubtle),
         (true, colors.textLightHint),
       ]) {
         await tester.pumpWidget(

@@ -12,7 +12,7 @@ enum PersonalizationDotsView { round, bar }
 /// Источник: Figma Mobile SDK UI Kit, секция Navigation (90:660),
 /// символы Dots (90:669) и Dot (90:685).
 /// В макете нарисовано пять точек, число вынесено в API. Поля сверху и снизу 8, так что
-/// ряд полосок высотой 20.
+/// ряд полосок высотой 20. Неактивные: круги — Line/Generic, полоски — Neutral Subtle.
 class PersonalizationDots extends StatelessWidget {
   const PersonalizationDots({
     super.key,
@@ -57,6 +57,8 @@ class PersonalizationDots extends StatelessWidget {
                     ? colors.brandPrimary
                     : onDark
                     ? colors.textLightHint
+                    : bar
+                    ? colors.neutralSubtle
                     : colors.lineGeneric,
               ),
             ),
