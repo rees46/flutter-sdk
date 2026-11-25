@@ -114,6 +114,43 @@ void main() {
       });
     }
 
+    for (final (brightness, colors) in kitSchemes) {
+      testWidgets('the grounds of the views, ${brightness.name}', (
+        tester,
+      ) async {
+        final grounds = {
+          PersonalizationAvatarView.neutral: colors.neutralSubtle,
+          PersonalizationAvatarView.info: colors.semanticInfoSubtle,
+          PersonalizationAvatarView.success: colors.semanticSuccessSubtle,
+          PersonalizationAvatarView.warning: colors.semanticWarningSubtle,
+          PersonalizationAvatarView.danger: colors.semanticDangerSubtle,
+        };
+        expect(grounds.keys, unorderedEquals(PersonalizationAvatarView.values));
+        for (final MapEntry(key: view, value: ground) in grounds.entries) {
+          await tester.pumpWidget(
+            kitHost(
+              PersonalizationAvatar(initials: 'AV', view: view),
+              brightness: brightness,
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(
+            tester
+                .widget<ColoredBox>(
+                  find.descendant(
+                    of: find.byType(PersonalizationAvatar),
+                    matching: find.byType(ColoredBox),
+                  ),
+                )
+                .color,
+            ground,
+            reason: view.name,
+          );
+          expect(kitTextStyle(tester, 'AV').color, colors.textSecondary);
+        }
+      });
+    }
+
     testWidgets('sizes', (tester) async {
       for (final (size, side, radius, fontSize, lineHeight) in [
         (

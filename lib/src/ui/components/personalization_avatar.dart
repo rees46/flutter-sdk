@@ -5,10 +5,13 @@ import '../personalization_theme.dart';
 /// Размер аватара: 80, 60 и 40.
 enum PersonalizationAvatarSize { lg, md, sm }
 
+/// Подложка аватара: Neutral Subtle или приглушённая ступень статуса.
+enum PersonalizationAvatarView { neutral, info, success, warning, danger }
+
 /// Аватар: картинка, а без неё — инициалы.
 ///
 /// Источник: Figma Mobile SDK UI Kit, фрейм Avatar (688:8058).
-/// Подложка Neutral Subtle, инициалы Text/Secondary усиленным начертанием. Картинка
+/// Подложка по [view], инициалы Text/Secondary усиленным начертанием. Картинка
 /// заполняет аватар с обрезкой; пока не загрузилась или не загрузилась совсем — инициалы.
 class PersonalizationAvatar extends StatelessWidget {
   const PersonalizationAvatar({
@@ -17,12 +20,14 @@ class PersonalizationAvatar extends StatelessWidget {
     this.image,
     this.size = PersonalizationAvatarSize.md,
     this.semanticLabel,
+    this.view = PersonalizationAvatarView.neutral,
   });
 
   /// Инициалы как есть: «AV». Из имени их собирает хост.
   final String initials;
   final ImageProvider? image;
   final PersonalizationAvatarSize size;
+  final PersonalizationAvatarView view;
 
   /// Подпись для скринридера, обычно имя. Без неё читаются инициалы.
   final String? semanticLabel;
@@ -89,7 +94,13 @@ class PersonalizationAvatar extends StatelessWidget {
         child: Container(
           width: side,
           height: side,
-          color: colors.neutralSubtle,
+          color: switch (view) {
+            PersonalizationAvatarView.neutral => colors.neutralSubtle,
+            PersonalizationAvatarView.info => colors.semanticInfoSubtle,
+            PersonalizationAvatarView.success => colors.semanticSuccessSubtle,
+            PersonalizationAvatarView.warning => colors.semanticWarningSubtle,
+            PersonalizationAvatarView.danger => colors.semanticDangerSubtle,
+          },
           child: image == null
               ? placeholder
               : Image(
