@@ -22,6 +22,7 @@ class PersonalizationIconButton extends StatelessWidget {
     required this.icon,
     required this.label,
     this.value,
+    this.color,
     required this.onPressed,
     required this.iconBuilder,
   });
@@ -31,10 +32,20 @@ class PersonalizationIconButton extends StatelessWidget {
 
   /// Значение для скринридера: число товаров у корзины.
   final String? value;
+
+  /// Цвет иконки. `null` — как у призрачной кнопки.
+  final Color? color;
   final VoidCallback? onPressed;
   final PersonalizationIconBuilder? iconBuilder;
 
   static const double size = 40;
+
+  PersonalizationIconBuilder? get _iconBuilder {
+    final builder = iconBuilder;
+    final color = this.color;
+    if (builder == null || color == null) return builder;
+    return (context, asset, size, _) => builder(context, asset, size, color);
+  }
 
   @override
   Widget build(BuildContext context) => PersonalizationTouchTarget(
@@ -48,7 +59,7 @@ class PersonalizationIconButton extends StatelessWidget {
         size: PersonalizationButtonSize.md,
         view: PersonalizationButtonView.ghost,
         iconStart: icon,
-        iconBuilder: iconBuilder,
+        iconBuilder: _iconBuilder,
         onPressed: onPressed,
       ),
     ),

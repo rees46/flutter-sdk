@@ -34,6 +34,9 @@ class PersonalizationDrawerItem {
 /// [onSelect]. Какой экран открыт, помнит само меню; «назад», в том числе системное,
 /// возвращает на экран выше, туда же, где его список был прокручен.
 ///
+/// Заголовок — Text/Primary, «назад» — Text/Secondary, крестик — Text/Hint: так меню
+/// собрано на экране каталога.
+///
 /// Фон — до краёв экрана, содержимое — в безопасной зоне. Полоса прокрутки видна, когда
 /// список длиннее экрана; за неё не тянут.
 class PersonalizationDrawer extends StatefulWidget {
@@ -215,11 +218,11 @@ class _PersonalizationDrawerState extends State<PersonalizationDrawer> {
   Widget _title(BuildContext context) {
     final theme = PersonalizationTheme.of(context);
     final colors = theme.colors;
-    Widget button(String icon, String label, VoidCallback onTap) =>
+    Widget button(String icon, Color color, String label, VoidCallback onTap) =>
         PersonalizationIconTap(
           icon: icon,
           size: 24,
-          color: colors.textPrimary,
+          color: color,
           label: label,
           onTap: onTap,
           iconBuilder: widget.iconBuilder,
@@ -233,6 +236,7 @@ class _PersonalizationDrawerState extends State<PersonalizationDrawer> {
           if (_path.isNotEmpty)
             button(
               PersonalizationIcons.angleLargeLeft,
+              colors.textSecondary,
               widget.backLabel,
               _back,
             ),
@@ -256,6 +260,7 @@ class _PersonalizationDrawerState extends State<PersonalizationDrawer> {
           if (widget.onClose != null)
             button(
               PersonalizationIcons.crossLarge,
+              colors.textHint,
               widget.closeLabel,
               widget.onClose!,
             ),

@@ -239,7 +239,7 @@ void main() {
           kitIcons(tester).map((icon) => (icon.asset, icon.size, icon.color)),
           [
             (PersonalizationIcons.angleLargeLeft, 24.0, colors.textPrimary),
-            (PersonalizationIcons.crossLarge, 24.0, colors.textPrimary),
+            (PersonalizationIcons.crossLarge, 24.0, colors.textHint),
           ],
         );
 

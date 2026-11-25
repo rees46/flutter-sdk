@@ -11,7 +11,8 @@ import 'personalization_icon_button.dart';
 /// Источник: Figma Mobile SDK UI Kit, фреймы _Title/Page (679:21903) и
 /// _Title/Page/Details (688:7858).
 /// Высота 40, зазоры 4. Название 20/32; в [PersonalizationPageTitle.details] — аватар SM,
-/// название 20/20 и под ним описание 14/16 Text/Hint.
+/// название 20/20 и под ним описание 14/16 Text/Hint. «Назад» — Text/Primary, крестик —
+/// Text/Hint.
 ///
 /// Заголовок блока внутри экрана — `PersonalizationSectionTitle`, заголовки выдачи и блока
 /// товаров 24/36 — `PersonalizationTitle`.
@@ -96,6 +97,7 @@ class PersonalizationPageTitle extends StatelessWidget {
             PersonalizationIconButton(
               icon: PersonalizationIcons.crossLarge,
               label: closeLabel,
+              color: theme.colors.textHint,
               onPressed: onClose,
               iconBuilder: iconBuilder,
             ),

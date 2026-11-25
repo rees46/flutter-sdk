@@ -110,7 +110,7 @@ void main() {
       expect(heading.fontWeight, FontWeight.w600);
       expect(
         kitIconOf(tester, PersonalizationIcons.crossLarge).color,
-        colors.textPrimary,
+        colors.textHint,
       );
       expect(kitIconFinder(PersonalizationIcons.angleLargeLeft), findsNothing);
 
@@ -144,6 +144,11 @@ void main() {
         'playstation',
         'pads',
       ]);
+      expect(
+        kitIconOf(tester, PersonalizationIcons.angleLargeLeft).color,
+        colors.textSecondary,
+      );
+      expect(kitTextStyle(tester, 'games').color, colors.textPrimary);
       final left = tester.getRect(_drawer).left + 16;
       for (final (title, indent, color, weight) in [
         // Level 2: a branch, then a leaf; level 3: a branch, then the active leaf.
