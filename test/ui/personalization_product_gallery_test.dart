@@ -44,7 +44,7 @@ void main() {
     ];
   }
 
-  testWidgets('geometry: a square with a radius, dots 4 under it', (
+  testWidgets('geometry: a square with a radius, bars 4 under it', (
     tester,
   ) async {
     await load(tester);
@@ -70,8 +70,14 @@ void main() {
     final dots = tester.getRect(_dots);
     expect(dots.top, pager.bottom + 4);
     expect(dots.center.dx, drawn.center.dx);
+    expect(dots.size, const Size(5 * 24 + 4 * 4, 20));
+    expect(drawn.height, 394);
     expect(tester.widget<PersonalizationDots>(_dots).count, 5);
     expect(tester.widget<PersonalizationDots>(_dots).onDark, isFalse);
+    expect(
+      tester.widget<PersonalizationDots>(_dots).view,
+      PersonalizationDotsView.bar,
+    );
 
     expect(
       tester.getRect(_badge).bottomLeft,

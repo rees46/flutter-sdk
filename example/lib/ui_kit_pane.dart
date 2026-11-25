@@ -861,14 +861,28 @@ final List<_Exhibit> _componentExhibits = [
       );
     },
   ),
-  _Exhibit('Dots (on dark too), Count, Rating', (context) {
+  _Exhibit('Dots — round and bar (on dark too), Count, Rating', (context) {
     return _Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const PersonalizationDots(count: 5, selectedIndex: 1),
+        const PersonalizationDots(
+          count: 5,
+          selectedIndex: 1,
+          view: PersonalizationDotsView.bar,
+        ),
         const ColoredBox(
           color: Colors.black,
           child: PersonalizationDots(count: 5, selectedIndex: 1, onDark: true),
+        ),
+        const ColoredBox(
+          color: Colors.black,
+          child: PersonalizationDots(
+            count: 5,
+            selectedIndex: 1,
+            onDark: true,
+            view: PersonalizationDotsView.bar,
+          ),
         ),
         const PersonalizationCount(
           prefix: 'Showing',

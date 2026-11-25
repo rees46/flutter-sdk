@@ -31,10 +31,50 @@ void main() {
         await tester.pumpAndSettle();
         expect(_dots(tester), [idle, colors.brandPrimary, idle]);
         // The geometry is as it was.
+        expect(dots.view, PersonalizationDotsView.round);
         expect(
           tester.getSize(find.byType(PersonalizationDots)),
           const Size(3 * 16 + 2 * 12, 32),
         );
+      }
+    });
+
+    testWidgets('bars, also on dark, ${brightness.name}', (tester) async {
+      for (final (onDark, idle) in [
+        (false, colors.lineGeneric),
+        (true, colors.textLightHint),
+      ]) {
+        await tester.pumpWidget(
+          kitHost(
+            PersonalizationDots(
+              count: 3,
+              selectedIndex: 1,
+              onDark: onDark,
+              view: PersonalizationDotsView.bar,
+            ),
+            brightness: brightness,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(_dots(tester), [idle, colors.brandPrimary, idle]);
+        final drawn = tester.getRect(find.byType(PersonalizationDots));
+        expect(drawn.size, const Size(3 * 24 + 2 * 4, 20));
+        final bars = find.descendant(
+          of: find.byType(PersonalizationDots),
+          matching: find.byType(DecoratedBox),
+        );
+        for (int index = 0; index < 3; index++) {
+          expect(
+            tester.getRect(bars.at(index)),
+            drawn.topLeft + Offset(index * 28, 8) & const Size(24, 4),
+          );
+          expect(
+            (tester.widget<DecoratedBox>(bars.at(index)).decoration
+                    as BoxDecoration)
+                .borderRadius,
+            BorderRadius.circular(999),
+          );
+        }
       }
     });
   }

@@ -11,7 +11,7 @@ import 'personalization_product_image.dart';
 /// Галерея товара: листаемые квадратные картинки, бейдж, сердце и точки.
 ///
 /// Источник: Figma Mobile SDK UI Kit, фрейм Product/Details (817:19561).
-/// Картинки во всю ширину с радиусом Button LG, под ними через 4 точки кита. Бейдж SM и
+/// Картинки во всю ширину с радиусом Button LG, под ними через 4 полоски точек. Бейдж SM и
 /// сердце LG стоят в 12 от краёв и при листании остаются на месте. Одна картинка — без
 /// точек и листания, ни одной — заглушка. В RTL порядок картинок обратный.
 ///
@@ -175,7 +175,11 @@ class _PersonalizationProductGalleryState
             // Точек больше, чем помещается, — ряд ужимается целиком.
             child: FittedBox(
               fit: BoxFit.scaleDown,
-              child: PersonalizationDots(count: count, selectedIndex: _index),
+              child: PersonalizationDots(
+                count: count,
+                selectedIndex: _index,
+                view: PersonalizationDotsView.bar,
+              ),
             ),
           ),
       ],

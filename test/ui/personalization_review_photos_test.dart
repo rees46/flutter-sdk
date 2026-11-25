@@ -344,6 +344,10 @@ void main() {
           SystemUiOverlayStyle.light,
         );
         expect(tester.widget<PersonalizationDots>(dots).onDark, isTrue);
+        expect(
+          tester.widget<PersonalizationDots>(dots).view,
+          PersonalizationDotsView.bar,
+        );
         final back = kitIconOf(tester, PersonalizationIcons.angleLargeLeft);
         expect(back.color, scheme.textLightPrimary);
         final button = tester.widget<PersonalizationButton>(
@@ -406,8 +410,11 @@ void main() {
       expect(remove.size, const Size(40, 40));
       expect(remove.center.dx, 201);
       expect(row.center.dx, 201);
+      expect(row.height, 20);
       expect(remove.top - row.bottom, 32);
       expect((row.top + remove.bottom) / 2, 666 + 72);
+      // 26 from the top of the block: the bars, 20 high, and the button after 32.
+      expect(remove.top, 666 + 26 + 20 + 32);
 
       // A safe area taller than 64 pushes the block up.
       await pump(
