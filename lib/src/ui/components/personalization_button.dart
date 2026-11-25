@@ -177,11 +177,8 @@ class _PersonalizationButtonState extends State<PersonalizationButton> {
 
   EdgeInsets _padding(_ButtonMetrics metrics) {
     if (!_hasText) {
-      // Кнопка-иконка: по вертикали как у текстовой, по горизонтали своё — 12/8/4.
-      return EdgeInsets.symmetric(
-        vertical: metrics.paddingVertical,
-        horizontal: metrics.paddingIconOnly,
-      );
+      // Кнопка-иконка — квадрат: 48, 40 и 32.
+      return EdgeInsets.all(metrics.paddingIconOnly);
     }
     return EdgeInsets.only(
       left: widget.iconStart != null
@@ -258,8 +255,8 @@ class _ButtonMetrics {
   /// Горизонтальный отступ со стороны с иконкой.
   final double paddingNarrow;
 
-  /// Горизонтальный отступ кнопки-иконки: у LG он 12 при вертикальном 8,
-  /// у остальных равен вертикальному.
+  /// Отступ кнопки-иконки со всех сторон. У SM в макете он 4, но сторона не меньше 32:
+  /// иконка 20 стоит по центру.
   final double paddingIconOnly;
   final double iconSize;
 }
@@ -274,7 +271,7 @@ const Map<PersonalizationButtonSize, _ButtonMetrics> _metrics =
         paddingVertical: 8,
         paddingWide: 24,
         paddingNarrow: 16,
-        paddingIconOnly: 12,
+        paddingIconOnly: 8,
         iconSize: 32,
       ),
       PersonalizationButtonSize.md: _ButtonMetrics(
@@ -298,7 +295,7 @@ const Map<PersonalizationButtonSize, _ButtonMetrics> _metrics =
         paddingVertical: 4,
         paddingWide: 12,
         paddingNarrow: 8,
-        paddingIconOnly: 4,
+        paddingIconOnly: 6,
         iconSize: 20,
       ),
     };
