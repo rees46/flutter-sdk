@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rees46_sdk/src/ui/personalization_ui.dart';
@@ -63,4 +66,34 @@ BoxDecoration kitDecoration(WidgetTester tester, Finder finder) {
     find.descendant(of: finder, matching: find.byType(DecoratedBox)),
   );
   return boxes.first.decoration as BoxDecoration;
+}
+
+/// A picture of one colour, `width` x `height`, as the host would give it.
+Future<MemoryImage> kitPicture(
+  WidgetTester tester, {
+  int width = 8,
+  int height = 8,
+  Color color = Colors.green,
+}) async {
+  final bytes = await tester.runAsync(() async {
+    final recorder = ui.PictureRecorder();
+    ui.Canvas(recorder).drawPaint(ui.Paint()..color = color);
+    final image = await recorder.endRecording().toImage(width, height);
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    return data!.buffer.asUint8List();
+  });
+  return MemoryImage(bytes!);
+}
+
+/// A picture that does not load.
+final MemoryImage kitBrokenPicture = MemoryImage(
+  Uint8List.fromList(<int>[1, 2, 3]),
+);
+
+/// [image] loaded, so that it is drawn in the next frame.
+Future<void> kitLoad(WidgetTester tester, ImageProvider image) async {
+  await tester.runAsync(
+    () => precacheImage(image, tester.element(find.byType(Scaffold).first)),
+  );
+  await tester.pumpAndSettle();
 }
