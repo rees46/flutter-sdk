@@ -12,7 +12,7 @@ import '../personalization_theme.dart';
 /// помещаются — ряд прокручивается. С [onRemove] в углу плитки корзина на плашке цвета
 /// экрана, с [onAdd] последней стоит пустая плитка, пока фото меньше [maxPhotos].
 ///
-/// Нажимается вся плитка — открыть; её угол 32x32 — удалить.
+/// Нажимается вся плитка — открыть; её угол 28x28 — удалить. Центр плитки открывает.
 class PersonalizationReviewPhotos extends StatelessWidget {
   const PersonalizationReviewPhotos({
     super.key,
@@ -63,7 +63,7 @@ class PersonalizationReviewPhotos extends StatelessWidget {
   static const double _side = 60;
 
   /// Угол плитки, который удаляет.
-  static const double _corner = 32;
+  static const double _corner = 28;
 
   @override
   Widget build(BuildContext context) {

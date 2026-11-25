@@ -167,7 +167,7 @@ void main() {
     });
 
     testWidgets(
-      'the tile opens, its corner of 32 removes, the empty one adds',
+      'the tile opens, its corner of 28 removes, the empty one adds',
       (tester) async {
         final picture = await kitPicture(tester);
         final log = <String>[];
@@ -183,13 +183,46 @@ void main() {
         );
         final second = tester.getRect(tiles.at(1));
         await tester.tapAt(second.bottomLeft + const Offset(2, -2));
-        await tester.tapAt(second.topRight + const Offset(-31, 31));
-        await tester.tapAt(second.topRight + const Offset(-34, 10));
+        await tester.tapAt(second.topRight + const Offset(-27, 27));
+        await tester.tapAt(second.topRight + const Offset(-29, 10));
+        await tester.tapAt(second.topRight + const Offset(-10, 29));
+        // The middle of the tile opens the photo.
+        await tester.tapAt(second.topLeft + const Offset(30, 30));
         await tester.tapAt(second.topRight + const Offset(-1, 1));
         await tester.tap(tiles.last);
-        expect(log, ['open 1', 'remove 1', 'open 1', 'remove 1', 'add']);
+        expect(log, [
+          'open 1',
+          'remove 1',
+          'open 1',
+          'open 1',
+          'open 1',
+          'remove 1',
+          'add',
+        ]);
       },
     );
+
+    testWidgets('right to left: the corner that removes is at the left', (
+      tester,
+    ) async {
+      final picture = await kitPicture(tester);
+      final log = <String>[];
+      await pump(
+        tester,
+        PersonalizationReviewPhotos(
+          photos: [picture],
+          onPhotoTap: (_) => log.add('open'),
+          onRemove: (_) => log.add('remove'),
+          iconBuilder: kitIcon,
+        ),
+        direction: TextDirection.rtl,
+      );
+      final tile = tester.getRect(tiles.first);
+      await tester.tapAt(tile.topLeft + const Offset(27, 27));
+      await tester.tapAt(tile.topLeft + const Offset(30, 30));
+      await tester.tapAt(tile.topRight + const Offset(-5, 5));
+      expect(log, ['remove', 'open', 'open']);
+    });
 
     testWidgets('more tiles than fit scroll', (tester) async {
       final picture = await kitPicture(tester);
