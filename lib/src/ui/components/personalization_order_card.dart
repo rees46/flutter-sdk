@@ -1,0 +1,201 @@
+import 'package:flutter/widgets.dart';
+
+import '../personalization_spacing.dart';
+import '../personalization_theme.dart';
+import 'personalization_button.dart';
+import 'personalization_order_product.dart';
+
+/// Статус заказа: цвет полосы в шапке карточки.
+enum PersonalizationOrderStatus { neutral, info, success, warning, danger }
+
+/// Товар в карточке заказа, см. [PersonalizationOrderProduct].
+@immutable
+class PersonalizationOrderItem {
+  const PersonalizationOrderItem({
+    this.image,
+    required this.price,
+    this.quantityText,
+  });
+
+  final ImageProvider? image;
+  final String price;
+  final String? quantityText;
+}
+
+/// Карточка заказа: статус с доставкой, лента товаров и кнопка.
+///
+/// Источник: Figma Mobile SDK UI Kit, фрейм Card/Order/Order info (669:19592).
+/// Рамка 1 внутрь Line/Generic, радиус Card, без заливки; внутри рамки поля 12 сверху и 16
+/// с остальных сторон, зазор 12. Лента товаров начинается от поля и уходит под правую рамку
+/// до края карточки, последний товар останавливается в поле от края.
+class PersonalizationOrderCard extends StatelessWidget {
+  const PersonalizationOrderCard({
+    super.key,
+    required this.title,
+    this.delivery,
+    this.status = PersonalizationOrderStatus.neutral,
+    this.items = const <PersonalizationOrderItem>[],
+    this.onProductTap,
+    this.actionText,
+    this.onAction,
+    this.onTap,
+  });
+
+  final String title;
+
+  /// Доставка под заголовком. `null` — без неё.
+  final String? delivery;
+  final PersonalizationOrderStatus status;
+
+  /// Товары. Пусто — без ленты.
+  final List<PersonalizationOrderItem> items;
+
+  /// Нажат товар: его место в [items].
+  final ValueChanged<int>? onProductTap;
+
+  /// Кнопка внизу; рисуется с [onAction].
+  final String? actionText;
+  final VoidCallback? onAction;
+
+  /// Нажатие на карточку мимо товаров и кнопки.
+  final VoidCallback? onTap;
+
+  static const double _border = 1;
+  static const double _inset = PersonalizationSpacing.paddingX + _border;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = PersonalizationTheme.of(context);
+    final colors = theme.colors;
+    final radius = BorderRadius.circular(theme.radius.card);
+    final actionText = this.actionText;
+
+    final card = ClipRRect(
+      borderRadius: radius,
+      child: DecoratedBox(
+        // Рамка поверх: товары уходят под неё.
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          border: Border.all(color: colors.lineGeneric),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.only(
+            top: PersonalizationSpacing.lg + _border,
+            bottom: PersonalizationSpacing.paddingY + _border,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: PersonalizationSpacing.lg,
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: _inset),
+                child: _header(theme),
+              ),
+              if (items.isNotEmpty)
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: _inset),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: PersonalizationSpacing.sm,
+                    children: <Widget>[
+                      for (final (index, item) in items.indexed)
+                        PersonalizationOrderProduct(
+                          image: item.image,
+                          price: item.price,
+                          quantityText: item.quantityText,
+                          onTap: onProductTap == null
+                              ? null
+                              : () => onProductTap!(index),
+                        ),
+                    ],
+                  ),
+                ),
+              if (actionText != null && onAction != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: _inset),
+                  child: Semantics(
+                    container: true,
+                    button: true,
+                    child: PersonalizationButton(
+                      label: actionText,
+                      size: PersonalizationButtonSize.md,
+                      onPressed: onAction,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (onTap == null) return card;
+    return Semantics(
+      container: true,
+      button: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: card,
+      ),
+    );
+  }
+
+  Widget _header(PersonalizationTheme theme) {
+    final colors = theme.colors;
+    final delivery = this.delivery;
+    Widget text(
+      String text,
+      double fontSize,
+      double lineHeight,
+      FontWeight weight,
+    ) => Text(
+      text,
+      style: TextStyle(
+        fontSize: fontSize,
+        height: lineHeight / fontSize,
+        letterSpacing: 0,
+        fontWeight: weight,
+        fontFamily: theme.fontFamily.familyFor(weight),
+        package: theme.fontFamily.package,
+        color: colors.textPrimary,
+      ),
+    );
+    // Полоса во всю высоту текста рядом с ней.
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: PersonalizationSpacing.lg,
+        children: <Widget>[
+          SizedBox(
+            width: 4,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(theme.radius.rounded),
+                color: switch (status) {
+                  PersonalizationOrderStatus.neutral => colors.neutralSubtle,
+                  PersonalizationOrderStatus.info => colors.semanticInfo,
+                  PersonalizationOrderStatus.success => colors.semanticSuccess,
+                  PersonalizationOrderStatus.warning => colors.semanticWarning,
+                  PersonalizationOrderStatus.danger => colors.semanticDanger,
+                },
+              ),
+            ),
+          ),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                text(title, 20, 28, FontWeight.w600),
+                if (delivery != null) text(delivery, 16, 20, FontWeight.w400),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
