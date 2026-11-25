@@ -12,8 +12,8 @@ typedef PersonalizationIconBuilder =
       Color color,
     );
 
-/// Кнопка-иконка шапок и заголовков: призрачная кнопка MD, 40x40, с подписью для
-/// скринридера и зоной касания 44. Без [onPressed] — недоступна.
+/// Кнопка-иконка шапок, заголовков и карточек: призрачная кнопка, по умолчанию MD 40x40, с
+/// подписью для скринридера и зоной касания 44. Без [onPressed] — недоступна.
 ///
 /// Внутренность кита, наружу не экспортируется.
 class PersonalizationIconButton extends StatelessWidget {
@@ -22,7 +22,11 @@ class PersonalizationIconButton extends StatelessWidget {
     required this.icon,
     required this.label,
     this.value,
+    this.toggled,
     this.color,
+    this.buttonSize = PersonalizationButtonSize.md,
+    this.view = PersonalizationButtonView.ghost,
+    this.onDark = false,
     required this.onPressed,
     required this.iconBuilder,
   });
@@ -33,11 +37,18 @@ class PersonalizationIconButton extends StatelessWidget {
   /// Значение для скринридера: число товаров у корзины.
   final String? value;
 
-  /// Цвет иконки. `null` — как у призрачной кнопки.
+  /// Состояние кнопки-переключателя: сердце. `null` — обычная кнопка.
+  final bool? toggled;
+
+  /// Цвет иконки. `null` — как у кнопки этого вида.
   final Color? color;
+  final PersonalizationButtonSize buttonSize;
+  final PersonalizationButtonView view;
+  final bool onDark;
   final VoidCallback? onPressed;
   final PersonalizationIconBuilder? iconBuilder;
 
+  /// Сторона кнопки MD.
   static const double size = 40;
 
   PersonalizationIconBuilder? get _iconBuilder {
@@ -55,9 +66,11 @@ class PersonalizationIconButton extends StatelessWidget {
       enabled: onPressed != null,
       label: label,
       value: value,
+      toggled: toggled,
       child: PersonalizationButton(
-        size: PersonalizationButtonSize.md,
-        view: PersonalizationButtonView.ghost,
+        size: buttonSize,
+        view: view,
+        onDark: onDark,
         iconStart: icon,
         iconBuilder: _iconBuilder,
         onPressed: onPressed,

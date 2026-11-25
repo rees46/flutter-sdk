@@ -38,7 +38,15 @@ class PersonalizationProductImage extends StatelessWidget {
       // полупрозрачная, поэтому видна и на карточке, и прямо на фоне экрана.
       child: ColoredBox(
         color: colors.neutral50,
-        child: image == null ? null : Image(image: image!, fit: BoxFit.cover),
+        child: image == null
+            ? null
+            : Image(
+                image: image!,
+                fit: BoxFit.cover,
+                // Не загрузилась — остаётся заглушка.
+                errorBuilder: (context, error, stackTrace) =>
+                    const SizedBox.shrink(),
+              ),
       ),
     );
   }
