@@ -46,6 +46,45 @@ void main() {
     });
   }
 
+  testWidgets('MD is 24, LG is 32, the same colours, the border is 2 in both', (
+    tester,
+  ) async {
+    const colors = PersonalizationColors.light;
+    for (final (size, side) in [
+      (PersonalizationHeartBadgeSize.md, 24.0),
+      (PersonalizationHeartBadgeSize.lg, 32.0),
+    ]) {
+      final changes = <bool>[];
+      await tester.pumpWidget(
+        kitHost(PersonalizationHeartBadge(size: size, onChanged: changes.add)),
+      );
+      final heart = find.byType(PersonalizationHeartBadge);
+      expect(tester.getSize(heart), Size.square(side));
+      expect(
+        _paint,
+        paints
+          ..path(
+            color: colors.backgroundGeneric,
+            // Within the heart and at the corners it does not reach.
+            includes: [
+              Offset(side / 2, side / 2),
+              Offset(side * 0.9, side / 3),
+            ],
+            excludes: [Offset.zero, Offset(side - 1, side - 1)],
+          )
+          ..save()
+          ..clipPath()
+          ..path(color: colors.lineGeneric, strokeWidth: 4)
+          ..restore(),
+      );
+      // The touch target is 44 in both.
+      await tester.tapAt(tester.getCenter(heart) + const Offset(21, 21));
+      expect(changes, [true], reason: size.name);
+      await tester.tapAt(tester.getCenter(heart) + const Offset(23, 0));
+      expect(changes, [true], reason: size.name);
+    }
+  });
+
   testWidgets('24 x 24; a press gives the other state, within 44', (
     tester,
   ) async {
