@@ -303,5 +303,43 @@ void main() {
       await tester.tap(find.text('Order'));
       expect(presses, 1);
     });
+
+    testWidgets('the action can be disabled: it is drawn and not pressed', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      var presses = 0;
+      for (final enabled in [true, false, true]) {
+        await _pump(
+          tester,
+          PersonalizationCartBar(
+            caption: 'Three',
+            total: '6450',
+            actionText: 'Order',
+            actionEnabled: enabled,
+            onAction: () => presses++,
+          ),
+        );
+        expect(button, findsOneWidget);
+        expect(
+          tester.widget<PersonalizationButton>(button).onPressed,
+          enabled ? isNotNull : isNull,
+        );
+        expect(
+          tester.getSemantics(find.bySemanticsLabel('Order')),
+          matchesSemantics(
+            label: 'Order',
+            isButton: true,
+            hasEnabledState: true,
+            isEnabled: enabled,
+            hasTapAction: enabled,
+          ),
+        );
+        presses = 0;
+        await tester.tap(find.text('Order'), warnIfMissed: false);
+        expect(presses, enabled ? 1 : 0);
+      }
+      semantics.dispose();
+    });
   });
 }

@@ -19,6 +19,7 @@ class PersonalizationCartBar extends StatelessWidget {
     required this.total,
     this.oldTotal,
     this.actionText,
+    this.actionEnabled = true,
     this.onAction,
   });
 
@@ -30,6 +31,9 @@ class PersonalizationCartBar extends StatelessWidget {
 
   /// Подпись кнопки. `null` — без кнопки; без [onAction] кнопка недоступна.
   final String? actionText;
+
+  /// Кнопка доступна. `false` — нарисована недоступной, но не скрыта.
+  final bool actionEnabled;
   final VoidCallback? onAction;
 
   @override
@@ -41,6 +45,7 @@ class PersonalizationCartBar extends StatelessWidget {
     final colors = theme.colors;
     final oldTotal = this.oldTotal;
     final actionText = this.actionText;
+    final onAction = actionEnabled ? this.onAction : null;
     final direction = Directionality.of(context);
     Widget text(
       String text,

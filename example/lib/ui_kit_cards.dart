@@ -45,10 +45,12 @@ final List<_Exhibit> _cardExhibits = [
           actionText: 'Check out',
           onAction: () {},
         ),
-        const PersonalizationCartBar(
+        PersonalizationCartBar(
           caption: 'Nothing is selected',
           total: r'$0',
           actionText: 'Check out',
+          actionEnabled: false,
+          onAction: () {},
         ),
       ],
     ),
