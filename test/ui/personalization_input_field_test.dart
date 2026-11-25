@@ -504,6 +504,146 @@ void main() {
     }
   });
 
+  group('many lines', () {
+    Future<void> pump(
+      WidgetTester tester, {
+      PersonalizationInputFieldSize size = PersonalizationInputFieldSize.md,
+      PersonalizationInputFieldType type = PersonalizationInputFieldType.input,
+      bool enabled = true,
+      bool danger = false,
+      String? label,
+      String text = '',
+      Brightness brightness = Brightness.light,
+    }) => _pump(
+      tester,
+      PersonalizationInputField(
+        key: UniqueKey(),
+        type: type,
+        size: size,
+        multiline: true,
+        enabled: enabled,
+        danger: danger,
+        label: label,
+        message: label == null ? null : 'Message',
+        controller: TextEditingController(text: text),
+      ),
+      brightness: brightness,
+    );
+
+    testWidgets('two and a half lines high, the text at the top', (
+      tester,
+    ) async {
+      for (final (size, height, top, left) in [
+        (PersonalizationInputFieldSize.lg, 104.0, 12.0, 16.0),
+        (PersonalizationInputFieldSize.md, 76.0, 8.0, 12.0),
+        (PersonalizationInputFieldSize.sm, 68.0, 4.0, 12.0),
+      ]) {
+        await pump(tester, size: size, text: 'A');
+        final base = tester.getRect(_base);
+        expect(base.size, Size(320, height), reason: size.name);
+        final text = tester.getRect(find.byType(EditableText));
+        expect(text.top - base.top, top);
+        expect(text.left - base.left, left);
+      }
+    });
+
+    testWidgets('grows to six lines, then scrolls inside', (tester) async {
+      for (final (lines, height) in [
+        (1, 76.0),
+        (2, 76.0),
+        (3, 88.0),
+        (6, 160.0),
+        (9, 160.0),
+      ]) {
+        await pump(
+          tester,
+          text: [for (int line = 0; line < lines; line++) '$line'].join('\n'),
+        );
+        expect(tester.getSize(_base).height, height, reason: '$lines');
+      }
+      final position = tester
+          .state<ScrollableState>(
+            find.descendant(
+              of: find.byType(TextField),
+              matching: find.byType(Scrollable),
+            ),
+          )
+          .position;
+      expect(position.maxScrollExtent, 3 * 24);
+    });
+
+    testWidgets('Return adds a line, a press anywhere is on the field', (
+      tester,
+    ) async {
+      await pump(tester, text: 'A');
+      await tester.tapAt(
+        tester.getRect(_base).bottomRight - const Offset(5, 5),
+      );
+      await tester.pump();
+      final field = _textField(tester);
+      expect(field.focusNode!.hasFocus, isTrue);
+      expect(field.textInputAction, TextInputAction.newline);
+      expect(field.keyboardType, TextInputType.multiline);
+      await tester.enterText(find.byType(TextField), 'A\nB');
+      expect(field.controller!.text, 'A\nB');
+    });
+
+    testWidgets('label, message, danger and disabled as for one line', (
+      tester,
+    ) async {
+      for (final (brightness, colors) in kitSchemes) {
+        for (final (enabled, danger, fill, border, text) in [
+          (
+            true,
+            false,
+            colors.backgroundInput,
+            colors.lineInput,
+            colors.textSecondary,
+          ),
+          (
+            true,
+            true,
+            colors.backgroundInput,
+            colors.semanticDanger,
+            colors.semanticDanger,
+          ),
+          (
+            false,
+            true,
+            colors.backgroundInputDisabled,
+            colors.lineInput,
+            colors.textHint,
+          ),
+        ]) {
+          await pump(
+            tester,
+            enabled: enabled,
+            danger: danger,
+            label: 'Pros',
+            text: 'A',
+            brightness: brightness,
+          );
+          expect(_decoration(tester).color, fill);
+          expect(_border(tester), border);
+          expect(kitTextStyle(tester, 'Pros').color, text);
+          expect(kitTextStyle(tester, 'Message').color, text);
+          expect(
+            tester.getSize(find.byType(PersonalizationInputField)).height,
+            28 + 76 + 24,
+          );
+        }
+      }
+    });
+
+    testWidgets('the other types stay of one line', (tester) async {
+      for (final type in types) {
+        if (type == PersonalizationInputFieldType.input) continue;
+        await pump(tester, type: type, text: '1');
+        expect(tester.getSize(_base).height, 40, reason: type.name);
+      }
+    });
+  });
+
   testWidgets('the cross clears, as before', (tester) async {
     final controller = TextEditingController(text: 'shoes');
     final texts = <String>[];

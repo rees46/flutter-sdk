@@ -31,6 +31,8 @@ enum PersonalizationInputFieldType { search, input, select, number, password }
 /// Filled — есть текст, Focus — поле в фокусе, Disabled — [enabled]. Danger — [danger]:
 /// рамка, подпись и сообщение Semantic/Danger, и в фокусе тоже.
 ///
+/// Тип Input бывает многострочным, см. [multiline].
+///
 /// Над полем — подпись [label], под ним — сообщение [message]; без них поле рисуется
 /// одно.
 ///
@@ -71,6 +73,7 @@ class PersonalizationInputField extends StatefulWidget {
     this.increaseLabel = 'Increase',
     this.showPasswordLabel = 'Show password',
     this.hidePasswordLabel = 'Hide password',
+    this.multiline = false,
   }) : assert(step > 0);
 
   final TextEditingController? controller;
@@ -110,6 +113,11 @@ class PersonalizationInputField extends StatefulWidget {
   /// Пустое поле и недописанное число сюда не приходят.
   final ValueChanged<num>? onNumberChanged;
 
+  /// Много строк — у типа Input: поле не ниже двух с половиной строк, текст сверху, растёт
+  /// до шести строк и дальше прокручивается внутри. Return — новая строка, поэтому
+  /// [onSubmitted] не зовётся. На другие типы не влияет.
+  final bool multiline;
+
   /// Подписи кнопок-иконок для скринридера: крестик Search, минус и плюс Number, иконка
   /// Password (по тому, что она сделает).
   final String clearLabel;
@@ -147,6 +155,9 @@ class _PersonalizationInputFieldState extends State<PersonalizationInputField> {
   bool get _ownsController => widget.controller == null;
 
   bool get _danger => widget.danger && widget.enabled;
+
+  bool get _multiline =>
+      widget.multiline && widget.type == PersonalizationInputFieldType.input;
 
   @override
   void initState() {
@@ -256,6 +267,8 @@ class _PersonalizationInputFieldState extends State<PersonalizationInputField> {
             child: _body(
               style,
               colors,
+              // Высота многострочного поля — в строках, с учётом системного шрифта.
+              MediaQuery.textScalerOf(context).scale(metrics.lineHeight),
               EdgeInsets.only(
                 left: start == null ? _textInset(metrics) - _border : 0,
                 right: end == null ? _textInset(metrics) - _border : 0,
@@ -434,6 +447,7 @@ class _PersonalizationInputFieldState extends State<PersonalizationInputField> {
   Widget _body(
     TextStyle style,
     PersonalizationColors colors,
+    double lineHeight,
     EdgeInsets padding,
   ) {
     if (widget.type == PersonalizationInputFieldType.select) {
@@ -462,7 +476,12 @@ class _PersonalizationInputFieldState extends State<PersonalizationInputField> {
         onSubmitted: _submitted,
         textInputAction: widget.type == PersonalizationInputFieldType.search
             ? TextInputAction.search
+            : _multiline
+            ? TextInputAction.newline
             : TextInputAction.done,
+        minLines: _multiline ? 1 : null,
+        maxLines: _multiline ? _maxLines : 1,
+        textAlignVertical: _multiline ? TextAlignVertical.top : null,
         textAlign: number ? TextAlign.center : TextAlign.start,
         keyboardType: number
             ? TextInputType.numberWithOptions(
@@ -471,6 +490,8 @@ class _PersonalizationInputFieldState extends State<PersonalizationInputField> {
               )
             : password
             ? TextInputType.visiblePassword
+            : _multiline
+            ? TextInputType.multiline
             : null,
         inputFormatters: number
             ? <FilteringTextInputFormatter>[
@@ -486,10 +507,18 @@ class _PersonalizationInputFieldState extends State<PersonalizationInputField> {
         autocorrect: password ? false : null,
         style: style,
         // Отступы внутри: строка текста ниже поля, а нажимается всё поле.
-        decoration: InputDecoration.collapsed(
-          hintText: widget.placeholder,
-          hintStyle: style.copyWith(color: colors.textHint),
-        ).copyWith(contentPadding: padding),
+        decoration:
+            InputDecoration.collapsed(
+              hintText: widget.placeholder,
+              hintStyle: style.copyWith(color: colors.textHint),
+            ).copyWith(
+              contentPadding: padding,
+              constraints: _multiline
+                  ? BoxConstraints(
+                      minHeight: lineHeight * _minLines + padding.vertical,
+                    )
+                  : null,
+            ),
       ),
     );
     final label = widget.label;
@@ -612,6 +641,10 @@ const double _border = 1;
 
 /// Между иконкой и текстом.
 const double _gap = 8;
+
+/// Строк в многострочном поле: сколько оно занимает пустым и до скольких растёт.
+const double _minLines = 2.5;
+const int _maxLines = 6;
 
 class _InputMetrics {
   const _InputMetrics({
