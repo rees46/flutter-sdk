@@ -436,32 +436,49 @@ final List<_Exhibit> _componentExhibits = [
       ],
     );
   }),
-  _Exhibit('Radio with Label — a group in MD and SM, disabled', (context) {
-    const options = ['Courier', 'Pickup point', 'Post'];
+  _Exhibit('Radio with Label — MD and SM: off, on, disabled', (context) {
     return _Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         for (final size in PersonalizationRadioWithLabelSize.values)
-          _Keep<int>(
-            initial: 0,
-            builder: (selected, set) => _Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          for (final disabled in [false, true])
+            _Row(
               children: [
-                for (final (index, label) in options.indexed)
+                for (final checked in [false, true])
                   PersonalizationRadioWithLabel(
-                    label: label,
+                    label: disabled ? 'Disabled' : 'Label',
                     size: size,
-                    checked: index == selected,
-                    onSelected: () => set(index),
+                    checked: checked,
+                    disabled: disabled,
                   ),
-                PersonalizationRadioWithLabel(
-                  label: 'Disabled',
-                  size: size,
-                  disabled: true,
+              ],
+            ),
+      ],
+    );
+  }),
+  _Exhibit('Radio Group — one choice, MD and SM, with a disabled item', (
+    context,
+  ) {
+    return _Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final size in PersonalizationRadioWithLabelSize.values)
+          _Keep<String>(
+            initial: 'courier',
+            builder: (value, set) => PersonalizationRadioGroup(
+              size: size,
+              semanticLabel: 'Delivery',
+              value: value,
+              onChanged: set,
+              items: const [
+                PersonalizationRadioGroupItem(id: 'courier', title: 'Courier'),
+                PersonalizationRadioGroupItem(
+                  id: 'pickup',
+                  title: 'Pickup point',
                 ),
-                PersonalizationRadioWithLabel(
-                  label: 'Disabled, chosen',
-                  size: size,
-                  checked: true,
+                PersonalizationRadioGroupItem(
+                  id: 'post',
+                  title: 'Post',
                   disabled: true,
                 ),
               ],
