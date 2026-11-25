@@ -65,7 +65,7 @@ void main() {
           'Review Stars',
           'Progress Bar',
           'State',
-          'Modal Bar',
+          'Modal Bar, Alert Bar',
           'Icons',
         ]) {
           expect(

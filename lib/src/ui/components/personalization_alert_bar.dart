@@ -43,63 +43,59 @@ class PersonalizationAlertBar extends StatelessWidget {
   static const double _iconOpacity = 0.65;
 
   @override
-  Widget build(BuildContext context) => PersonalizationBrightness(
-    brightness: Brightness.dark,
-    child: Builder(builder: _build),
-  );
+  Widget build(BuildContext context) =>
+      PersonalizationModalBarSurface(child: Builder(builder: _build));
 
   Widget _build(BuildContext context) {
     final theme = PersonalizationTheme.of(context);
     final colors = theme.colors;
-    return PersonalizationModalBarSurface(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: PersonalizationSpacing.md,
-        children: <Widget>[
-          SizedBox.square(
-            dimension: _iconSize,
-            child: Opacity(
-              opacity: _iconOpacity,
-              child: iconBuilder?.call(
-                context,
-                PersonalizationIcons.exclamationCircle,
-                _iconSize,
-                colors.semanticWarningHeavy,
-              ),
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: PersonalizationSpacing.md,
+      children: <Widget>[
+        SizedBox.square(
+          dimension: _iconSize,
+          child: Opacity(
+            opacity: _iconOpacity,
+            child: iconBuilder?.call(
+              context,
+              PersonalizationIcons.exclamationCircle,
+              _iconSize,
+              colors.semanticWarningHeavy,
             ),
           ),
-          Expanded(
-            // Предупреждение появляется само: скринридер зачитывает его, не дожидаясь.
-            child: Semantics(
-              liveRegion: true,
-              child: Text(
-                text,
-                style: TextStyle(
-                  fontSize: 16,
-                  height: 24 / 16,
-                  letterSpacing: 0,
-                  fontWeight: FontWeight.w400,
-                  fontFamily: theme.fontFamily.familyFor(FontWeight.w400),
-                  package: theme.fontFamily.package,
-                  color: colors.textSecondary,
-                ),
-              ),
-            ),
-          ),
-          if (onClose != null)
-            Opacity(
-              opacity: _iconOpacity,
-              child: PersonalizationIconTap(
-                icon: PersonalizationIcons.cross,
-                size: _closeSize,
+        ),
+        Expanded(
+          // Предупреждение появляется само: скринридер зачитывает его, не дожидаясь.
+          child: Semantics(
+            liveRegion: true,
+            child: Text(
+              text,
+              style: TextStyle(
+                fontSize: 16,
+                height: 24 / 16,
+                letterSpacing: 0,
+                fontWeight: FontWeight.w400,
+                fontFamily: theme.fontFamily.familyFor(FontWeight.w400),
+                package: theme.fontFamily.package,
                 color: colors.textSecondary,
-                label: closeLabel,
-                onTap: onClose,
-                iconBuilder: iconBuilder,
               ),
             ),
-        ],
-      ),
+          ),
+        ),
+        if (onClose != null)
+          Opacity(
+            opacity: _iconOpacity,
+            child: PersonalizationIconTap(
+              icon: PersonalizationIcons.cross,
+              size: _closeSize,
+              color: colors.textSecondary,
+              label: closeLabel,
+              onTap: onClose,
+              iconBuilder: iconBuilder,
+            ),
+          ),
+      ],
     );
   }
 }

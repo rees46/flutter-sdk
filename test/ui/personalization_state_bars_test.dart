@@ -217,16 +217,50 @@ void main() {
   group('modal bar', () {
     final bar = find.byType(PersonalizationModalBar);
 
-    for (final (brightness, colors) in kitSchemes) {
-      testWidgets('the surface, ${brightness.name}', (tester) async {
+    for (final (brightness, _) in kitSchemes) {
+      testWidgets('dark in the ${brightness.name} theme too, with what stands '
+          'on it', (tester) async {
+        const dark = PersonalizationColors.dark;
+        late PersonalizationColors inside;
         await _pump(
           tester,
-          const PersonalizationModalBar(children: [SizedBox(height: 56)]),
+          PersonalizationModalBar(
+            children: [
+              Builder(
+                builder: (context) {
+                  inside = PersonalizationColors.of(context);
+                  return const SizedBox(height: 56);
+                },
+              ),
+              PersonalizationButton(
+                label: 'Later',
+                view: PersonalizationButtonView.secondary,
+                onPressed: () {},
+              ),
+            ],
+          ),
           brightness: brightness,
         );
-        _expectSurface(tester, bar, colors.backgroundModal);
+        _expectSurface(tester, bar, dark.backgroundModal);
+        expect(inside, same(dark));
+        expect(kitTextStyle(tester, 'Later').color, dark.textPrimary);
       });
     }
+
+    testWidgets('it takes the dark colours of the host', (tester) async {
+      addTearDown(PersonalizationTheme.configure);
+      const surface = Color(0xFF102030);
+      PersonalizationTheme.configure(
+        darkColors: PersonalizationColors.dark.copyWith(
+          backgroundModal: surface,
+        ),
+      );
+      await _pump(
+        tester,
+        const PersonalizationModalBar(children: [SizedBox(height: 56)]),
+      );
+      _expectSurface(tester, bar, surface);
+    });
 
     testWidgets('paddings 16 and 20, 20 between the parts', (tester) async {
       await _pump(

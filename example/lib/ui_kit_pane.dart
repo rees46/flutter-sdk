@@ -930,23 +930,27 @@ final List<_Exhibit> _componentExhibits = [
       ],
     );
   }),
-  _Exhibit('Modal Bar — a cart total; Alert Bar', (context) {
-    final colors = PersonalizationTheme.of(context).colors;
+  _Exhibit('Modal Bar, Alert Bar — dark in both themes', (context) {
     return _Column(
       children: [
         PersonalizationModalBar(
           children: [
             Expanded(
-              child: Text(
-                r'$8,450',
-                style: PersonalizationTypography.xlEmphasized.copyWith(
-                  color: colors.textPrimary,
+              child: Builder(
+                builder: (context) => Text(
+                  '3 filters',
+                  style: PersonalizationTypography.baseDefault.copyWith(
+                    color: PersonalizationTheme.of(
+                      context,
+                    ).colors.textSecondary,
+                  ),
                 ),
               ),
             ),
             PersonalizationButton(
-              label: 'Checkout',
+              label: 'Reset',
               size: PersonalizationButtonSize.md,
+              view: PersonalizationButtonView.secondary,
               onPressed: () {},
             ),
           ],
