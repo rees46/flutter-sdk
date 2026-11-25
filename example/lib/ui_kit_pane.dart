@@ -10,6 +10,8 @@ import 'app_theme_mode.dart';
 import 'demo_app.dart';
 import 'stories_polls_demo.dart';
 
+part 'ui_kit_cards.dart';
+
 /// "UI Kit" tab (see `DemoTabs`) — the design system, one exhibit per component.
 ///
 /// "Components" walks through the primitives in every size, view and state the
@@ -17,6 +19,8 @@ import 'stories_polls_demo.dart';
 /// (the live recommender block of the demo shop, product cards, products blocks,
 /// instant search, the catalogue, the filters screen, in-app popups, the toast,
 /// the loyalty card);
+/// "Cards" shows the cards of a cart, orders, messages, a profile, a product and its
+/// reviews, by group;
 /// "Search" runs the two data-bound search widgets against the demo shop: the
 /// instant search field, and the results screen it opens on submit;
 /// "Stories" shows the Stories V2 components one by one, a sample viewer that runs
@@ -40,15 +44,18 @@ class UiKitPane extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 4,
+      length: 5,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('UI Kit'),
           actions: const <Widget>[_AppearanceSwitch()],
           bottom: const TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
             tabs: [
               Tab(text: 'Components'),
               Tab(text: 'Blocks'),
+              Tab(text: 'Cards'),
               Tab(text: 'Search'),
               Tab(text: 'Stories'),
             ],
@@ -58,6 +65,7 @@ class UiKitPane extends StatelessWidget {
           children: [
             _Showcase(exhibits: _componentExhibits),
             _Showcase(exhibits: _blockExhibits(shopId)),
+            _Showcase(exhibits: _cardExhibits),
             _SearchFlow(shopId: shopId),
             _Showcase(exhibits: _storyExhibits(shopId)),
           ],
@@ -257,6 +265,39 @@ final List<_Exhibit> _componentExhibits = [
           label: 'Disabled',
           size: PersonalizationButtonSize.md,
         ),
+      ],
+    );
+  }),
+  _Exhibit('Button — icon only: 48, 40 and 32, every view, rounded', (context) {
+    return _Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final size in PersonalizationButtonSize.values)
+          _Row(
+            children: [
+              for (final view in PersonalizationButtonView.values)
+                PersonalizationButton(
+                  size: size,
+                  view: view,
+                  iconStart: PersonalizationIcons.copy,
+                  iconBuilder: _icon,
+                  onPressed: () {},
+                ),
+              PersonalizationButton(
+                size: size,
+                view: PersonalizationButtonView.secondary,
+                rounded: true,
+                iconStart: PersonalizationIcons.crossLarge,
+                iconBuilder: _icon,
+                onPressed: () {},
+              ),
+              PersonalizationButton(
+                size: size,
+                iconStart: PersonalizationIcons.copy,
+                iconBuilder: _icon,
+              ),
+            ],
+          ),
       ],
     );
   }),
@@ -666,6 +707,14 @@ final List<_Exhibit> _componentExhibits = [
     'Search Results Title',
     (context) => const _SearchResultsTitleExhibit(),
   ),
+  _Exhibit('Search Results Title — of a category, the arrow of subcategories', (
+    context,
+  ) {
+    return _SearchResultsTitleExhibit(
+      onSubcategories: () =>
+          PersonalizationToast.show(context, 'Subcategories'),
+    );
+  }),
   _Exhibit('Accordion — collapsed with count, expanded', (context) {
     return _Column(
       children: [
@@ -728,9 +777,21 @@ final List<_Exhibit> _componentExhibits = [
       ],
     );
   }),
-  _Exhibit('Avatar — initials and an image, LG / MD / SM', (context) {
+  _Exhibit('Avatar — initials and an image, LG / MD / SM; five views', (
+    context,
+  ) {
     return _Column(
       children: [
+        _Row(
+          children: [
+            for (final view in PersonalizationAvatarView.values)
+              PersonalizationAvatar(
+                initials: 'AV',
+                size: PersonalizationAvatarSize.sm,
+                view: view,
+              ),
+          ],
+        ),
         for (final image in [null, _image('pegasus')])
           _Row(
             children: [
@@ -800,11 +861,15 @@ final List<_Exhibit> _componentExhibits = [
       );
     },
   ),
-  _Exhibit('Dots, Count, Rating', (context) {
+  _Exhibit('Dots (on dark too), Count, Rating', (context) {
     return _Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const PersonalizationDots(count: 5, selectedIndex: 1),
+        const ColoredBox(
+          color: Colors.black,
+          child: PersonalizationDots(count: 5, selectedIndex: 1, onDark: true),
+        ),
         const PersonalizationCount(
           prefix: 'Showing',
           shown: 12,
@@ -865,17 +930,23 @@ final List<_Exhibit> _componentExhibits = [
       ],
     );
   }),
-  _Exhibit('Loader, Pinned Badge, Heart Badge (empty, checked)', (context) {
+  _Exhibit('Loader, Pinned Badge, Heart Badge (empty, checked, MD, LG)', (
+    context,
+  ) {
     return _Row(
       children: [
         const PersonalizationLoader(),
         PersonalizationPinnedBadge(iconBuilder: _icon),
-        for (final checked in [false, true])
-          _Keep<bool>(
-            initial: checked,
-            builder: (value, set) =>
-                PersonalizationHeartBadge(checked: value, onChanged: set),
-          ),
+        for (final size in PersonalizationHeartBadgeSize.values)
+          for (final checked in [false, true])
+            _Keep<bool>(
+              initial: checked,
+              builder: (value, set) => PersonalizationHeartBadge(
+                size: size,
+                checked: value,
+                onChanged: set,
+              ),
+            ),
       ],
     );
   }),
@@ -1027,6 +1098,46 @@ List<_Exhibit> _blockExhibits(String shopId) => [
         ),
         _card(PersonalizationProductCardType.list, _products[2]),
       ],
+    );
+  }),
+  _Exhibit('Product Card — with a heart: carousel, grid, list', (context) {
+    return _Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final (index, (type, width)) in [
+          (PersonalizationProductCardType.carousel, 220.0),
+          (PersonalizationProductCardType.grid, 161.0),
+          (PersonalizationProductCardType.list, null),
+        ].indexed)
+          _Keep<bool>(
+            initial: index == 1,
+            builder: (favorite, set) => SizedBox(
+              width: width,
+              child: _card(
+                type,
+                _products[index],
+                isFavorite: favorite,
+                onFavoriteChanged: set,
+              ),
+            ),
+          ),
+      ],
+    );
+  }),
+  _Exhibit('Products Block — hearts of the host\'s set', (context) {
+    return _Keep<Set<String>>(
+      initial: const {'2'},
+      builder: (ids, set) => PersonalizationProductsBlock(
+        title: 'Favourites',
+        products: _products,
+        favoriteIds: ids,
+        onFavoriteChanged: (product, isFavorite) => set(
+          isFavorite ? {...ids, product.id} : ids.difference({product.id}),
+        ),
+        onProductTap: (product) =>
+            PersonalizationToast.show(context, product.name),
+        iconBuilder: _icon,
+      ),
     );
   }),
   _Exhibit('Product Card — image 4:3, 1:1, 3:4 (carousel and list)', (context) {
@@ -2219,9 +2330,10 @@ class _DropdownExhibit extends StatelessWidget {
 }
 
 class _SearchResultsTitleExhibit extends StatefulWidget {
-  const _SearchResultsTitleExhibit({this.count = 128});
+  const _SearchResultsTitleExhibit({this.count = 128, this.onSubcategories});
 
   final int count;
+  final VoidCallback? onSubcategories;
 
   @override
   State<_SearchResultsTitleExhibit> createState() =>
@@ -2250,6 +2362,7 @@ class _SearchResultsTitleExhibitState
         PersonalizationSearchFilter(label: 'Nike', onRemove: () {}),
         PersonalizationSearchFilter(label: 'Size 42', onRemove: () {}),
       ],
+      onSubcategories: widget.onSubcategories,
       iconBuilder: _icon,
     );
   }
@@ -2622,6 +2735,8 @@ Widget _card(
   PersonalizationProduct product, {
   PersonalizationProductImageAspect aspect =
       PersonalizationProductImageAspect.square,
+  bool isFavorite = false,
+  ValueChanged<bool>? onFavoriteChanged,
 }) {
   return PersonalizationProductCard(
     type: type,
@@ -2635,6 +2750,8 @@ Widget _card(
     discount: product.discount,
     actionText: product.actionText,
     onAction: () {},
+    isFavorite: isFavorite,
+    onFavoriteChanged: onFavoriteChanged,
     iconBuilder: _icon,
   );
 }
