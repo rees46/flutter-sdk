@@ -2,10 +2,8 @@ import 'package:flutter/widgets.dart';
 
 import '../personalization_theme.dart';
 import '../personalization_icons.dart';
-import '../personalization_spacing.dart';
 import 'personalization_button.dart';
 import 'personalization_button_group.dart';
-import 'personalization_icon_button.dart';
 import 'personalization_tag.dart';
 import 'personalization_title.dart';
 
@@ -109,22 +107,6 @@ class PersonalizationSearchResultsTitle extends StatelessWidget {
       color: colors.textSecondary,
     );
     final TextStyle strong = regular.copyWith(fontWeight: FontWeight.w600);
-    final Widget views = PersonalizationButtonGroup(
-      items: const <PersonalizationButtonGroupItem>[
-        PersonalizationButtonGroupItem(
-          icon: PersonalizationIcons.grid2x2,
-          activeIcon: PersonalizationIcons.grid2x2Fill,
-        ),
-        PersonalizationButtonGroupItem(
-          icon: PersonalizationIcons.list,
-          activeIcon: PersonalizationIcons.listFill,
-        ),
-      ],
-      selectedIndex: selectedViewIndex,
-      onSelected: onViewChanged,
-      iconBuilder: iconBuilder,
-    );
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -138,22 +120,24 @@ class PersonalizationSearchResultsTitle extends StatelessWidget {
             iconBuilder: iconBuilder,
             onPressed: onBack,
           ),
-          trailing: onSubcategories == null
-              ? views
-              : Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: PersonalizationSpacing.sm,
-                  children: <Widget>[
-                    PersonalizationIconButton(
-                      icon: PersonalizationIcons.angleLargeDown,
-                      label: subcategoriesLabel,
-                      color: colors.textHint,
-                      onPressed: onSubcategories,
-                      iconBuilder: iconBuilder,
-                    ),
-                    views,
-                  ],
-                ),
+          trailing: PersonalizationButtonGroup(
+            items: const <PersonalizationButtonGroupItem>[
+              PersonalizationButtonGroupItem(
+                icon: PersonalizationIcons.grid2x2,
+                activeIcon: PersonalizationIcons.grid2x2Fill,
+              ),
+              PersonalizationButtonGroupItem(
+                icon: PersonalizationIcons.list,
+                activeIcon: PersonalizationIcons.listFill,
+              ),
+            ],
+            selectedIndex: selectedViewIndex,
+            onSelected: onViewChanged,
+            iconBuilder: iconBuilder,
+          ),
+          onSubcategories: onSubcategories,
+          subcategoriesLabel: subcategoriesLabel,
+          iconBuilder: iconBuilder,
         ),
         if (results != null) ...<Widget>[
           const SizedBox(height: 8),
