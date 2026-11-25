@@ -93,6 +93,9 @@ class PersonalizationSearchResultsScreen
     super.facetValueTitle,
     super.showValueCounts,
     super.iconBuilder,
+    super.favoriteIds,
+    super.onFavoriteChanged,
+    super.favoriteLabel,
   });
 
   /// Поисковая фраза; смена перезапрашивает первую страницу. Она же заголовок, когда

@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../personalization_theme.dart';
 import 'personalization_badge.dart';
 import 'personalization_button.dart';
+import 'personalization_heart_corner.dart';
 import 'personalization_product_image.dart';
 import 'personalization_rating.dart';
 import 'personalization_wrap_row.dart';
@@ -35,6 +36,10 @@ class PersonalizationProductRating {
 ///
 /// Собрана из готовых блоков: [PersonalizationProductImage], [PersonalizationRating],
 /// [PersonalizationBadge] (скидка, вид danger), [PersonalizationButton].
+///
+/// С [onFavoriteChanged] в правом верхнем углу картинки — сердце «в избранное» в 4 от
+/// краёв. Бейдж скидки у колонок тогда стоит в левом нижнем углу, тоже в 4, как в макете:
+/// на своём месте без сердца он попал бы под него.
 class PersonalizationProductCard extends StatelessWidget {
   const PersonalizationProductCard({
     super.key,
@@ -51,6 +56,9 @@ class PersonalizationProductCard extends StatelessWidget {
     this.onAction,
     this.onTap,
     this.iconBuilder,
+    this.isFavorite = false,
+    this.onFavoriteChanged,
+    this.favoriteLabel = 'Favorites',
   });
 
   final PersonalizationProductCardType type;
@@ -75,6 +83,16 @@ class PersonalizationProductCard extends StatelessWidget {
 
   /// Нажатие на карточку целиком (не на кнопку) — открыть товар.
   final VoidCallback? onTap;
+
+  /// Товар в избранном; рисуется, когда задан [onFavoriteChanged].
+  final bool isFavorite;
+
+  /// Нажато сердце: состояние, в которое оно переходит. На карточку такое нажатие не
+  /// попадает. `null` — без сердца.
+  final ValueChanged<bool>? onFavoriteChanged;
+
+  /// Подпись сердца для скринридера.
+  final String favoriteLabel;
 
   final Widget Function(
     BuildContext context,
@@ -184,6 +202,20 @@ class PersonalizationProductCard extends StatelessWidget {
             onPressed: onAction,
           );
 
+    final onFavoriteChanged = this.onFavoriteChanged;
+    final Widget? heart = onFavoriteChanged == null
+        ? null
+        : PositionedDirectional(
+            top: 0,
+            end: 0,
+            child: PersonalizationHeartCorner(
+              checked: isFavorite,
+              onChanged: onFavoriteChanged,
+              inset: _cornerInset,
+              semanticLabel: favoriteLabel,
+            ),
+          );
+
     // List: картинка шириной 120 слева, справа колонка — название с рейтингом сверху,
     // цена с кнопкой снизу. Высота строки — большее из картинки и текста, поэтому
     // IntrinsicHeight: колонка тянется до картинки, а низкая картинка её не сжимает.
@@ -195,9 +227,15 @@ class PersonalizationProductCard extends StatelessWidget {
             children: <Widget>[
               SizedBox(
                 width: 120,
-                child: PersonalizationProductImage(
-                  image: image,
-                  aspect: imageAspect,
+                child: Stack(
+                  fit: StackFit.passthrough,
+                  children: <Widget>[
+                    PersonalizationProductImage(
+                      image: image,
+                      aspect: imageAspect,
+                    ),
+                    ?heart,
+                  ],
                 ),
               ),
               const SizedBox(width: 12),
@@ -268,11 +306,18 @@ class PersonalizationProductCard extends StatelessWidget {
               children: <Widget>[
                 PersonalizationProductImage(image: image, aspect: imageAspect),
                 if (discountBadge != null)
-                  Positioned(
-                    top: metrics.badgeInset,
-                    right: metrics.badgeInset,
-                    child: discountBadge,
-                  ),
+                  heart == null
+                      ? Positioned(
+                          top: metrics.badgeInset,
+                          right: metrics.badgeInset,
+                          child: discountBadge,
+                        )
+                      : PositionedDirectional(
+                          bottom: _cornerInset,
+                          start: _cornerInset,
+                          child: discountBadge,
+                        ),
+                ?heart,
               ],
             ),
             const SizedBox(height: 8),
@@ -309,6 +354,9 @@ class PersonalizationProductCard extends StatelessWidget {
           : column,
     );
   }
+
+  /// Отступ сердца и бейджа рядом с ним от краёв картинки.
+  static const double _cornerInset = 4;
 
   Widget _tappable(Widget child) => onTap == null
       ? child

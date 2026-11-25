@@ -79,6 +79,9 @@ class PersonalizationRecommenderBlock extends StatefulWidget {
     this.onLoaded,
     this.onError,
     this.iconBuilder,
+    this.favoriteIds = const <String>{},
+    this.onFavoriteChanged,
+    this.favoriteLabel = 'Favorites',
   }) : collectionId = null,
        assert(limit == null || limit > 0);
 
@@ -105,6 +108,9 @@ class PersonalizationRecommenderBlock extends StatefulWidget {
     this.onLoaded,
     this.onError,
     this.iconBuilder,
+    this.favoriteIds = const <String>{},
+    this.onFavoriteChanged,
+    this.favoriteLabel = 'Favorites',
   }) : code = null,
        itemId = null,
        categoryId = null,
@@ -166,6 +172,17 @@ class PersonalizationRecommenderBlock extends StatefulWidget {
   /// Ответ пришёл: сколько товаров показано, 0 — блок скрыт.
   final ValueChanged<int>? onLoaded;
   final ValueChanged<Object>? onError;
+
+  /// Id товаров в избранном; рисуется, когда задан [onFavoriteChanged].
+  final Set<String> favoriteIds;
+
+  /// Нажато сердце на карточке: товар и состояние, в которое оно переходит. Что в
+  /// избранном, держит хост — в [favoriteIds]; источник нажатие не ставит. `null` — карточки без сердец.
+  final void Function(PersonalizationProduct product, bool isFavorite)?
+  onFavoriteChanged;
+
+  /// Подпись сердца для скринридера.
+  final String favoriteLabel;
 
   final Widget Function(
     BuildContext context,
@@ -436,6 +453,9 @@ class _PersonalizationRecommenderBlockState
                 _attributed(product, widget.onProductTap),
             showRating: widget.showRating,
             iconBuilder: widget.iconBuilder,
+            favoriteIds: widget.favoriteIds,
+            onFavoriteChanged: widget.onFavoriteChanged,
+            favoriteLabel: widget.favoriteLabel,
           ),
         );
       },

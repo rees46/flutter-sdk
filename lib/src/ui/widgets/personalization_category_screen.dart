@@ -85,6 +85,9 @@ class PersonalizationCategoryScreen
     super.facetValueTitle,
     super.showValueCounts,
     super.iconBuilder,
+    super.favoriteIds,
+    super.onFavoriteChanged,
+    super.favoriteLabel,
   });
 
   /// Id категории (слаг, как в `getCategory`); смена перезапрашивает первую страницу.

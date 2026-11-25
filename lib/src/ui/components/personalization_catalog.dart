@@ -67,6 +67,9 @@ class PersonalizationCatalog extends StatelessWidget {
     this.controller,
     this.padding,
     this.showRating = true,
+    this.favoriteIds = const <String>{},
+    this.onFavoriteChanged,
+    this.favoriteLabel = 'Favorites',
   });
 
   final Widget? header;
@@ -117,6 +120,17 @@ class PersonalizationCatalog extends StatelessWidget {
   /// Рисовать ли рейтинг товаров. `false` — карточки без рейтинга, даже если он у
   /// товара есть.
   final bool showRating;
+
+  /// Id товаров в избранном; рисуется, когда задан [onFavoriteChanged].
+  final Set<String> favoriteIds;
+
+  /// Нажато сердце на карточке: товар и состояние, в которое оно переходит. Что в
+  /// избранном, держит хост — в [favoriteIds]. `null` — карточки без сердец.
+  final void Function(PersonalizationProduct product, bool isFavorite)?
+  onFavoriteChanged;
+
+  /// Подпись сердца для скринридера.
+  final String favoriteLabel;
 
   /// Шаг между блоками каталога.
   static const double _gapBlock = PersonalizationSpacing.lg;
@@ -267,6 +281,11 @@ class PersonalizationCatalog extends StatelessWidget {
           : () => onProductAction!(product),
       onTap: onProductTap == null ? null : () => onProductTap!(product),
       iconBuilder: iconBuilder,
+      isFavorite: favoriteIds.contains(product.id),
+      onFavoriteChanged: onFavoriteChanged == null
+          ? null
+          : (isFavorite) => onFavoriteChanged!(product, isFavorite),
+      favoriteLabel: favoriteLabel,
     );
   }
 }

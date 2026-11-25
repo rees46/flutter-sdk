@@ -235,6 +235,9 @@ abstract class PersonalizationResultsScreenBase<P> extends StatefulWidget {
     this.facetValueTitle,
     this.showValueCounts = true,
     this.iconBuilder,
+    this.favoriteIds = const <String>{},
+    this.onFavoriteChanged,
+    this.favoriteLabel = 'Favorites',
   });
 
   final PersonalizationSdk? sdk;
@@ -324,6 +327,16 @@ abstract class PersonalizationResultsScreenBase<P> extends StatefulWidget {
   /// Число товаров рядом со значением фильтра — «Значение (N)», где ответ его несёт.
   /// В тегах применённых фильтров числа нет.
   final bool showValueCounts;
+
+  /// Id товаров в избранном; рисуется, когда задан [onFavoriteChanged].
+  final Set<String> favoriteIds;
+
+  /// Нажато сердце на карточке: товар ответа и состояние, в которое оно переходит. Что в
+  /// избранном, держит хост — в [favoriteIds]. `null` — карточки без сердец.
+  final void Function(P product, bool isFavorite)? onFavoriteChanged;
+
+  /// Подпись сердца для скринридера.
+  final String favoriteLabel;
 
   final Widget Function(
     BuildContext context,
@@ -875,6 +888,16 @@ abstract class PersonalizationResultsScreenState<
         final product = _find(card.id);
         if (product != null) widget.onProductAction?.call(product);
       },
+      favoriteIds: widget.favoriteIds,
+      onFavoriteChanged: widget.onFavoriteChanged == null
+          ? null
+          : (card, isFavorite) {
+              final product = _find(card.id);
+              if (product != null) {
+                widget.onFavoriteChanged?.call(product, isFavorite);
+              }
+            },
+      favoriteLabel: widget.favoriteLabel,
       iconBuilder: widget.iconBuilder,
     );
 

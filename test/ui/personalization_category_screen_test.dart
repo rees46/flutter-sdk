@@ -183,6 +183,44 @@ void main() {
     expect(_catalog(tester).count!.shown, 40);
   });
 
+  testWidgets('hearts of the host\'s set; a press gives the raw product', (
+    tester,
+  ) async {
+    final changes = <(Product, bool)>[];
+    Widget screen({Set<String> ids = const <String>{}, bool hearts = true}) =>
+        _host(
+          PersonalizationCategoryScreen(
+            sdk: sdk,
+            categoryId: 'tehnika-dlja-kuhni',
+            favoriteIds: ids,
+            onFavoriteChanged: hearts
+                ? (product, isFavorite) => changes.add((product, isFavorite))
+                : null,
+          ),
+        );
+    await tester.pumpWidget(screen(hearts: false));
+    await tester.pump();
+    expect(find.byType(PersonalizationHeartBadge), findsNothing);
+
+    await tester.pumpWidget(screen(ids: {'1'}));
+    final hearts = find.byType(PersonalizationHeartBadge);
+    expect(
+      tester.widget<PersonalizationHeartBadge>(hearts.at(0)).checked,
+      isFalse,
+    );
+    expect(
+      tester.widget<PersonalizationHeartBadge>(hearts.at(1)).checked,
+      isTrue,
+    );
+    await tester.tap(hearts.at(1));
+    expect(changes.single.$1.id, '1');
+    expect(changes.single.$1.name, 'Item 1');
+    expect(changes.single.$2, isFalse);
+    // No source, no second request.
+    expect(api.sources, 0);
+    expect(api.pages, <int>[1]);
+  });
+
   testWidgets('tracks the category view once: not per page, filter, sort or '
       'retry', (tester) async {
     await tester.pumpWidget(screen());
