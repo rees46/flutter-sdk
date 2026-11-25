@@ -61,6 +61,7 @@ export 'components/personalization_products_block.dart';
 export 'components/personalization_cart_item.dart';
 export 'components/personalization_order_product.dart';
 export 'components/personalization_order_card.dart';
+export 'components/personalization_profile_card.dart';
 export 'components/personalization_suggestion_row.dart';
 export 'components/personalization_instant_search.dart';
 export 'components/personalization_filters.dart';
