@@ -240,9 +240,8 @@ void main() {
       expect(action.height, 40);
     });
 
-    testWidgets('what does not fit moves the button under the text', (
-      tester,
-    ) async {
+    testWidgets('what does not fit moves the button under the text, to the '
+        'start', (tester) async {
       for (final (width, scale) in [(320.0, 1.0), (381.0, 2.0)]) {
         await _pump(
           tester,
@@ -262,8 +261,26 @@ void main() {
           action.top,
           greaterThanOrEqualTo(tester.getRect(find.text('6450')).bottom + 12),
         );
-        expect(action.right, tester.getRect(bar).right - 20);
+        expect(action.left, tester.getRect(bar).left + 20);
+        expect(action.left, tester.getRect(find.text('6450')).left);
       }
+      await _pump(
+        tester,
+        Directionality(
+          textDirection: TextDirection.rtl,
+          child: PersonalizationCartBar(
+            caption: 'Three goods for',
+            total: '6450',
+            oldTotal: '9450',
+            actionText: 'Order',
+            onAction: () {},
+          ),
+        ),
+        width: 320,
+      );
+      final action = tester.getRect(button);
+      expect(action.top, greaterThan(tester.getRect(find.text('6450')).bottom));
+      expect(action.right, tester.getRect(bar).right - 20);
     });
 
     testWidgets('optional parts and a press', (tester) async {

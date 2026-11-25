@@ -12,8 +12,8 @@ import 'package:flutter/widgets.dart';
 /// В строке дети выровнены по центру по вертикали (с [alignBottom] — по низу, с
 /// [alignBaseline] — по базовой линии текста), второй стоит через [horizontalGap] после первого, а с [pinEnd] — у правого края (ряд тогда
 /// занимает всю ширину). После переноса второй лежит под первым через [verticalGap]
-/// (с [wrapAbove] — над ним): у левого края, а с [pinEnd] — у правого. Ребёнок шире
-/// ряда ужимается до него. `Wrap` не подходит: одиночного ребёнка
+/// (с [wrapAbove] — над ним): у левого края, а с [pinEnd] без [wrapToStart] — у правого.
+/// Ребёнок шире ряда ужимается до него. `Wrap` не подходит: одиночного ребёнка
 /// в строке он ставит к началу, а кнопка должна остаться справа.
 ///
 /// Начало ряда — слева; с [textDirection] справа налево — справа.
@@ -26,6 +26,7 @@ class PersonalizationWrapRow extends MultiChildRenderObjectWidget {
     required this.verticalGap,
     this.pinEnd = false,
     this.wrapAbove = false,
+    this.wrapToStart = false,
     this.alignBottom = false,
     this.alignBaseline = false,
     this.textDirection = TextDirection.ltr,
@@ -36,6 +37,7 @@ class PersonalizationWrapRow extends MultiChildRenderObjectWidget {
   final double verticalGap;
   final bool pinEnd;
   final bool wrapAbove;
+  final bool wrapToStart;
   final bool alignBottom;
   final bool alignBaseline;
   final TextDirection textDirection;
@@ -47,6 +49,7 @@ class PersonalizationWrapRow extends MultiChildRenderObjectWidget {
         verticalGap: verticalGap,
         pinEnd: pinEnd,
         wrapAbove: wrapAbove,
+        wrapToStart: wrapToStart,
         alignBottom: alignBottom,
         alignBaseline: alignBaseline,
         textDirection: textDirection,
@@ -62,6 +65,7 @@ class PersonalizationWrapRow extends MultiChildRenderObjectWidget {
       ..verticalGap = verticalGap
       ..pinEnd = pinEnd
       ..wrapAbove = wrapAbove
+      ..wrapToStart = wrapToStart
       ..alignBottom = alignBottom
       ..alignBaseline = alignBaseline
       ..textDirection = textDirection;
@@ -79,6 +83,7 @@ class RenderPersonalizationWrapRow extends RenderBox
     required double verticalGap,
     required bool pinEnd,
     bool wrapAbove = false,
+    bool wrapToStart = false,
     bool alignBottom = false,
     bool alignBaseline = false,
     TextDirection textDirection = TextDirection.ltr,
@@ -86,6 +91,7 @@ class RenderPersonalizationWrapRow extends RenderBox
        _verticalGap = verticalGap,
        _pinEnd = pinEnd,
        _wrapAbove = wrapAbove,
+       _wrapToStart = wrapToStart,
        _alignBottom = alignBottom,
        _alignBaseline = alignBaseline,
        _textDirection = textDirection;
@@ -115,6 +121,13 @@ class RenderPersonalizationWrapRow extends RenderBox
   set wrapAbove(bool value) {
     if (value == _wrapAbove) return;
     _wrapAbove = value;
+    markNeedsLayout();
+  }
+
+  bool _wrapToStart;
+  set wrapToStart(bool value) {
+    if (value == _wrapToStart) return;
+    _wrapToStart = value;
     markNeedsLayout();
   }
 
@@ -300,7 +313,7 @@ class RenderPersonalizationWrapRow extends RenderBox
       Size(pin ? constraints.maxWidth : contentWidth, height),
     );
     if (wrapped) {
-      final double x = _pinEnd ? size.width - second.width : 0;
+      final double x = _pinEnd && !_wrapToStart ? size.width - second.width : 0;
       return _Placement(size, <Offset>[
         Offset(0, _wrapAbove ? second.height + _verticalGap : 0),
         Offset(x, _wrapAbove ? 0 : first.height + _verticalGap),

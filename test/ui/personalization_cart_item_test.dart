@@ -345,6 +345,8 @@ void main() {
         wraps,
         reason: '$width $scale $action',
       );
+      // The second line stands at the end.
+      if (wraps) expect(parts[2].right, card.right);
       for (final part in parts) {
         expect(part.left, greaterThanOrEqualTo(card.left - 0.01));
         expect(part.right, lessThanOrEqualTo(card.right + 0.01));
@@ -385,6 +387,36 @@ void main() {
           )
           .left,
       card.left,
+    );
+
+    // The second line, when there is one, stands at the end too.
+    await _pump(
+      tester,
+      Directionality(
+        textDirection: TextDirection.rtl,
+        child: _full(action: 'Buy it right now'),
+      ),
+      width: 320,
+    );
+    final action = tester.getRect(
+      find.ancestor(
+        of: find.text('Buy it right now'),
+        matching: find.byType(PersonalizationButton),
+      ),
+    );
+    expect(action.left, tester.getRect(_card).left);
+    expect(
+      action.top,
+      greaterThanOrEqualTo(
+        tester
+            .getRect(
+              find.ancestor(
+                of: _icon(PersonalizationIcons.heartFill),
+                matching: find.byType(PersonalizationButton),
+              ),
+            )
+            .bottom,
+      ),
     );
   });
 

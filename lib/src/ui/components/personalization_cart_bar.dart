@@ -11,7 +11,7 @@ import 'personalization_wrap_row.dart';
 /// Источник: Figma Mobile SDK UI Kit, фрейм Modal/Template/Shopping cart (665:13604).
 /// Подложка — [PersonalizationModalBar], тёмная в обеих темах; сумма 20/32 и через 8 старая
 /// 16/24 на одной базовой линии, не зачёркнута. Кнопка справа через 20; не помещается рядом
-/// — переносится под текст.
+/// — переносится под текст, к началу строки.
 class PersonalizationCartBar extends StatelessWidget {
   const PersonalizationCartBar({
     super.key,
@@ -65,6 +65,7 @@ class PersonalizationCartBar extends StatelessWidget {
       horizontalGap: PersonalizationSpacing.gapModal,
       verticalGap: PersonalizationSpacing.lg,
       pinEnd: true,
+      wrapToStart: true,
       textDirection: direction,
       children: <Widget>[
         Column(
