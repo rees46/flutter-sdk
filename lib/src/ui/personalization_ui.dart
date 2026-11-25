@@ -68,6 +68,7 @@ export 'components/personalization_message.dart';
 export 'components/personalization_category_card.dart';
 export 'components/personalization_product_gallery.dart';
 export 'components/personalization_reviewed_product.dart';
+export 'components/personalization_review_photos.dart';
 export 'components/personalization_suggestion_row.dart';
 export 'components/personalization_instant_search.dart';
 export 'components/personalization_filters.dart';
