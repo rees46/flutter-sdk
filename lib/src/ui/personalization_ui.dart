@@ -59,6 +59,7 @@ export 'components/personalization_product.dart';
 export 'components/personalization_products_list.dart';
 export 'components/personalization_products_block.dart';
 export 'components/personalization_cart_item.dart';
+export 'components/personalization_cart_bar.dart';
 export 'components/personalization_order_product.dart';
 export 'components/personalization_order_card.dart';
 export 'components/personalization_profile_card.dart';
