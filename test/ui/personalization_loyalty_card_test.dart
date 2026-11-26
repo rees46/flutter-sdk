@@ -308,4 +308,29 @@ void main() {
     expect(tester.widget<Text>(find.text('БОНУСЫ')).style!.color, white);
     expect(tester.widget<Text>(find.text('Базовый')).style!.color, white);
   });
+
+  testWidgets('the logo and the balance are 20 apart, 16 from the edges', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _host(
+        const PersonalizationLoyaltyCard(
+          logo: SizedBox(key: Key('logo'), width: 108),
+          balanceLabel: 'Бонусы',
+          balanceValue: '50 550',
+        ),
+      ),
+    );
+    final card = _card(tester);
+    final logo = tester.getRect(find.byKey(const Key('logo')));
+    expect(logo.left - card.left, 16);
+    final balance = tester.getRect(
+      find.ancestor(of: find.text('50 550'), matching: find.byType(Expanded)),
+    );
+    // The balance (38 high) sets the row; the logo of 33 is centred on it.
+    expect(balance.top - card.top, 16);
+    expect(logo.center.dy, balance.center.dy);
+    expect(balance.left, logo.right + 20);
+    expect(card.right - balance.right, 16);
+  });
 }

@@ -245,8 +245,9 @@ class PersonalizationLoyaltyCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: <Widget>[
           if (logo != null) SizedBox(height: _logoHeight, child: logo),
+          // Между логотипом и балансом Gap Modal (20), как в Wallet/Header (570:9076).
           if (logo != null && _hasBalance)
-            const SizedBox(width: PersonalizationSpacing.xl),
+            const SizedBox(width: PersonalizationSpacing.gapModal),
           if (_hasBalance)
             Expanded(
               // Строки баланса однострочные: IntrinsicHeight меряет шапку по
