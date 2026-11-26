@@ -310,36 +310,89 @@ class SdkShopCartBackend implements ShopCartBackend {
   PersonalizationSdk get _sdk => REES46.getInstance(shopId);
 
   @override
-  Future<void> addToCart(TrackingItem item, {TrackingSource? source}) =>
-      _sdk.tracking.addToCart(item, source: source);
+  Future<void> addToCart(TrackingItem item, {TrackingSource? source}) {
+    _logEvent(shopCartEventLog(item, source: source));
+    return _sdk.tracking.addToCart(item, source: source);
+  }
 
   @override
-  Future<void> syncCart(List<TrackingItem> items) =>
-      _sdk.tracking.syncCart(items);
+  Future<void> syncCart(List<TrackingItem> items) {
+    _logEvent(shopFullCartEventLog(items));
+    return _sdk.tracking.syncCart(items);
+  }
 
   @override
-  Future<void> removeFromCart(String itemId) =>
-      _sdk.tracking.removeFromCart(itemId);
+  Future<void> removeFromCart(String itemId) {
+    _logEvent('remove_from_cart $itemId');
+    return _sdk.tracking.removeFromCart(itemId);
+  }
 
   @override
-  Future<void> purchase(PurchaseTrackingRequest request) =>
-      _sdk.tracking.purchase(request);
+  Future<void> purchase(PurchaseTrackingRequest request) {
+    _logEvent(shopPurchaseEventLog(request));
+    return _sdk.tracking.purchase(request);
+  }
 
   @override
-  Future<void> addToFavorites(String itemId) =>
-      _sdk.tracking.addToFavorites(itemId);
+  Future<void> addToFavorites(String itemId) {
+    _logEvent('wish $itemId');
+    return _sdk.tracking.addToFavorites(itemId);
+  }
 
   @override
-  Future<void> removeFromFavorites(String itemId) =>
-      _sdk.tracking.removeFromFavorites(itemId);
+  Future<void> removeFromFavorites(String itemId) {
+    _logEvent('remove_wish $itemId');
+    return _sdk.tracking.removeFromFavorites(itemId);
+  }
 
   @override
-  Future<List<CartItem>> serverCart() => _sdk.cart.get();
+  Future<List<CartItem>> serverCart() {
+    _logEvent('cart.get');
+    return _sdk.cart.get();
+  }
 
   @override
   Future<catalog.Product?> productInfo(String itemId) =>
       _sdk.products.getInfo(itemId);
 }
+
+/// The demo's event log: what goes out to the shop, so a run can check it in the
+/// device log.
+void _logEvent(String event) => debugPrint('Shop event: $event');
+
+/// `cart` of one new line: `cart [284730 x1 @ 69990] from dynamic:popular`.
+String shopCartEventLog(TrackingItem item, {TrackingSource? source}) {
+  final from = source == null
+      ? ''
+      : ' from ${source.type.wireValue}:${source.code}';
+  return 'cart ${_itemsLog([item])}$from';
+}
+
+/// `cart` with `full_cart`: every line with its quantity and price.
+String shopFullCartEventLog(List<TrackingItem> items) =>
+    'cart full_cart ${_itemsLog(items)}';
+
+/// `purchase`: the order, its sum and every bought line with its amount and price.
+String shopPurchaseEventLog(PurchaseTrackingRequest request) {
+  final items = [
+    for (final item in request.items)
+      '${item.id} x${item.amount} @ ${_logNumber(item.price)}',
+  ];
+  return 'purchase ${request.orderId} ${_logNumber(request.orderPrice)} '
+      '[${items.join(', ')}]';
+}
+
+String _itemsLog(List<TrackingItem> items) {
+  final lines = [
+    for (final item in items)
+      '${item.id} x${item.quantity}'
+          '${item.price == null ? '' : ' @ ${_logNumber(item.price!)}'}',
+  ];
+  return '[${lines.join(', ')}]';
+}
+
+String _logNumber(double value) =>
+    value == value.roundToDouble() ? value.toInt().toString() : '$value';
 
 /// Writes [value] under [key] without waiting; a failed write only reaches the log.
 void _keep(SharedPreferences? prefs, String key, String value) {

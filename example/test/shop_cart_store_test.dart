@@ -643,4 +643,39 @@ void main() {
       expect(cart.lines, isEmpty);
     });
   });
+
+  test('the event log names every line with its quantity and price', () {
+    expect(
+      shopCartEventLog(
+        const TrackingItem(id: '284730', quantity: 1, price: 69990),
+        source: const TrackingSource(
+          type: TrackingSourceType.dynamicBlock,
+          code: 'popular',
+        ),
+      ),
+      'cart [284730 x1 @ 69990] from dynamic:popular',
+    );
+    expect(
+      shopCartEventLog(const TrackingItem(id: '7', quantity: 2)),
+      'cart [7 x2]',
+    );
+    expect(
+      shopFullCartEventLog(const [
+        TrackingItem(id: '284730', quantity: 12, price: 53390),
+        TrackingItem(id: '297885', quantity: 1, price: 12.5),
+      ]),
+      'cart full_cart [284730 x12 @ 53390, 297885 x1 @ 12.5]',
+    );
+    expect(shopFullCartEventLog(const []), 'cart full_cart []');
+    expect(
+      shopPurchaseEventLog(
+        const PurchaseTrackingRequest(
+          orderId: 'demo-1',
+          orderPrice: 160170,
+          items: [PurchaseItem(id: '284730', amount: 3, price: 53390)],
+        ),
+      ),
+      'purchase demo-1 160170 [284730 x3 @ 53390]',
+    );
+  });
 }
