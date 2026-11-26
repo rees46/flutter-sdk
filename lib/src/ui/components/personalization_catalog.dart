@@ -58,7 +58,7 @@ class PersonalizationCatalog extends StatelessWidget {
     this.onProductTap,
     this.emptyText,
     this.emptyActionText,
-    this.emptyIcon = false,
+    this.emptyIcon = true,
     this.onEmptyAction,
     this.loading = false,
     this.count,
@@ -92,7 +92,8 @@ class PersonalizationCatalog extends StatelessWidget {
   /// `null` — без кнопки. На время загрузки прячется, как «загрузить ещё».
   final String? emptyActionText;
 
-  /// Лупа над текстом пустого состояния: выдача и категория без товаров. Над ошибкой её нет.
+  /// Лупа над текстом пустого состояния, как на экранах пустой выдачи и пустой категории.
+  /// Без [iconBuilder] кит рисует её сам; `false` — без лупы (например, над ошибкой).
   final bool emptyIcon;
   final VoidCallback? onEmptyAction;
   final bool loading;

@@ -253,17 +253,22 @@ void main() {
     );
   });
 
-  testWidgets('the empty state takes the magnifier only when asked', (
+  testWidgets('the empty state shows the magnifier unless told not to', (
     tester,
   ) async {
-    for (final icon in [false, true]) {
+    for (final icon in [true, false]) {
       await tester.pumpWidget(
         _host(
-          PersonalizationCatalog(
-            products: const <PersonalizationProduct>[],
-            emptyText: 'Nothing found',
-            emptyIcon: icon,
-          ),
+          icon
+              ? const PersonalizationCatalog(
+                  products: <PersonalizationProduct>[],
+                  emptyText: 'Nothing found',
+                )
+              : const PersonalizationCatalog(
+                  products: <PersonalizationProduct>[],
+                  emptyText: 'Nothing found',
+                  emptyIcon: false,
+                ),
         ),
       );
       expect(

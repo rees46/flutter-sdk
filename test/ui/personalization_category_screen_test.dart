@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rees46_sdk/rees46_sdk.dart';
+import 'package:rees46_sdk/src/ui/components/personalization_fallback_icon.dart';
 import 'package:rees46_sdk/src/pigeon/personalization_api.g.dart' as pigeon;
 
 /// Host API that answers `getCategory` from memory: [total] products, a page of the
@@ -485,4 +486,50 @@ void main() {
     await tester.pump();
     expect(_title(tester).backLabel, 'Назад');
   });
+
+  testWidgets(
+    'an empty category shows the magnifier with nothing set by the '
+    'host: the kit draws it; a builder draws it instead; the host can hide it',
+    (tester) async {
+      api.total = 0;
+      await tester.pumpWidget(screen());
+      await tester.pump();
+      expect(find.text('No products in this category yet.'), findsOneWidget);
+      final own = tester.widget<PersonalizationFallbackIcon>(
+        find.byType(PersonalizationFallbackIcon),
+      );
+      expect(own.asset, PersonalizationIcons.magnifier);
+      expect(own.size, 80);
+
+      String? drawn;
+      await tester.pumpWidget(
+        _host(
+          PersonalizationCategoryScreen(
+            sdk: sdk,
+            categoryId: 'tehnika-dlja-kuhni',
+            iconBuilder: (context, asset, size, color) {
+              if (asset == PersonalizationIcons.magnifier) drawn = asset;
+              return SizedBox.square(dimension: size);
+            },
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(drawn, PersonalizationIcons.magnifier);
+      expect(find.byType(PersonalizationFallbackIcon), findsNothing);
+
+      await tester.pumpWidget(
+        _host(
+          PersonalizationCategoryScreen(
+            sdk: sdk,
+            categoryId: 'tehnika-dlja-kuhni',
+            showEmptyIcon: false,
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('No products in this category yet.'), findsOneWidget);
+      expect(find.byType(PersonalizationFallbackIcon), findsNothing);
+    },
+  );
 }

@@ -1235,13 +1235,11 @@ List<_Exhibit> _blockExhibits(String shopId) => [
     (context) => const _CatalogExhibit(),
   ),
   _Exhibit(
-    'Catalog — empty state',
+    'Catalog — empty state, kit default: no icon builder, the kit draws the magnifier',
     (context) => const PersonalizationCatalog(
       header: _SearchResultsTitleExhibit(count: 0),
       products: [],
       emptyText: 'No results for your request.',
-      emptyIcon: true,
-      iconBuilder: _icon,
       // Inside the showcase's scroll: laid out whole, no scrolling of its own.
       scrollable: false,
     ),
@@ -1276,6 +1274,14 @@ List<_Exhibit> _blockExhibits(String shopId) => [
       context,
       PersonalizationInAppPopupView.icon,
       actionText: null,
+    ),
+  ),
+  _Exhibit(
+    'In App Popup — icon, kit default: no icon builder, the kit draws the shield',
+    (context) => _inAppPopup(
+      context,
+      PersonalizationInAppPopupView.icon,
+      kitIcons: true,
     ),
   ),
   _Exhibit(
@@ -2192,6 +2198,7 @@ Widget _inAppPopup(
   String? actionText = 'Action',
   String? closeText,
   bool fullscreen = false,
+  bool kitIcons = false,
 }) {
   return SizedBox(
     // Полноэкранному нужно больше места: отступы и кегли там на ступень крупнее.
@@ -2210,8 +2217,9 @@ Widget _inAppPopup(
               view == PersonalizationInAppPopupView.icon
           ? null
           : _image('jacket'),
-      // The icon view draws the kit's check-shield through the icon builder.
-      iconBuilder: _icon,
+      // The icon view draws the kit's check-shield through the icon builder; with
+      // kitIcons the kit draws the shield and the cross itself.
+      iconBuilder: kitIcons ? null : _icon,
       onAction: () => _snack(context, 'Popup action'),
       onClose: () => _snack(context, 'Popup closed'),
     ),

@@ -59,6 +59,7 @@ class PersonalizationCategoryScreen
     super.imageAspect,
     super.onBack,
     super.backLabel,
+    super.showEmptyIcon,
     super.onSortTap,
     super.onProductTap,
     super.onProductAction,

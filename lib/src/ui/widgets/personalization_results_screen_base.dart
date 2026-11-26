@@ -209,6 +209,7 @@ abstract class PersonalizationResultsScreenBase<P> extends StatefulWidget {
     this.imageAspect = PersonalizationProductImageAspect.square,
     this.onBack,
     this.backLabel = 'Back',
+    this.showEmptyIcon = true,
     this.onSortTap,
     this.onProductTap,
     this.onProductAction,
@@ -282,6 +283,10 @@ abstract class PersonalizationResultsScreenBase<P> extends StatefulWidget {
 
   /// Подпись кнопки «назад» заголовка для скринридера.
   final String backLabel;
+
+  /// Лупа над текстом пустой выдачи. Без [iconBuilder] кит рисует её сам; `false` —
+  /// без лупы. Над ошибкой её нет в любом случае.
+  final bool showEmptyIcon;
   final VoidCallback? onSortTap;
   final ValueChanged<P>? onProductTap;
   final ValueChanged<P>? onProductAction;
@@ -887,7 +892,7 @@ abstract class PersonalizationResultsScreenState<
           ? errorText
           : (_answered ? widget.emptyText : null),
       emptyActionText: firstPageFailed ? retryText : null,
-      emptyIcon: !firstPageFailed,
+      emptyIcon: widget.showEmptyIcon && !firstPageFailed,
       onEmptyAction: _retry,
       loading: _loading,
       count: _products.isEmpty
