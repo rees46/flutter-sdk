@@ -3,10 +3,30 @@ import 'package:rees46_sdk/rees46_sdk.dart'
     hide Product, ProductCategory, ProductsListResponse;
 import 'package:rees46_sdk/models.dart';
 
+/// The space of the shop's numbers: non-breaking, so a price never wraps inside.
+const String _nbsp = '\u00A0';
+
+/// A sum, or a price without `price_formatted`: the thousands grouped by a non-breaking
+/// space, no decimals for a whole number and exactly two after `.` otherwise, then a
+/// non-breaking space and the currency — `203 960 ₽`.
+String formatShopPrice(double value, String currency) {
+  final cents = (value.abs() * 100).round();
+  final whole = cents ~/ 100;
+  final fraction = cents % 100;
+  final digits = whole.toString();
+  final text = StringBuffer(value < 0 && cents > 0 ? '-' : '');
+  for (var i = 0; i < digits.length; i++) {
+    if (i > 0 && (digits.length - i) % 3 == 0) text.write(_nbsp);
+    text.write(digits[i]);
+  }
+  if (fraction > 0) text.write('.${fraction.toString().padLeft(2, '0')}');
+  return currency.isEmpty ? text.toString() : '$text$_nbsp$currency';
+}
+
 /// Card data of a catalog product (the namespaces' `Product`). The kit's data widgets
 /// map their products by the same rules, but keep that mapper to themselves, so a
 /// host showing its own lists maps them like this:
-/// - price: `priceFormatted`, else "price currency";
+/// - price: `priceFormatted`, else the number by [formatShopPrice];
 /// - old price: `oldPriceFormatted`, only when `oldPrice` is above the price;
 /// - discount badge: only next to a shown old price and for a positive
 ///   `discountPercent`, `discountFormatted` when there is one, else `"N%"`, with
@@ -33,7 +53,7 @@ PersonalizationProduct shopCard(Product product, {String? actionText}) {
     name: product.name,
     price: price.isNotEmpty
         ? price
-        : '${product.price} ${product.currency}'.trim(),
+        : formatShopPrice(product.price, product.currency),
     image: image.isEmpty ? null : NetworkImage(image),
     brand: brand.isEmpty ? null : brand,
     oldPrice: hasOldPrice ? product.oldPriceFormatted : null,

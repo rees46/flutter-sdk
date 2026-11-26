@@ -6,27 +6,15 @@ import 'package:rees46_sdk/models.dart' as catalog;
 import 'package:rees46_sdk/rees46_sdk.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'shop_products.dart';
+
+export 'shop_products.dart' show formatShopPrice;
+
 /// Key of the stored cart.
 const String shopCartKey = 'demo_shop_cart';
 
 /// Key of the stored favorites.
 const String shopFavoritesKey = 'demo_shop_favorites';
-
-/// A price without `price_formatted`: the number with its thousands grouped, then the
-/// currency. Kopecks and cents show only when there are some.
-String formatShopPrice(double value, String currency) {
-  final whole = value.truncate();
-  final cents = ((value - whole).abs() * 100).round();
-  final digits = whole.abs().toString();
-  final grouped = StringBuffer(whole < 0 ? '-' : '');
-  for (var i = 0; i < digits.length; i++) {
-    if (i > 0 && (digits.length - i) % 3 == 0) grouped.write(' ');
-    grouped.write(digits[i]);
-  }
-  if (cents > 0) grouped.write('.${cents.toString().padLeft(2, '0')}');
-  final text = grouped.toString();
-  return currency.isEmpty ? text : '$text $currency';
-}
 
 /// A line of the cart: a snapshot of the product the action came from, so the cart
 /// never asks the server for its products, plus the quantity and the checkbox.

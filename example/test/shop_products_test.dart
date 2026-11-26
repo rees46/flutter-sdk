@@ -102,9 +102,10 @@ void main() {
       expect(card.discount, '-10%');
     });
 
-    test('price and image fall back to price + currency and imageUrl', () {
+    test('price and image fall back to the formatted number and imageUrl', () {
       final card = shopCard(_product(priceFormatted: null));
-      expect(card.price, '900.0 ₸');
+      // Grouped by a non-breaking space, no decimals for a whole number.
+      expect(card.price, '900\u00A0₸');
       expect((card.image! as NetworkImage).url, 'https://example.org/full.jpg');
     });
   });

@@ -260,8 +260,8 @@ void main() {
           '3x4true',
         ]);
         expect(cart.lines.first.priceText, '10 ₽');
-        expect(cart.lines.last.priceText, '1 500 ₽');
-        expect(cart.lines.last.oldPriceText, '2 000 ₽');
+        expect(cart.lines.last.priceText, '1\u00A0500\u00A0₽');
+        expect(cart.lines.last.oldPriceText, '2\u00A0000\u00A0₽');
         // Once per launch; only the reads went out.
         expect(backend.calls.where((c) => c == 'cart.get'), hasLength(1));
         expect(
@@ -365,8 +365,11 @@ void main() {
   test(
     'a price without its formatted text: grouped thousands and the currency',
     () {
-      expect(formatShopPrice(1190900, '₽'), '1 190 900 ₽');
-      expect(formatShopPrice(99.5, '₽'), '99.50 ₽');
+      expect(formatShopPrice(1190900, '₽'), '1\u00A0190\u00A0900\u00A0₽');
+      expect(formatShopPrice(203960, '₽'), '203\u00A0960\u00A0₽');
+      expect(formatShopPrice(99.5, '₽'), '99.50\u00A0₽');
+      expect(formatShopPrice(1234.005, '₽'), '1\u00A0234.01\u00A0₽');
+      expect(formatShopPrice(99990.0, '₽'), '99\u00A0990\u00A0₽');
       expect(formatShopPrice(5, ''), '5');
     },
   );
@@ -376,7 +379,7 @@ void main() {
     final line = ShopCartLine.fromCatalog(
       _product('1', price: 100, oldPrice: 90),
     );
-    expect(line.priceText, '100 ₽');
+    expect(line.priceText, '100\u00A0₽');
     expect(line.oldPrice, isNull);
     expect(line.image, 'https://shop/1.jpg');
     final sale = ShopCartLine.fromCatalog(
@@ -384,6 +387,6 @@ void main() {
     );
     expect(sale.priceText, '100,00 ₽');
     expect(sale.oldPrice, 150);
-    expect(sale.oldPriceText, '150 ₽');
+    expect(sale.oldPriceText, '150\u00A0₽');
   });
 }

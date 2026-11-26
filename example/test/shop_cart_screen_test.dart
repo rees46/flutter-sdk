@@ -127,8 +127,8 @@ void main() {
       find.byType(PersonalizationCartBar),
     );
     expect(bar.caption, 'Total for 4 items:');
-    expect(bar.total, '220 ₽');
-    expect(bar.oldTotal, '270 ₽');
+    expect(bar.total, '220\u00A0₽');
+    expect(bar.oldTotal, '270\u00A0₽');
 
     // One line off: indeterminate, the bar counts the other one.
     await tester.runAsync(() => cart.setSelected('2', false));
@@ -138,7 +138,7 @@ void main() {
       find.byType(PersonalizationCartBar),
     );
     expect(one.caption, 'Total for 1 item:');
-    expect(one.total, '100 ₽');
+    expect(one.total, '100\u00A0₽');
 
     // Nothing selected: no bar, the title trash is off.
     await tester.runAsync(() => cart.setSelected('1', false));
