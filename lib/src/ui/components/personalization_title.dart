@@ -12,6 +12,7 @@ import 'personalization_icon_button.dart';
 /// Recommender block (157:5176) — кнопка «Show all», Category (167:3812) — группа кнопок,
 /// Filters (204:8340) — кнопка-крестик, Search results (167:3807) — кнопка «назад» и группа.
 /// Поэтому края здесь — произвольные виджеты, а не фиксированные варианты.
+/// Заголовок у всех 20/32 semibold Text/Primary и занимает остаток ряда.
 ///
 /// С [onSubcategories] между заголовком и правым краем — стрелка вниз Text/Hint:
 /// подкатегории на экране категории (Title/Page/Category, 733:20353).
@@ -57,8 +58,8 @@ class PersonalizationTitle extends StatelessWidget {
           child: Text(
             title,
             style: TextStyle(
-              fontSize: 24,
-              height: 36 / 24,
+              fontSize: 20,
+              height: 32 / 20,
               letterSpacing: 0,
               fontWeight: FontWeight.w600,
               fontFamily: theme.fontFamily.familyFor(FontWeight.w600),
