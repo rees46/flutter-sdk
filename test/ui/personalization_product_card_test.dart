@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rees46_sdk/src/ui/personalization_ui.dart';
 
@@ -72,24 +73,96 @@ void main() {
     }
   });
 
-  testWidgets('without the callback there is no heart and nothing moves', (
-    tester,
-  ) async {
-    for (final type in PersonalizationProductCardType.values) {
-      await tester.pumpWidget(kitHost(_card(type, isFavorite: true)));
-      expect(_heart, findsNothing);
-      final badge = tester.getRect(find.byType(PersonalizationBadge));
-      final image = tester.getRect(_image);
-      switch (type) {
-        case PersonalizationProductCardType.carousel:
-          expect(badge.topRight, image.topRight + const Offset(-8, 8));
-        case PersonalizationProductCardType.grid:
-          expect(badge.topRight, image.topRight + const Offset(-4, 4));
-        case PersonalizationProductCardType.list:
-          expect(badge.left, greaterThan(image.right));
+  testWidgets(
+    'without the callback there is no heart; the badge of the image '
+    'is at the bottom left, 4 from its edges, in the list next to the price',
+    (tester) async {
+      for (final type in PersonalizationProductCardType.values) {
+        await tester.pumpWidget(kitHost(_card(type, isFavorite: true)));
+        expect(_heart, findsNothing);
+        final badge = tester.getRect(find.byType(PersonalizationBadge));
+        final image = tester.getRect(_image);
+        if (type == PersonalizationProductCardType.list) {
+          final price = tester.getRect(find.text('Price'));
+          expect(badge.left, price.right + 8);
+          expect(badge.center.dy, price.center.dy);
+          expect(tester.getRect(find.text('Old')).top, price.bottom);
+        } else {
+          expect(badge.bottomLeft, image.bottomLeft + const Offset(4, -4));
+        }
+        final view = tester.widget<PersonalizationBadge>(
+          find.byType(PersonalizationBadge),
+        );
+        expect(view.size, PersonalizationBadgeSize.sm);
+        expect(view.view, PersonalizationBadgeView.danger);
       }
-    }
-  });
+    },
+  );
+
+  for (final (brightness, colors) in kitSchemes) {
+    testWidgets('the look of the design file, ${brightness.name}', (
+      tester,
+    ) async {
+      double baseline(String text) {
+        final paragraph = tester.renderObject<RenderParagraph>(find.text(text));
+        return tester.getTopLeft(find.text(text)).dy +
+            paragraph.getDryBaseline(
+              paragraph.constraints,
+              TextBaseline.alphabetic,
+            )!;
+      }
+
+      for (final (type, radius, price, priceLine, name, nameLine) in [
+        (PersonalizationProductCardType.carousel, 12.0, 20.0, 32.0, 16.0, 24.0),
+        (PersonalizationProductCardType.grid, 10.0, 18.0, 28.0, 16.0, 24.0),
+        (PersonalizationProductCardType.list, 8.0, 16.0, 24.0, 14.0, 20.0),
+      ]) {
+        await tester.pumpWidget(kitHost(_card(type), brightness: brightness));
+        final clip = tester.widget<ClipRRect>(
+          find.ancestor(of: _image, matching: find.byType(ClipRRect)).first,
+        );
+        expect(clip.borderRadius, BorderRadius.circular(radius));
+
+        final brand = kitTextStyle(tester, 'Brand');
+        expect(brand.fontSize, 12);
+        expect(kitLineHeight(brand), 16);
+        expect(brand.color, colors.textSecondary);
+        final title = kitTextStyle(tester, 'Product');
+        expect(title.fontSize, name, reason: type.name);
+        expect(kitLineHeight(title), closeTo(nameLine, 0.001));
+        expect(title.color, colors.textPrimary);
+        final value = kitTextStyle(tester, 'Price');
+        expect(value.fontSize, price, reason: type.name);
+        expect(kitLineHeight(value), closeTo(priceLine, 0.001));
+        expect(value.fontWeight, FontWeight.w600);
+        expect(value.color, colors.textPrimary);
+        final old = kitTextStyle(tester, 'Old');
+        expect(old.fontSize, 14, reason: type.name);
+        expect(kitLineHeight(old), closeTo(20, 0.001));
+        expect(old.color, colors.textHint);
+        expect(old.decoration, TextDecoration.lineThrough);
+
+        final card = tester.getRect(_cardFinder);
+        final button = tester.getRect(find.byType(PersonalizationButton));
+        expect(button.height, 40);
+        expect(button.right, card.right);
+        if (type == PersonalizationProductCardType.list) {
+          expect(
+            tester.getRect(find.text('Old')).top,
+            tester.getRect(find.text('Price')).bottom,
+          );
+        } else {
+          // Full width; the old price on the price's baseline after 8.
+          expect(button.left, card.left);
+          expect(baseline('Old'), closeTo(baseline('Price'), 0.01));
+          expect(
+            tester.getRect(find.text('Old')).left,
+            tester.getRect(find.text('Price')).right + 8,
+          );
+        }
+      }
+    });
+  }
 
   testWidgets('the heart is in the top right corner of the image, 4 from its '
       'edges; the badge of the image makes room for it', (tester) async {
