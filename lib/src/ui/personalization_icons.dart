@@ -38,6 +38,10 @@ abstract final class PersonalizationIcons {
       'packages/rees46_sdk/assets/icons/arrows-up-down.svg';
   static const String checkRosetteFill =
       'packages/rees46_sdk/assets/icons/check-rosette-fill.svg';
+
+  /// Иконка вида «иконка» попапа (Popup/Modal 469:2767, Popup/Fullscreen 469:2835).
+  static const String checkShield =
+      'packages/rees46_sdk/assets/icons/check-shield.svg';
   static const String copy = 'packages/rees46_sdk/assets/icons/copy.svg';
   static const String crossLarge =
       'packages/rees46_sdk/assets/icons/cross-large.svg';
@@ -127,6 +131,7 @@ abstract final class PersonalizationIcons {
     bookmark,
     bookmarkFill,
     checkRosetteFill,
+    checkShield,
     copy,
     crossLarge,
     cross,

@@ -98,10 +98,11 @@ class PersonalizationInAppPopup extends StatelessWidget {
   /// формы обрезается.
   final double? imageAspectRatio;
 
-  /// Иконка вида [PersonalizationInAppPopupView.icon].
+  /// Иконка вида [PersonalizationInAppPopupView.icon]. Не задана — как в макете,
+  /// [PersonalizationIcons.checkShield] цвета Semantic/Success через [iconBuilder].
   final Widget? icon;
 
-  /// Как нарисовать иконку крестика: пакет не рисует SVG сам.
+  /// Как нарисовать иконки крестика и вида «иконка»: пакет не рисует SVG сам.
   final Widget Function(
     BuildContext context,
     String asset,
@@ -227,12 +228,19 @@ class PersonalizationInAppPopup extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             if (view == PersonalizationInAppPopupView.icon &&
-                icon != null) ...<Widget>[
+                (icon != null || iconBuilder != null)) ...<Widget>[
               Center(
                 child: SizedBox(
                   width: _modal ? 100 : 120,
                   height: _modal ? 100 : 120,
-                  child: icon,
+                  child:
+                      icon ??
+                      iconBuilder!(
+                        context,
+                        PersonalizationIcons.checkShield,
+                        _modal ? 100 : 120,
+                        colors.semanticSuccess,
+                      ),
                 ),
               ),
               const SizedBox(height: PersonalizationSpacing.xl3),

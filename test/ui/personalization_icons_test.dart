@@ -51,6 +51,17 @@ void main() {
     );
   });
 
+  test('the icon of the popup is check-shield', () {
+    expect(
+      PersonalizationIcons.checkShield,
+      '${_package}assets/icons/check-shield.svg',
+    );
+    expect(
+      PersonalizationIcons.all,
+      contains(PersonalizationIcons.checkShield),
+    );
+  });
+
   test('the added icons are in the list, each under its file name', () {
     expect(_added, hasLength(27));
     for (final MapEntry(key: name, value: asset) in _added.entries) {
