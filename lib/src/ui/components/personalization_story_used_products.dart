@@ -101,9 +101,10 @@ class _PersonalizationStoryUsedProductsState
               size: PersonalizationButtonSize.sm,
               view: PersonalizationButtonView.secondary,
               rounded: true,
+              // Story/Used products button (345:14578): angle-large-up / -down.
               iconEnd: _expanded
-                  ? PersonalizationIcons.angleDown
-                  : PersonalizationIcons.angleUp,
+                  ? PersonalizationIcons.angleLargeDown
+                  : PersonalizationIcons.angleLargeUp,
               iconBuilder: widget.iconBuilder,
               onPressed: _toggle,
             ),
