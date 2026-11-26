@@ -23,8 +23,9 @@ class _FakeBackend implements ShopCartBackend {
   Future<void> removeFromCart(String itemId) async =>
       calls.add('remove $itemId');
   @override
-  Future<void> purchase(PurchaseTrackingRequest request) async =>
-      calls.add('purchase ${request.items.map((i) => i.id).join(',')}');
+  Future<void> purchase(PurchaseTrackingRequest request) async => calls.add(
+    'purchase ${request.items.map((i) => '${i.id}x${i.amount}').join(',')}',
+  );
   @override
   Future<void> addToFavorites(String itemId) async =>
       calls.add('favorite $itemId');
@@ -163,13 +164,106 @@ void main() {
     await settle(tester);
     expect(find.text('Thank you for your order!'), findsOneWidget);
     expect(cart.lines.single.id, '2');
-    expect(backend.calls, contains('purchase 1'));
+    expect(backend.calls, contains('purchase 1x1'));
     expect(backend.calls.last, 'sync 2');
 
     // The cart is gone from the stack: back goes home.
-    await tester.tap(find.text('Continue shopping'));
+    expect(await tester.binding.handlePopRoute(), isTrue);
     await tester.pumpAndSettle();
     expect(find.text('Home'), findsOneWidget);
+    expect(find.byType(ShopCartScreen), findsNothing);
+    expect(find.byType(ShopOrderPlacedScreen), findsNothing);
+  });
+
+  testWidgets(
+    '"Check out" of every line: Order placed comes in over the lines, '
+    'the empty cart never shows',
+    (tester) async {
+      await tester.runAsync(() => cart.add(_line('1', 100)));
+      await pumpCart(tester);
+      await tester.tap(find.text('Check out'));
+      for (var i = 0; i < 20; i++) {
+        await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+        await tester.pump(const Duration(milliseconds: 30));
+        expect(
+          find.text('There are no products in your cart yet.'),
+          findsNothing,
+        );
+      }
+      await settle(tester);
+      expect(find.text('Thank you for your order!'), findsOneWidget);
+      expect(cart.lines, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'a typed quantity: held while the keyboard is up, the bar hidden; '
+    'one sync when the typing ends, clamped to 999; "Buy" takes the typed one',
+    (tester) async {
+      await tester.runAsync(() => cart.add(_line('1', 100)));
+      await tester.runAsync(() => cart.add(_line('2', 40)));
+      await pumpCart(tester);
+      backend.calls.clear();
+      final fields = find.descendant(
+        of: find.byType(PersonalizationCartItem),
+        matching: find.byType(EditableText),
+      );
+
+      await tester.tap(fields.last);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 600);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pump();
+      await tester.enterText(fields.last, '12');
+      await settle(tester);
+      expect(find.byType(PersonalizationCartBar), findsNothing);
+      expect(cart.lines.last.quantity, 1);
+      expect(backend.calls, isEmpty);
+
+      // A tap outside ends the typing: one cart event with the typed number.
+      await tester.tapAt(tester.getTopLeft(find.text('Cart')));
+      tester.view.resetViewInsets();
+      await settle(tester);
+      expect(cart.lines.last.quantity, 12);
+      expect(backend.calls, ['sync 1,2']);
+      expect(find.byType(PersonalizationCartBar), findsOneWidget);
+
+      await tester.tap(fields.first);
+      await tester.pump();
+      await tester.enterText(fields.first, '1500');
+      await tester.tapAt(tester.getTopLeft(find.text('Cart')));
+      await settle(tester);
+      expect(cart.lines.first.quantity, shopMaxQuantity);
+
+      // Type 3 and buy that row straight away: the purchase carries 3.
+      backend.calls.clear();
+      await tester.tap(fields.last);
+      await tester.pump();
+      await tester.enterText(fields.last, '3');
+      await tester.pump();
+      await tester.tap(find.text('Buy').last);
+      await settle(tester);
+      expect(find.text('Thank you for your order!'), findsOneWidget);
+      expect(backend.calls, contains('purchase 2x3'));
+    },
+  );
+
+  testWidgets('rows are keyed by their line; without the bar the list keeps '
+      'clear of the bottom safe area', (tester) async {
+    tester.view.padding = const FakeViewPadding(bottom: 102);
+    addTearDown(tester.view.resetPadding);
+    await tester.runAsync(() => cart.add(_line('1', 100)));
+    await tester.runAsync(() => cart.add(_line('2', 40)));
+    await tester.runAsync(() => cart.toggleAll());
+    await pumpCart(tester);
+    expect(find.byKey(const ValueKey<String>('1')), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('2')), findsOneWidget);
+    expect(find.byType(PersonalizationCartBar), findsNothing);
+    final list = tester.widget<ListView>(find.byType(ListView));
+    final dpr = tester.view.devicePixelRatio;
+    expect(
+      (list.padding! as EdgeInsets).bottom,
+      PersonalizationSpacing.paddingY + 102 / dpr,
+    );
   });
 
   testWidgets('an empty cart: the title without "Select all", the state and '

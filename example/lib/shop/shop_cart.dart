@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:rees46_sdk/rees46_sdk.dart';
 
@@ -59,6 +61,44 @@ class _ShopCartScreenState extends State<ShopCartScreen> {
   ShopCartStore get _cart => ShopStores.cart(widget.shopId);
   ShopFavoritesStore get _favorites => ShopStores.favorites(widget.shopId);
 
+  /// The line whose quantity is being typed, and what is in its field so far: the
+  /// cart takes it when the editing ends, in one go.
+  String? _editing;
+  final Map<String, int> _typed = <String, int>{};
+
+  /// Order placed is on its way in: the cart keeps what it showed, so the bought lines
+  /// leaving never show an empty cart under it.
+  bool _leaving = false;
+  Widget? _shown;
+
+  /// Ends the typing of a quantity: the keyboard goes and the typed number goes into
+  /// the cart (clamped there to 1…999), with one cart event.
+  void _endEditing() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    _commitTyped();
+  }
+
+  void _commitTyped() {
+    final typed = Map<String, int>.of(_typed);
+    _typed.clear();
+    _editing = null;
+    for (final MapEntry(key: id, value: quantity) in typed.entries) {
+      _cart.setQuantity(id, quantity);
+    }
+  }
+
+  /// A tap outside the field being typed in ends the typing.
+  void _onPointerDown(PointerDownEvent event) {
+    if (_editing == null) return;
+    final field = FocusManager.instance.primaryFocus?.context
+        ?.findRenderObject();
+    if (field is RenderBox && field.attached) {
+      final rect = field.localToGlobal(Offset.zero) & field.size;
+      if (rect.contains(event.position)) return;
+    }
+    _endEditing();
+  }
+
   void _measureBar() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -67,10 +107,15 @@ class _ShopCartScreenState extends State<ShopCartScreen> {
     });
   }
 
-  Future<void> _buy(Future<ShopPurchase?> purchase) async {
-    final bought = await purchase;
-    if (bought == null || !mounted) return;
+  /// "Buy" and "Check out": the typing ends first, so the typed quantity is bought;
+  /// then Order placed comes in and only after it the bought lines leave the cart.
+  void _buy(Iterable<String> Function() ids) {
+    _endEditing();
+    final bought = ids().toList();
+    if (bought.isEmpty) return;
+    setState(() => _leaving = true);
     ShopOrderPlacedScreen.replace(context, widget.shopId);
+    unawaited(_cart.buy(bought));
   }
 
   @override
@@ -78,9 +123,16 @@ class _ShopCartScreenState extends State<ShopCartScreen> {
     return ShopScaffold(
       // The cart button of the cart's own Header does nothing.
       header: ShopHeader(shopId: widget.shopId, onCart: () {}),
-      body: ListenableBuilder(
-        listenable: Listenable.merge([_cart, _favorites]),
-        builder: (context, _) => _content(context),
+      body: Listener(
+        onPointerDown: _onPointerDown,
+        child: ListenableBuilder(
+          listenable: Listenable.merge([_cart, _favorites]),
+          builder: (context, _) {
+            final shown = _shown;
+            if (_leaving && shown != null) return shown;
+            return _shown = _content(context);
+          },
+        ),
       ),
     );
   }
@@ -133,7 +185,9 @@ class _ShopCartScreenState extends State<ShopCartScreen> {
         ],
       );
     }
-    final showBar = _cart.selectedLines.isNotEmpty;
+    // The bar goes while the keyboard is up: the row being typed in stays in view.
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final showBar = _cart.selectedLines.isNotEmpty && !keyboard;
     if (showBar) _measureBar();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -144,12 +198,18 @@ class _ShopCartScreenState extends State<ShopCartScreen> {
             children: [
               Positioned.fill(
                 child: ListView.separated(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  // The bar covers the safe area itself; without it the list keeps
+                  // its last row clear of the home indicator.
                   padding: EdgeInsets.fromLTRB(
                     PersonalizationSpacing.paddingX,
                     PersonalizationSpacing.paddingY,
                     PersonalizationSpacing.paddingX,
                     PersonalizationSpacing.paddingY +
-                        (showBar ? _barHeight : 0),
+                        (showBar
+                            ? _barHeight
+                            : MediaQuery.paddingOf(context).bottom),
                   ),
                   itemCount: lines.length,
                   separatorBuilder: (_, _) =>
@@ -213,6 +273,23 @@ class _ShopCartScreenState extends State<ShopCartScreen> {
 
   Widget _item(BuildContext context, ShopCartLine line) {
     final image = line.image;
+    // Hears the focus of the row's quantity field: typing is held until it ends.
+    return Focus(
+      key: ValueKey<String>(line.id),
+      canRequestFocus: false,
+      skipTraversal: true,
+      onFocusChange: (focused) {
+        if (focused) {
+          setState(() => _editing = line.id);
+        } else if (_editing == line.id) {
+          setState(_commitTyped);
+        }
+      },
+      child: _row(context, line, image),
+    );
+  }
+
+  Widget _row(BuildContext context, ShopCartLine line, String? image) {
     return PersonalizationCartItem(
       image: image == null ? null : NetworkImage(image),
       price: line.priceText,
@@ -223,10 +300,18 @@ class _ShopCartScreenState extends State<ShopCartScreen> {
       isFavorite: _favorites.contains(line.id),
       onFavoriteChanged: (favorite) => _favorites.set(line.id, favorite),
       onRemove: () => _cart.remove(line.id),
-      quantity: line.quantity,
-      onQuantityChanged: (quantity) => _cart.setQuantity(line.id, quantity),
+      // No maximum on the field: a typed number reaches the cart, which clamps it
+      // to 1…999 when the typing ends (the field would drop it otherwise).
+      quantity: _typed[line.id] ?? line.quantity,
+      onQuantityChanged: (quantity) {
+        if (_editing == line.id) {
+          setState(() => _typed[line.id] = quantity);
+        } else {
+          _cart.setQuantity(line.id, quantity);
+        }
+      },
       actionText: 'Buy',
-      onAction: () => _buy(_cart.buy([line.id])),
+      onAction: () => _buy(() => [line.id]),
       onTap: () => ShopProductScreen.open(context, widget.shopId, line.id),
       iconBuilder: shopIcon,
     );
@@ -243,7 +328,8 @@ class _ShopCartScreenState extends State<ShopCartScreen> {
           ? formatShopPrice(oldTotal, cart.currency)
           : null,
       actionText: 'Check out',
-      onAction: () => _buy(cart.buySelected()),
+      onAction: () =>
+          _buy(() => [for (final line in cart.selectedLines) line.id]),
     );
   }
 }
