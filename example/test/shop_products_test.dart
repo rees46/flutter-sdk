@@ -53,6 +53,13 @@ void main() {
       );
     });
 
+    test('an old price without its formatted text shows as the number, with '
+        'its badge', () {
+      final card = shopCard(_product(oldPrice: 99990, discountPercent: 30));
+      expect(card.oldPrice, '99\u00A0990\u00A0₸');
+      expect(card.discount, '-30%');
+    });
+
     test('no old price and no badge when the old price is not above', () {
       final card = shopCard(
         _product(
