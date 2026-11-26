@@ -3,6 +3,7 @@ import 'package:rees46_sdk/rees46_sdk.dart';
 
 import '../demo_app.dart';
 import 'shop.dart';
+import 'shop_cart_store.dart';
 import 'shop_facets.dart';
 import 'shop_product.dart';
 import 'shop_sort.dart';
@@ -61,6 +62,7 @@ class _ShopCategoryScreenState extends State<ShopCategoryScreen> {
   Widget build(BuildContext context) {
     final shopId = widget.shopId;
     return ShopScaffold(
+      header: ShopHeader(shopId: shopId),
       body: ShopResultsPage(
         child: PersonalizationCategoryScreen(
           shopId: shopId,
@@ -77,7 +79,7 @@ class _ShopCategoryScreenState extends State<ShopCategoryScreen> {
           onProductTap: (product) =>
               ShopProductScreen.open(context, shopId, product.id),
           onProductAction: (product) =>
-              addToShopCart(context, shopId, product.id, price: product.price),
+              addToShopCart(context, shopId, ShopCartLine.fromListed(product)),
           facetTitle: shopFacetTitle,
           facetValueTitle: shopFacetValueTitle,
           iconBuilder: shopIcon,

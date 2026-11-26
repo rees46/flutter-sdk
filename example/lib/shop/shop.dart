@@ -1,10 +1,11 @@
-import 'dart:math' as math;
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:rees46_sdk/rees46_sdk.dart';
+
+import 'shop_cart.dart';
+import 'shop_cart_store.dart';
 
 /// The recommender block the demo shop serves (api.rees46.ru) that has products:
 /// "Популярные" on home and under a product.
@@ -31,24 +32,59 @@ const String shopRetryText = 'Retry';
 /// Toast of a promo code a story copied.
 const String shopPromoCopiedText = 'Code copied';
 
-/// "Add to cart" of the demo shop. There is no cart screen: the kit's toast confirms
-/// the tap and the event goes to tracking, whose failure only reaches the log — as in
-/// the native demos. A recommender block has already remembered itself as the source
-/// when its button was pressed, so the event is attributed to the block.
-Future<void> addToShopCart(
-  BuildContext context,
-  String shopId,
-  String itemId, {
-  double? price,
-}) async {
+/// Title of the shop's Header.
+const String shopTitle = 'Shop';
+
+/// "Add to cart" of the demo shop: the kit's toast confirms the tap and the product, as
+/// it was shown, goes into the shop's cart, which sends the cart event (see
+/// [ShopCartStore.add]). A recommender block has already remembered itself as the
+/// source when its button was pressed, so the event is attributed to the block.
+void addToShopCart(BuildContext context, String shopId, ShopCartLine product) {
   PersonalizationToast.show(context, 'Added to cart');
-  try {
-    await REES46
-        .getInstance(shopId)
-        .tracking
-        .addToCart(TrackingItem(id: itemId, price: price));
-  } catch (error) {
-    debugPrint('Shop: add to cart not tracked — $error');
+  ShopStores.cart(shopId).add(product);
+}
+
+/// "Add to cart" of a recommender card. The kit's card carries display texts only, and
+/// the cart needs the price as a number and the currency, so the product is asked for
+/// once; a product that does not come is not added, and the log says so.
+void addCardToShopCart(BuildContext context, String shopId, String productId) {
+  PersonalizationToast.show(context, 'Added to cart');
+  REES46
+      .getInstance(shopId)
+      .products
+      .getInfo(productId)
+      .then((product) {
+        if (product == null) throw StateError('No product $productId');
+        return ShopStores.cart(shopId).add(ShopCartLine.fromCatalog(product));
+      })
+      .catchError((Object error) {
+        debugPrint('Shop: $productId not added to the cart — $error');
+      });
+}
+
+/// The kit's Header of every shop screen: the shop's title and the cart with the
+/// number of units in it; the menu and the account come later. The cart button opens
+/// the cart; [onCart] replaces that (the cart screen itself does nothing).
+class ShopHeader extends StatelessWidget {
+  const ShopHeader({super.key, required this.shopId, this.onCart});
+
+  final String shopId;
+  final VoidCallback? onCart;
+
+  @override
+  Widget build(BuildContext context) {
+    final cart = ShopStores.cart(shopId);
+    return ListenableBuilder(
+      listenable: cart,
+      builder: (context, _) => PersonalizationHeader(
+        title: shopTitle,
+        showMenu: false,
+        showAccount: false,
+        cartCount: cart.units,
+        onCart: onCart ?? () => ShopCartScreen.open(context, shopId),
+        iconBuilder: shopIcon,
+      ),
+    );
   }
 }
 
@@ -68,9 +104,20 @@ TextStyle shopTextStyle(BuildContext context, TextStyle step, Color color) {
 /// one, light on the dark one. What scrolls up goes under a shade of the background
 /// behind the status bar instead of under its icons.
 class ShopScaffold extends StatelessWidget {
-  const ShopScaffold({super.key, required this.body, this.shadeStatusBar});
+  const ShopScaffold({
+    super.key,
+    required this.body,
+    this.shadeStatusBar,
+    this.header,
+    this.headerSurface,
+  });
 
   final Widget body;
+
+  /// Fixed at the top under the status bar, the body under it. The status bar strip
+  /// and the header take [headerSurface] — the kit's generic background unless given.
+  final Widget? header;
+  final Color? headerSurface;
 
   /// When the shade is on; `null` — always. The product page turns it on only once
   /// its photo's card is gone from under the status bar.
@@ -84,6 +131,7 @@ class ShopScaffold extends StatelessWidget {
     final dark = PersonalizationTheme.brightnessOf(context) == Brightness.dark;
     final shade = ColoredBox(color: colors.backgroundGeneric);
     final toggle = shadeStatusBar;
+    final header = this.header;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
         statusBarColor: colors.backgroundTransparent,
@@ -93,61 +141,61 @@ class ShopScaffold extends StatelessWidget {
       ),
       child: Scaffold(
         backgroundColor: colors.backgroundGeneric,
-        body: Stack(
-          children: [
-            Positioned.fill(child: body),
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              height: MediaQuery.paddingOf(context).top,
-              child: IgnorePointer(
-                child: toggle == null
-                    ? shade
-                    : ValueListenableBuilder<bool>(
-                        valueListenable: toggle,
-                        builder: (context, on, child) => AnimatedOpacity(
-                          opacity: on ? 1 : 0,
-                          duration: _shadeFade,
-                          child: child,
-                        ),
-                        child: shade,
-                      ),
+        body: header != null
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ColoredBox(
+                    color: headerSurface ?? colors.backgroundGeneric,
+                    child: SafeArea(bottom: false, child: header),
+                  ),
+                  Expanded(
+                    child: MediaQuery.removePadding(
+                      context: context,
+                      removeTop: true,
+                      child: body,
+                    ),
+                  ),
+                ],
+              )
+            : Stack(
+                children: [
+                  Positioned.fill(child: body),
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    height: MediaQuery.paddingOf(context).top,
+                    child: IgnorePointer(
+                      child: toggle == null
+                          ? shade
+                          : ValueListenableBuilder<bool>(
+                              valueListenable: toggle,
+                              builder: (context, on, child) => AnimatedOpacity(
+                                opacity: on ? 1 : 0,
+                                duration: _shadeFade,
+                                child: child,
+                              ),
+                              child: shade,
+                            ),
+                    ),
+                  ),
+                ],
               ),
-            ),
-          ],
-        ),
       ),
     );
   }
 }
 
-/// A kit results screen (category, search) as a screen of the shop: its title 8 under
-/// the status bar, where the shop's own screens start. The screen's feed pads itself
-/// by 16, so the screen goes up by the difference; the bottom keeps clear of the home
-/// indicator.
+/// A kit results screen (category, search) as a screen of the shop: under the Header,
+/// its title right at the top, the bottom clear of the home indicator.
 class ShopResultsPage extends StatelessWidget {
   const ShopResultsPage({super.key, required this.child});
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    final top = MediaQuery.paddingOf(context).top;
-    return Padding(
-      padding: EdgeInsets.only(
-        top: math.max(
-          0,
-          top + PersonalizationSpacing.md - PersonalizationSpacing.xl,
-        ),
-      ),
-      child: MediaQuery.removePadding(
-        context: context,
-        removeTop: true,
-        child: SafeArea(top: false, child: child),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => SafeArea(top: false, child: child);
 }
 
 /// A round icon button of the shop's screens without a bar: one of the kit's icons on

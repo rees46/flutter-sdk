@@ -6,10 +6,10 @@ import 'shop_category.dart';
 import 'shop_product.dart';
 import 'shop_search.dart';
 
-/// The shop's instant search on its home, behind the search button of its header: the
-/// button opens the search mode — the kit's field in place of the header, focused, with
-/// Cancel, and the field's panel (recent searches, suggestions, categories, products)
-/// under it while the rest of the page steps aside. Cancel or back closes it, back with
+/// The shop's instant search on its home, behind the search field under its Header: a
+/// tap on the field at rest opens the search mode — the kit's field in its place,
+/// focused, with Cancel, and the field's panel (recent searches, suggestions, categories,
+/// products) under it while the rest of the page steps aside. Cancel or back closes it, back with
 /// it open does not leave the screen. Submit opens the search results and closes the
 /// mode, so back from them finds home as it was; a product of the panel opens its
 /// product screen, a category of the panel its category screen.
@@ -23,7 +23,7 @@ class ShopSearchField extends StatefulWidget {
   final String shopId;
 
   /// Lays the screen out: [field] — the search field with its panel — while
-  /// [searching], else the screen with [search] behind its search button. While
+  /// [searching], else the screen with [search] behind its field at rest. While
   /// searching the rest of the screen goes offstage, not away: it keeps what it
   /// loaded.
   final Widget Function(

@@ -11,8 +11,9 @@ void main() {
   ) async {
     await tester.pumpWidget(const ShopApp());
 
-    // No app bar: the home's own heading starts under the status bar.
+    // No app bar: the kit's Header starts under the status bar.
     expect(find.byType(AppBar), findsNothing);
+    expect(find.byType(PersonalizationHeader), findsOneWidget);
     expect(find.text('Shop'), findsOneWidget);
     expect(find.byType(NavigationBar), findsNothing);
     expect(find.text('REES46 SDK init demo'), findsNothing);
@@ -20,15 +21,21 @@ void main() {
     await _unmount(tester);
   });
 
-  testWidgets('home searches behind the button of its header', (tester) async {
+  testWidgets('home searches from the field under its Header', (tester) async {
     await tester.pumpWidget(const ShopApp());
     expect(find.byType(PersonalizationInstantSearchField), findsNothing);
+    // The field at rest; the round search button is gone.
+    final rest = find.byType(PersonalizationInputField);
+    expect(rest, findsOneWidget);
+    expect(_round('Search'), findsNothing);
 
-    await tester.tap(_round('Search'));
+    await tester.tap(rest);
     await tester.pump();
     await tester.pump();
-    // The field takes the header's place, focused, and the rest of home steps aside.
-    expect(find.text('Shop'), findsNothing);
+    // The search field takes the row's place, focused, the rest of home steps aside,
+    // and the Header stays.
+    expect(find.byType(PersonalizationHeader), findsOneWidget);
+    expect(find.text('Shop'), findsOneWidget);
     expect(find.byType(PersonalizationInstantSearchField), findsOneWidget);
     expect(
       tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus,
@@ -38,14 +45,15 @@ void main() {
 
     await tester.tap(find.text('Cancel'));
     await tester.pump();
-    expect(find.text('Shop'), findsOneWidget);
     expect(find.byType(PersonalizationInstantSearchField), findsNothing);
+    expect(find.byType(PersonalizationInputField), findsOneWidget);
 
     // Back closes the search, not the screen.
-    await tester.tap(_round('Search'));
+    await tester.tap(find.byType(PersonalizationInputField));
     await tester.pump();
     expect(await tester.binding.handlePopRoute(), isTrue);
     await tester.pump();
+    expect(find.byType(PersonalizationInstantSearchField), findsNothing);
     expect(find.text('Shop'), findsOneWidget);
     await _unmount(tester);
   });
