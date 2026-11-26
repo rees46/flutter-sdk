@@ -313,4 +313,30 @@ void main() {
     expect(cart.lines.map((l) => l.id), ['3']);
     expect(backend.calls, ['favorite 1', 'remove 1', 'sync 3']);
   });
+
+  testWidgets(
+    'the trash of the title reads as disabled with nothing selected',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      await tester.runAsync(() async {
+        await cart.add(_line('1', 10));
+        await cart.add(_line('2', 10));
+      });
+      await pumpCart(tester);
+      final trash = find.bySemanticsLabel('Remove the selected products');
+      expect(
+        tester.getSemantics(trash),
+        isSemantics(isButton: true, hasEnabledState: true, isEnabled: true),
+      );
+
+      await tester.runAsync(() => cart.toggleAll());
+      await tester.pumpAndSettle();
+      expect(cart.lines.where((l) => l.selected), isEmpty);
+      expect(
+        tester.getSemantics(trash),
+        isSemantics(isButton: true, hasEnabledState: true, isEnabled: false),
+      );
+      semantics.dispose();
+    },
+  );
 }

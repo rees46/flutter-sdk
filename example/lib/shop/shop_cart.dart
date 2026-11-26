@@ -257,6 +257,7 @@ class _ShopCartScreenState extends State<ShopCartScreen> {
           Semantics(
             label: 'Remove the selected products',
             button: true,
+            enabled: anySelected,
             excludeSemantics: true,
             child: PersonalizationButton(
               size: PersonalizationButtonSize.md,
