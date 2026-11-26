@@ -1,0 +1,593 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:rees46_sdk/models.dart' as catalog;
+import 'package:rees46_sdk/rees46_sdk.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Key of the stored cart.
+const String shopCartKey = 'demo_shop_cart';
+
+/// Key of the stored favorites.
+const String shopFavoritesKey = 'demo_shop_favorites';
+
+/// A price without `price_formatted`: the number with its thousands grouped, then the
+/// currency. Kopecks and cents show only when there are some.
+String formatShopPrice(double value, String currency) {
+  final whole = value.truncate();
+  final cents = ((value - whole).abs() * 100).round();
+  final digits = whole.abs().toString();
+  final grouped = StringBuffer(whole < 0 ? '-' : '');
+  for (var i = 0; i < digits.length; i++) {
+    if (i > 0 && (digits.length - i) % 3 == 0) grouped.write(' ');
+    grouped.write(digits[i]);
+  }
+  if (cents > 0) grouped.write('.${cents.toString().padLeft(2, '0')}');
+  final text = grouped.toString();
+  return currency.isEmpty ? text : '$text $currency';
+}
+
+/// A line of the cart: a snapshot of the product the action came from, so the cart
+/// never asks the server for its products, plus the quantity and the checkbox.
+@immutable
+class ShopCartLine {
+  const ShopCartLine({
+    required this.id,
+    required this.name,
+    this.image,
+    required this.price,
+    required this.priceText,
+    this.oldPrice,
+    this.oldPriceText,
+    this.currency = '',
+    this.quantity = 1,
+    this.selected = true,
+  });
+
+  /// From a product of the catalog: the product page and `products.getInfo`.
+  factory ShopCartLine.fromCatalog(catalog.Product product) => _snapshot(
+    id: product.id,
+    name: product.name,
+    picture: product.picture,
+    imageUrl: product.imageUrl,
+    price: product.price,
+    priceFormatted: product.priceFormatted,
+    oldPrice: product.oldPrice,
+    oldPriceFormatted: product.oldPriceFormatted,
+    currency: product.currency,
+  );
+
+  /// From a product of a category (the kit's category screen).
+  factory ShopCartLine.fromListed(Product product) => _snapshot(
+    id: product.id,
+    name: product.name,
+    picture: product.picture,
+    imageUrl: product.imageUrl,
+    price: product.price,
+    priceFormatted: product.priceFormatted,
+    oldPrice: product.oldPrice,
+    oldPriceFormatted: product.oldPriceFormatted,
+    currency: product.currency,
+  );
+
+  /// From a product of search results (the kit's results screen).
+  factory ShopCartLine.fromSearch(SearchProduct product) => _snapshot(
+    id: product.id,
+    name: product.name,
+    picture: product.picture,
+    imageUrl: product.imageUrl,
+    price: product.price,
+    priceFormatted: product.priceFormatted,
+    oldPrice: product.oldPrice,
+    oldPriceFormatted: product.oldPriceFormatted,
+    currency: product.currency,
+  );
+
+  /// The shop's card rules: the formatted price, else the number and the currency; an
+  /// old price only above the price; the resized picture, else the full image.
+  static ShopCartLine _snapshot({
+    required String id,
+    required String name,
+    required String? picture,
+    required String? imageUrl,
+    required double price,
+    required String? priceFormatted,
+    required double? oldPrice,
+    required String? oldPriceFormatted,
+    required String currency,
+  }) {
+    final image = (picture ?? '').isNotEmpty ? picture! : (imageUrl ?? '');
+    final hasOld = (oldPrice ?? 0) > price;
+    String text(double value, String? formatted) => (formatted ?? '').isNotEmpty
+        ? formatted!
+        : formatShopPrice(value, currency);
+    return ShopCartLine(
+      id: id,
+      name: name,
+      image: image.isEmpty ? null : image,
+      price: price,
+      priceText: text(price, priceFormatted),
+      oldPrice: hasOld ? oldPrice : null,
+      oldPriceText: hasOld ? text(oldPrice!, oldPriceFormatted) : null,
+      currency: currency,
+    );
+  }
+
+  final String id;
+  final String name;
+
+  /// URL of the picture.
+  final String? image;
+  final double price;
+  final String priceText;
+  final double? oldPrice;
+  final String? oldPriceText;
+  final String currency;
+  final int quantity;
+  final bool selected;
+
+  ShopCartLine copyWith({int? quantity, bool? selected}) => ShopCartLine(
+    id: id,
+    name: name,
+    image: image,
+    price: price,
+    priceText: priceText,
+    oldPrice: oldPrice,
+    oldPriceText: oldPriceText,
+    currency: currency,
+    quantity: quantity ?? this.quantity,
+    selected: selected ?? this.selected,
+  );
+
+  /// What the cart events carry for this line.
+  TrackingItem get trackingItem =>
+      TrackingItem(id: id, quantity: quantity, price: price);
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'id': id,
+    'name': name,
+    'image': image,
+    'price': price,
+    'price_text': priceText,
+    'old_price': oldPrice,
+    'old_price_text': oldPriceText,
+    'currency': currency,
+    'quantity': quantity,
+    'selected': selected,
+  };
+
+  /// Throws on anything that is not a line.
+  factory ShopCartLine.fromJson(Map<String, Object?> json) => ShopCartLine(
+    id: json['id']! as String,
+    name: json['name']! as String,
+    image: json['image'] as String?,
+    price: (json['price']! as num).toDouble(),
+    priceText: json['price_text']! as String,
+    oldPrice: (json['old_price'] as num?)?.toDouble(),
+    oldPriceText: json['old_price_text'] as String?,
+    currency: json['currency'] as String? ?? '',
+    quantity: _atLeastOne(json['quantity']! as int),
+    selected: json['selected']! as bool,
+  );
+}
+
+/// At least one: a line never holds zero.
+int _atLeastOne(int value) => value < 1 ? 1 : value;
+
+/// What "Select all" shows.
+enum ShopCartSelection { none, some, all }
+
+/// The SDK as the cart and the favorites use it: the tracking events, the server's
+/// cart and the product info. Tests give a fake one.
+abstract class ShopCartBackend {
+  Future<void> addToCart(TrackingItem item);
+  Future<void> syncCart(List<TrackingItem> items);
+  Future<void> removeFromCart(String itemId);
+  Future<void> purchase(PurchaseTrackingRequest request);
+  Future<void> addToFavorites(String itemId);
+  Future<void> removeFromFavorites(String itemId);
+  Future<List<CartItem>> serverCart();
+  Future<catalog.Product?> productInfo(String itemId);
+}
+
+/// The public SDK of the shop [shopId].
+class SdkShopCartBackend implements ShopCartBackend {
+  const SdkShopCartBackend(this.shopId);
+
+  final String shopId;
+
+  PersonalizationSdk get _sdk => REES46.getInstance(shopId);
+
+  @override
+  Future<void> addToCart(TrackingItem item) => _sdk.tracking.addToCart(item);
+
+  @override
+  Future<void> syncCart(List<TrackingItem> items) =>
+      _sdk.tracking.syncCart(items);
+
+  @override
+  Future<void> removeFromCart(String itemId) =>
+      _sdk.tracking.removeFromCart(itemId);
+
+  @override
+  Future<void> purchase(PurchaseTrackingRequest request) =>
+      _sdk.tracking.purchase(request);
+
+  @override
+  Future<void> addToFavorites(String itemId) =>
+      _sdk.tracking.addToFavorites(itemId);
+
+  @override
+  Future<void> removeFromFavorites(String itemId) =>
+      _sdk.tracking.removeFromFavorites(itemId);
+
+  @override
+  Future<List<CartItem>> serverCart() => _sdk.cart.get();
+
+  @override
+  Future<catalog.Product?> productInfo(String itemId) =>
+      _sdk.products.getInfo(itemId);
+}
+
+/// An event goes out without waiting for the answer; a failure only reaches the log.
+void _send(String what, Future<void> Function() call) {
+  unawaited(
+    Future<void>.sync(call).catchError((Object error) {
+      debugPrint('Shop: $what not tracked — $error');
+    }),
+  );
+}
+
+/// What a purchase bought, for the "Order placed" screen and the tests.
+@immutable
+class ShopPurchase {
+  const ShopPurchase({
+    required this.orderId,
+    required this.total,
+    required this.lines,
+  });
+
+  final String orderId;
+  final double total;
+  final List<ShopCartLine> lines;
+}
+
+/// The demo shop's cart: lines kept between launches under [shopCartKey], the cart
+/// events of every change, and the server's cart taken back once per launch when the
+/// stored one is empty. Listeners hear every change: the Header's counter and the cart
+/// screen follow it on every screen.
+class ShopCartStore extends ChangeNotifier {
+  ShopCartStore({
+    required this.backend,
+    required Future<SharedPreferences> preferences,
+    int Function()? now,
+  }) : _now = now ?? (() => DateTime.now().millisecondsSinceEpoch) {
+    ready = _load(preferences);
+  }
+
+  final ShopCartBackend backend;
+  final int Function() _now;
+  SharedPreferences? _preferences;
+  List<ShopCartLine> _lines = const <ShopCartLine>[];
+  bool _restored = false;
+
+  /// Done once the stored cart is read.
+  late final Future<void> ready;
+
+  List<ShopCartLine> get lines => _lines;
+
+  /// Units of every line, selected or not: the Header's counter.
+  int get units => _lines.fold(0, (sum, line) => sum + line.quantity);
+
+  List<ShopCartLine> get selectedLines =>
+      _lines.where((line) => line.selected).toList(growable: false);
+
+  /// Units of the selected lines.
+  int get selectedUnits =>
+      selectedLines.fold(0, (sum, line) => sum + line.quantity);
+
+  /// Σ price × quantity of the selected lines.
+  double get selectedTotal => _total(selectedLines);
+
+  /// Σ (old price or price) × quantity of the selected lines.
+  double get selectedOldTotal => selectedLines.fold(
+    0,
+    (sum, line) => sum + (line.oldPrice ?? line.price) * line.quantity,
+  );
+
+  /// The shop's currency, as its products carry it.
+  String get currency => _lines.isEmpty ? '' : _lines.first.currency;
+
+  ShopCartSelection get selection {
+    final selected = selectedLines.length;
+    if (selected == 0) return ShopCartSelection.none;
+    return selected == _lines.length
+        ? ShopCartSelection.all
+        : ShopCartSelection.some;
+  }
+
+  static double _total(Iterable<ShopCartLine> lines) =>
+      lines.fold(0, (sum, line) => sum + line.price * line.quantity);
+
+  Future<void> _load(Future<SharedPreferences> preferences) async {
+    final prefs = _preferences = await preferences;
+    final stored = prefs.getString(shopCartKey);
+    if (stored == null) return;
+    try {
+      final decoded = jsonDecode(stored) as List<Object?>;
+      _lines = List<ShopCartLine>.unmodifiable(
+        decoded.map(
+          (line) => ShopCartLine.fromJson(line! as Map<String, Object?>),
+        ),
+      );
+    } catch (error) {
+      // A value the demo cannot read is dropped: an empty cart, not a crash.
+      debugPrint('Shop: the stored cart is unreadable, dropped — $error');
+      _lines = const <ShopCartLine>[];
+      await prefs.remove(shopCartKey);
+    }
+    notifyListeners();
+  }
+
+  void _set(List<ShopCartLine> lines) {
+    _lines = List<ShopCartLine>.unmodifiable(lines);
+    notifyListeners();
+    unawaited(
+      _preferences?.setString(
+        shopCartKey,
+        jsonEncode([for (final line in _lines) line.toJson()]),
+      ),
+    );
+  }
+
+  void _syncCart() {
+    final items = [for (final line in _lines) line.trackingItem];
+    _send('cart sync', () => backend.syncCart(items));
+  }
+
+  /// Adds [product]: a new line starts selected with 1 and sends `addToCart`, a line
+  /// already there takes 1 more and sends the cart sync.
+  Future<void> add(ShopCartLine product) async {
+    await ready;
+    final index = _lines.indexWhere((line) => line.id == product.id);
+    if (index < 0) {
+      final line = product.copyWith(quantity: 1, selected: true);
+      _set([..._lines, line]);
+      _send(
+        'add to cart',
+        () => backend.addToCart(
+          TrackingItem(id: line.id, quantity: 1, price: line.price),
+        ),
+      );
+    } else {
+      final lines = [..._lines];
+      lines[index] = lines[index].copyWith(quantity: lines[index].quantity + 1);
+      _set(lines);
+      _syncCart();
+    }
+  }
+
+  /// The quantity field: at least 1, no maximum; sends the cart sync.
+  Future<void> setQuantity(String id, int quantity) async {
+    await ready;
+    final index = _lines.indexWhere((line) => line.id == id);
+    if (index < 0) return;
+    final value = _atLeastOne(quantity);
+    if (_lines[index].quantity == value) return;
+    final lines = [..._lines];
+    lines[index] = lines[index].copyWith(quantity: value);
+    _set(lines);
+    _syncCart();
+  }
+
+  /// A line's checkbox; no event.
+  Future<void> setSelected(String id, bool selected) async {
+    await ready;
+    _set([
+      for (final line in _lines)
+        line.id == id ? line.copyWith(selected: selected) : line,
+    ]);
+  }
+
+  /// "Select all": everything selected → nothing; otherwise everything.
+  Future<void> toggleAll() async {
+    await ready;
+    final select = selection != ShopCartSelection.all;
+    _set([for (final line in _lines) line.copyWith(selected: select)]);
+  }
+
+  /// The trash of a row: the line goes and `removeFromCart` goes out.
+  Future<void> remove(String id) async {
+    await ready;
+    if (!_lines.any((line) => line.id == id)) return;
+    _set([
+      for (final line in _lines)
+        if (line.id != id) line,
+    ]);
+    _send('remove from cart', () => backend.removeFromCart(id));
+  }
+
+  /// The trash of the title: the selected lines go, the rest goes out as the cart.
+  Future<void> removeSelected() async {
+    await ready;
+    if (selectedLines.isEmpty) return;
+    _set([
+      for (final line in _lines)
+        if (!line.selected) line,
+    ]);
+    _syncCart();
+  }
+
+  /// Buys the lines of [ids]: `purchase` with an order id of the demo, then those
+  /// lines leave the cart and the rest goes out as the cart. `null` — nothing to buy.
+  Future<ShopPurchase?> buy(Iterable<String> ids) async {
+    await ready;
+    final wanted = ids.toSet();
+    final bought = [
+      for (final line in _lines)
+        if (wanted.contains(line.id)) line,
+    ];
+    if (bought.isEmpty) return null;
+    final purchase = ShopPurchase(
+      orderId: 'demo-${_now()}',
+      total: _total(bought),
+      lines: bought,
+    );
+    _send(
+      'purchase',
+      () => backend.purchase(
+        PurchaseTrackingRequest(
+          orderId: purchase.orderId,
+          orderPrice: purchase.total,
+          items: [
+            for (final line in bought)
+              PurchaseItem(
+                id: line.id,
+                amount: line.quantity,
+                price: line.price,
+              ),
+          ],
+        ),
+      ),
+    );
+    _set([
+      for (final line in _lines)
+        if (!wanted.contains(line.id)) line,
+    ]);
+    _syncCart();
+    return purchase;
+  }
+
+  /// Buys the selected lines.
+  Future<ShopPurchase?> buySelected() =>
+      buy([for (final line in selectedLines) line.id]);
+
+  /// Once per launch, when the stored cart is empty: the server's cart, each product
+  /// asked for in parallel; a product that is gone or fails is skipped. No events go
+  /// out. Any failure is logged and the cart stays as it is.
+  Future<void> restoreFromServer() async {
+    await ready;
+    if (_restored) return;
+    _restored = true;
+    if (_lines.isNotEmpty) return;
+    try {
+      final items = await backend.serverCart();
+      final restored = await Future.wait(
+        items.map((item) async {
+          try {
+            final product = await backend.productInfo(item.id);
+            if (product == null) return null;
+            return ShopCartLine.fromCatalog(
+              product,
+            ).copyWith(quantity: _atLeastOne(item.quantity), selected: true);
+          } catch (error) {
+            debugPrint('Shop: cart item ${item.id} not restored — $error');
+            return null;
+          }
+        }),
+      );
+      final lines = restored.whereType<ShopCartLine>().toList();
+      // Something added meanwhile wins over the server's copy.
+      if (lines.isEmpty || _lines.isNotEmpty) return;
+      _set(lines);
+    } catch (error) {
+      debugPrint('Shop: the server cart is not restored — $error');
+    }
+  }
+}
+
+/// The demo shop's favorites: product ids kept under [shopFavoritesKey]; the heart of a
+/// cart row toggles them and sends `addToFavorites` / `removeFromFavorites`.
+class ShopFavoritesStore extends ChangeNotifier {
+  ShopFavoritesStore({
+    required this.backend,
+    required Future<SharedPreferences> preferences,
+  }) {
+    ready = _load(preferences);
+  }
+
+  final ShopCartBackend backend;
+  SharedPreferences? _preferences;
+  Set<String> _ids = const <String>{};
+
+  late final Future<void> ready;
+
+  Set<String> get ids => _ids;
+
+  bool contains(String id) => _ids.contains(id);
+
+  Future<void> _load(Future<SharedPreferences> preferences) async {
+    final prefs = _preferences = await preferences;
+    final stored = prefs.getString(shopFavoritesKey);
+    if (stored == null) return;
+    try {
+      _ids = Set<String>.unmodifiable(
+        (jsonDecode(stored) as List<Object?>).cast<String>(),
+      );
+    } catch (error) {
+      debugPrint('Shop: the stored favorites are unreadable, dropped — $error');
+      _ids = const <String>{};
+      await prefs.remove(shopFavoritesKey);
+    }
+    notifyListeners();
+  }
+
+  /// The heart: on sends `addToFavorites`, off `removeFromFavorites`.
+  Future<void> set(String id, bool favorite) async {
+    await ready;
+    if (_ids.contains(id) == favorite) return;
+    _ids = Set<String>.unmodifiable(
+      favorite ? {..._ids, id} : _ids.difference({id}),
+    );
+    notifyListeners();
+    unawaited(_preferences?.setString(shopFavoritesKey, jsonEncode([..._ids])));
+    if (favorite) {
+      _send('add to favorites', () => backend.addToFavorites(id));
+    } else {
+      _send('remove from favorites', () => backend.removeFromFavorites(id));
+    }
+  }
+}
+
+/// The cart and the favorites of each shop instance, made on first use; the cart takes
+/// the server's cart back once per launch.
+abstract final class ShopStores {
+  static final Map<String, ShopCartStore> _carts = <String, ShopCartStore>{};
+  static final Map<String, ShopFavoritesStore> _favorites =
+      <String, ShopFavoritesStore>{};
+
+  static ShopCartStore cart(String shopId) => _carts.putIfAbsent(shopId, () {
+    final store = ShopCartStore(
+      backend: SdkShopCartBackend(shopId),
+      preferences: SharedPreferences.getInstance(),
+    );
+    unawaited(store.restoreFromServer());
+    return store;
+  });
+
+  static ShopFavoritesStore favorites(String shopId) => _favorites.putIfAbsent(
+    shopId,
+    () => ShopFavoritesStore(
+      backend: SdkShopCartBackend(shopId),
+      preferences: SharedPreferences.getInstance(),
+    ),
+  );
+
+  /// Puts given stores in place: for tests.
+  @visibleForTesting
+  static void use(
+    String shopId, {
+    ShopCartStore? cart,
+    ShopFavoritesStore? favorites,
+  }) {
+    if (cart != null) _carts[shopId] = cart;
+    if (favorites != null) _favorites[shopId] = favorites;
+  }
+
+  @visibleForTesting
+  static void reset() {
+    _carts.clear();
+    _favorites.clear();
+  }
+}
