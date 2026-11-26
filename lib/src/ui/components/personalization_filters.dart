@@ -349,13 +349,18 @@ class _PersonalizationFiltersState extends State<PersonalizationFilters> {
   Widget build(BuildContext context) {
     final colors = PersonalizationTheme.of(context).colors;
     const double sectionGap = 16;
+    final iconBuilder = widget.iconBuilder;
     final Widget title = PersonalizationTitle(
       title: widget.title,
       trailing: PersonalizationButton(
         size: PersonalizationButtonSize.md,
         view: PersonalizationButtonView.ghost,
         iconStart: PersonalizationIcons.crossLarge,
-        iconBuilder: widget.iconBuilder,
+        // Крестик Text/Hint, как в Title/Page/Filters (204:8340).
+        iconBuilder: iconBuilder == null
+            ? null
+            : (context, asset, size, _) =>
+                  iconBuilder(context, asset, size, colors.textHint),
         onPressed: widget.onClose,
       ),
     );

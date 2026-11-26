@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rees46_sdk/src/ui/personalization_ui.dart';
 
+import 'kit_host.dart';
+
 /// Dozens of facets do not push Apply off the screen: the title and the buttons
 /// stay put and only the sections scroll. Inside a host's scroll the screen is
 /// as tall as its content.
@@ -71,4 +73,45 @@ void main() {
     expect(find.text('Facet 2'), findsOneWidget);
     expect(find.text('Apply'), findsOneWidget);
   });
+
+  for (final (brightness, colors) in kitSchemes) {
+    testWidgets('the title is 20/32, its cross a hint of 24 in a ghost button '
+        'of 40, ${brightness.name}', (tester) async {
+      var closed = 0;
+      await tester.pumpWidget(
+        kitHost(
+          SizedBox(
+            width: 370,
+            height: 600,
+            child: PersonalizationFilters(
+              title: 'Filters',
+              resetText: 'Reset',
+              applyText: 'Apply',
+              sections: const <PersonalizationFilterSection>[],
+              onClose: () => closed++,
+              iconBuilder: kitIcon,
+            ),
+          ),
+          brightness: brightness,
+        ),
+      );
+      final cross = kitIconOf(tester, PersonalizationIcons.crossLarge);
+      expect(cross.color, colors.textHint);
+      expect(cross.size, 24);
+      final button = find.ancestor(
+        of: kitIconFinder(PersonalizationIcons.crossLarge),
+        matching: find.byType(PersonalizationButton),
+      );
+      expect(tester.getSize(button), const Size(40, 40));
+      expect(
+        tester.widget<PersonalizationButton>(button).view,
+        PersonalizationButtonView.ghost,
+      );
+      final title = kitTextStyle(tester, 'Filters');
+      expect(title.fontSize, 20);
+      expect(kitLineHeight(title), 32);
+      await tester.tap(button);
+      expect(closed, 1);
+    });
+  }
 }
