@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rees46_sdk/src/ui/components/personalization_fallback_icon.dart';
 import 'package:rees46_sdk/src/ui/personalization_ui.dart';
 
 import 'kit_host.dart';
@@ -408,20 +409,34 @@ void main() {
         );
         expect(find.byKey(const Key('own')), findsOneWidget);
         expect(kitIconFinder(PersonalizationIcons.checkShield), findsNothing);
-        await tester.pumpWidget(
-          kitHost(
-            const SizedBox(
-              width: 402,
-              height: 700,
-              child: PersonalizationInAppPopup(
-                view: PersonalizationInAppPopupView.icon,
-                title: 'Title',
+
+        // Without a builder the kit draws the shield itself, in the same place.
+        for (final (presentation, side) in [
+          (PersonalizationInAppPopupPresentation.modal, 100.0),
+          (PersonalizationInAppPopupPresentation.fullscreen, 120.0),
+        ]) {
+          await tester.pumpWidget(
+            kitHost(
+              SizedBox(
+                width: 402,
+                height: 700,
+                child: PersonalizationInAppPopup(
+                  view: PersonalizationInAppPopupView.icon,
+                  presentation: presentation,
+                  title: 'Title',
+                ),
               ),
+              brightness: brightness,
             ),
-            brightness: brightness,
-          ),
-        );
-        expect(tester.takeException(), isNull);
+          );
+          expect(tester.takeException(), isNull);
+          final shield = find.byType(PersonalizationFallbackIcon);
+          expect(shield, findsOneWidget);
+          final drawn = tester.widget<PersonalizationFallbackIcon>(shield);
+          expect(drawn.asset, PersonalizationIcons.checkShield);
+          expect(drawn.color, colors.semanticSuccess);
+          expect(tester.getSize(shield), Size(side, side));
+        }
       },
     );
   }
