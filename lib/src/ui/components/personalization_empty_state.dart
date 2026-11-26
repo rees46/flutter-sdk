@@ -6,7 +6,7 @@ import '../personalization_theme.dart';
 ///
 /// Источник: Figma Mobile SDK UI Kit, секция Empty State (319:7736).
 /// Горизонтальные отступы 16, вертикальные 92, текст по центру ступенью
-/// XL/Default цветом Text/Secondary.
+/// LG/Default (18/28) цветом Text/Secondary.
 ///
 /// Текст не зашит: в макете стоит «No results for your request.», но строку
 /// подставляет потребитель — локализация остаётся на его стороне.
@@ -27,8 +27,8 @@ class PersonalizationEmptyState extends StatelessWidget {
           message,
           textAlign: TextAlign.center,
           style: TextStyle(
-            fontSize: 20,
-            height: 32 / 20,
+            fontSize: 18,
+            height: 28 / 18,
             fontWeight: FontWeight.w400,
             fontFamily: theme.fontFamily.familyFor(FontWeight.w400),
             package: theme.fontFamily.package,
