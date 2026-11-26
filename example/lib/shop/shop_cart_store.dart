@@ -74,23 +74,26 @@ class ShopCartLine {
   );
 
   /// From a kit card as it was shown, when the product's info does not come: its
-  /// texts, the price numbers parsed from them (see [parseShopPrice]) and the currency
-  /// left in the price text.
-  factory ShopCartLine.fromCard(PersonalizationProduct card) {
+  /// texts, the numbers and the currency read from them (see [parseShopPriceText]).
+  /// `null` — the price text holds no number, so there is nothing to add.
+  static ShopCartLine? fromCard(PersonalizationProduct card) {
+    final price = parseShopPriceText(card.price);
+    if (price == null) return null;
     final image = card.image;
-    final price = parseShopPrice(card.price) ?? 0;
     final oldText = card.oldPrice;
-    final oldPrice = oldText == null ? null : parseShopPrice(oldText);
-    final hasOld = oldPrice != null && oldPrice > price;
+    final oldPrice = oldText == null
+        ? null
+        : parseShopPriceText(oldText)?.value;
+    final hasOld = oldPrice != null && oldPrice > price.value;
     return ShopCartLine(
       id: card.id,
       name: card.name,
       image: image is NetworkImage ? image.url : null,
-      price: price,
+      price: price.value,
       priceText: card.price,
       oldPrice: hasOld ? oldPrice : null,
       oldPriceText: hasOld ? oldText : null,
-      currency: card.price.replaceAll(RegExp(r'[0-9.,\s\u00A0]'), '').trim(),
+      currency: price.currency,
     );
   }
 
@@ -185,23 +188,60 @@ class ShopCartLine {
 /// At least one: a line never holds zero.
 int _atLeastOne(int value) => value < 1 ? 1 : value;
 
-/// The number in a price text: its digits, the last `,` or `.` before one or two
-/// digits at the end being the decimal mark and the others grouping thousands.
-/// `null` — no digits.
-double? parseShopPrice(String text) {
-  final number = text.replaceAll(RegExp(r'[^0-9.,]'), '');
-  if (!number.contains(RegExp(r'[0-9]'))) return null;
-  final decimal = RegExp(r'^(.*)[.,]([0-9]{1,2})$').firstMatch(number);
-  if (decimal != null) {
-    final whole = decimal[1]!.replaceAll(RegExp(r'[.,]'), '');
-    return double.tryParse('${whole.isEmpty ? '0' : whole}.${decimal[2]}');
-  }
-  return double.tryParse(number.replaceAll(RegExp(r'[.,]'), ''));
+/// A price read from its text.
+@immutable
+class ShopPriceText {
+  const ShopPriceText(this.value, this.currency);
+
+  final double value;
+
+  /// Empty when the text names none.
+  final String currency;
 }
 
+/// The first run of digits in a price text, joined by the separators that may stand
+/// between digits: spaces of every width (U+0020, U+00A0, U+202F, U+2009, U+2007),
+/// `,` and `.`.
+final RegExp _priceRun = RegExp(
+  '[0-9](?:[0-9]|[ \u00A0\u202F\u2009\u2007.,](?=[0-9]))*',
+);
+
+/// A currency token: a symbol, or letters with their own trailing dot ("руб.").
+/// Plain words ("от", "from") are not one.
+bool _isCurrency(String token) =>
+    token.isNotEmpty &&
+    (!RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(token) ||
+        RegExp(r'^\p{L}+\.$', unicode: true).hasMatch(token));
+
+/// A price text of a card: the first run of digits, where a `,` or `.` followed by
+/// exactly one or two digits at the end of the run is the decimal mark and every other
+/// separator groups thousands; the currency is the token right after the number, else
+/// the one right before it. `null` — no digits, or no finite number.
+ShopPriceText? parseShopPriceText(String text) {
+  final run = _priceRun.firstMatch(text);
+  if (run == null) return null;
+  final digits = run[0]!;
+  final decimal = RegExp(r'[.,]([0-9]{1,2})$').firstMatch(digits);
+  final whole = (decimal == null ? digits : digits.substring(0, decimal.start))
+      .replaceAll(RegExp(r'[^0-9]'), '');
+  final value = double.tryParse(
+    decimal == null ? whole : '$whole.${decimal[1]}',
+  );
+  if (value == null || !value.isFinite) return null;
+  final after = text.substring(run.end).trimLeft().split(RegExp(r'\s'));
+  final before = text.substring(0, run.start).trimRight().split(RegExp(r'\s'));
+  final currency = _isCurrency(after.first)
+      ? after.first
+      : (_isCurrency(before.last) ? before.last : '');
+  return ShopPriceText(value, currency);
+}
+
+/// The number of a price text, see [parseShopPriceText].
+double? parseShopPrice(String text) => parseShopPriceText(text)?.value;
+
 /// The line for a kit card's "Add to cart": the product's info when it comes, else
-/// the card as it was shown.
-Future<ShopCartLine> shopLineForCard(
+/// the card as it was shown. `null` — neither gives a price.
+Future<ShopCartLine?> shopLineForCard(
   PersonalizationProduct card,
   Future<catalog.Product?> Function(String id) productInfo,
 ) async {

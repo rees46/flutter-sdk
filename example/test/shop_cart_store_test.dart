@@ -392,16 +392,28 @@ void main() {
   });
 
   test(
-    'the number of a price text: grouping by spaces, dots or commas, and the '
-    'last , or . before one or two digits as the decimal mark',
+    'a card price text: the first run of digits, the decimal mark before one '
+    'or two digits at its end, the currency after or before it',
     () {
-      expect(parseShopPrice('69 990 ₽'), 69990);
-      expect(parseShopPrice('69\u00A0990\u00A0₽'), 69990);
-      expect(parseShopPrice('99 990,50 ₽'), 99990.5);
-      expect(parseShopPrice(r'$1,190.90'), 1190.9);
-      expect(parseShopPrice('1.190.900 ₸'), 1190900);
-      expect(parseShopPrice('12.5'), 12.5);
-      expect(parseShopPrice('Free'), isNull);
+      for (final (text, value, currency) in [
+        ('1 299,50 руб.', 1299.5, 'руб.'),
+        ('12,5 kr.', 12.5, 'kr.'),
+        (r'$1,299', 1299.0, r'$'),
+        ('от 990 ₽', 990.0, '₽'),
+        ('69 990 ₽', 69990.0, '₽'),
+        ('1 234 567 ₸', 1234567.0, '₸'),
+        ('69\u00A0990\u00A0₽', 69990.0, '₽'),
+        ('1\u202F234\u2009567,05 €', 1234567.05, '€'),
+        ('1.190.900 ₸', 1190900.0, '₸'),
+        ('from 12.99', 12.99, ''),
+      ]) {
+        final price = parseShopPriceText(text)!;
+        expect(price.value, value, reason: text);
+        expect(price.currency, currency, reason: text);
+      }
+      expect(parseShopPriceText('Free'), isNull);
+      expect(parseShopPriceText(''), isNull);
+      expect(parseShopPrice('12,50 р.'), 12.5);
     },
   );
 
@@ -415,10 +427,10 @@ void main() {
     );
 
     test('the product info when it comes', () async {
-      final line = await shopLineForCard(
+      final line = (await shopLineForCard(
         card,
         (id) async => _product(id, price: 69990, oldPrice: 99990),
-      );
+      ))!;
       expect(line.name, 'Product 284730');
       expect(line.price, 69990);
       expect(line.oldPrice, 99990);
@@ -432,7 +444,7 @@ void main() {
         (id) async => null,
         (id) async => throw StateError('offline'),
       ]) {
-        final line = await shopLineForCard(card, info);
+        final line = (await shopLineForCard(card, info))!;
         expect(line.id, '284730');
         expect(line.name, 'AirPods 4');
         expect(line.priceText, '69 990 ₽');
@@ -444,6 +456,14 @@ void main() {
       }
     });
 
+    test('a card without a number in its price gives no line', () async {
+      final line = await shopLineForCard(
+        const PersonalizationProduct(id: '1', name: 'One', price: 'On request'),
+        (id) async => null,
+      );
+      expect(line, isNull);
+    });
+
     test('a card old price that is not above the price is dropped', () {
       final line = ShopCartLine.fromCard(
         const PersonalizationProduct(
@@ -452,7 +472,7 @@ void main() {
           price: '100 ₽',
           oldPrice: '90 ₽',
         ),
-      );
+      )!;
       expect(line.oldPrice, isNull);
       expect(line.oldPriceText, isNull);
       expect(line.image, isNull);

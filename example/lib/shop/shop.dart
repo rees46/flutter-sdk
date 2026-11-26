@@ -57,6 +57,13 @@ Future<void> addCardToShopCart(
     card,
     REES46.getInstance(shopId).products.getInfo,
   );
+  if (line == null) {
+    debugPrint('Shop: ${card.id} has no price to add — "${card.price}"');
+    if (context.mounted) {
+      PersonalizationToast.show(context, 'Could not add to cart');
+    }
+    return;
+  }
   await ShopStores.cart(shopId).add(line);
   if (context.mounted) PersonalizationToast.show(context, 'Added to cart');
 }
