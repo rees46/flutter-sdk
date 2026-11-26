@@ -2195,11 +2195,7 @@ Widget _inAppPopup(
               view == PersonalizationInAppPopupView.icon
           ? null
           : _image('jacket'),
-      icon: const Icon(
-        Icons.verified_user,
-        size: 100,
-        color: Color(0xFF16AE13),
-      ),
+      // The icon view draws the kit's check-shield through the icon builder.
       iconBuilder: _icon,
       onAction: () => _snack(context, 'Popup action'),
       onClose: () => _snack(context, 'Popup closed'),
