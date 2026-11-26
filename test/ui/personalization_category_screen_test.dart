@@ -471,4 +471,18 @@ void main() {
     expect(title.top, 0);
     expect(title.left, 16);
   });
+
+  testWidgets('the screen hands its back label to the title', (tester) async {
+    await tester.pumpWidget(
+      _host(
+        PersonalizationCategoryScreen(
+          sdk: sdk,
+          categoryId: 'tehnika-dlja-kuhni',
+          backLabel: 'Назад',
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(_title(tester).backLabel, 'Назад');
+  });
 }

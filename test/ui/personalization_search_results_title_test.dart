@@ -303,4 +303,45 @@ void main() {
     );
     semantics.dispose();
   });
+
+  testWidgets('the back button is "Back" for the reader, replaceable', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    var backs = 0;
+    for (final label in ['Back', 'Назад']) {
+      await tester.pumpWidget(
+        kitHost(
+          SizedBox(
+            width: 402,
+            child: label == 'Back'
+                ? PersonalizationSearchResultsTitle(
+                    title: 'Shoes',
+                    onBack: () => backs++,
+                    iconBuilder: kitIcon,
+                  )
+                : PersonalizationSearchResultsTitle(
+                    title: 'Shoes',
+                    onBack: () => backs++,
+                    backLabel: label,
+                    iconBuilder: kitIcon,
+                  ),
+          ),
+        ),
+      );
+      expect(
+        tester.getSemantics(find.bySemanticsLabel(label)),
+        matchesSemantics(
+          label: label,
+          isButton: true,
+          hasEnabledState: true,
+          isEnabled: true,
+          hasTapAction: true,
+        ),
+      );
+      await tester.tap(kitIconFinder(PersonalizationIcons.angleLargeLeft));
+    }
+    expect(backs, 2);
+    semantics.dispose();
+  });
 }

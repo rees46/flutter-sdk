@@ -208,6 +208,7 @@ abstract class PersonalizationResultsScreenBase<P> extends StatefulWidget {
     this.layout = PersonalizationProductsLayout.grid,
     this.imageAspect = PersonalizationProductImageAspect.square,
     this.onBack,
+    this.backLabel = 'Back',
     this.onSortTap,
     this.onProductTap,
     this.onProductAction,
@@ -278,6 +279,9 @@ abstract class PersonalizationResultsScreenBase<P> extends StatefulWidget {
   final PersonalizationProductImageAspect imageAspect;
 
   final VoidCallback? onBack;
+
+  /// Подпись кнопки «назад» заголовка для скринридера.
+  final String backLabel;
   final VoidCallback? onSortTap;
   final ValueChanged<P>? onProductTap;
   final ValueChanged<P>? onProductAction;
@@ -839,6 +843,7 @@ abstract class PersonalizationResultsScreenState<
             : PersonalizationProductsLayout.list;
       }),
       onBack: widget.onBack,
+      backLabel: widget.backLabel,
       onFilters: () => setState(() => _filterSections = _buildSections()),
       onSort: widget.onSortTap,
       showFiltersButton: widget.showFilters,

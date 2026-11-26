@@ -4,6 +4,7 @@ import '../personalization_theme.dart';
 import '../personalization_icons.dart';
 import 'personalization_button.dart';
 import 'personalization_button_group.dart';
+import 'personalization_icon_button.dart';
 import 'personalization_tag.dart';
 import 'personalization_title.dart';
 
@@ -65,6 +66,7 @@ class PersonalizationSearchResultsTitle extends StatelessWidget {
     this.iconBuilder,
     this.onSubcategories,
     this.subcategoriesLabel = 'Subcategories',
+    this.backLabel = 'Back',
   });
 
   final String title;
@@ -87,6 +89,9 @@ class PersonalizationSearchResultsTitle extends StatelessWidget {
 
   /// Подпись стрелки для скринридера.
   final String subcategoriesLabel;
+
+  /// Подпись кнопки «назад» для скринридера.
+  final String backLabel;
 
   final Widget Function(
     BuildContext context,
@@ -133,7 +138,12 @@ class PersonalizationSearchResultsTitle extends StatelessWidget {
       children: <Widget>[
         PersonalizationTitle(
           title: title,
-          leading: ghost(PersonalizationIcons.angleLargeLeft, onBack),
+          leading: PersonalizationIconButton(
+            icon: PersonalizationIcons.angleLargeLeft,
+            label: backLabel,
+            onPressed: onBack,
+            iconBuilder: iconBuilder,
+          ),
           onSubcategories: onSubcategories,
           subcategoriesLabel: subcategoriesLabel,
           iconBuilder: iconBuilder,

@@ -66,6 +66,7 @@ class PersonalizationSearchResultsScreen
     super.layout,
     super.imageAspect,
     super.onBack,
+    super.backLabel,
     super.onSortTap,
     super.onProductTap,
     super.onProductAction,
