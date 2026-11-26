@@ -386,20 +386,26 @@ class PersonalizationInAppPopup extends StatelessWidget {
   // Круг цвета карточки под полупрозрачной вторичной кнопкой: крестик виден на любом
   // фото, в отличие от тёмного варианта из макета (см. описание класса). Над самой
   // карточкой круг сливается с ней.
-  Widget _closeIcon(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: PersonalizationTheme.of(context).colors.backgroundCard,
-      shape: BoxShape.circle,
-    ),
-    child: PersonalizationButton(
-      size: PersonalizationButtonSize.md,
-      view: PersonalizationButtonView.secondary,
-      rounded: true,
-      iconStart: PersonalizationIcons.crossLarge,
-      iconBuilder: iconBuilder ?? _crossIcon,
-      onPressed: onClose,
-    ),
-  );
+  // Крестик Text/Secondary, как в Button/Close (469:2689), а не цвета кнопки.
+  Widget _closeIcon(BuildContext context) {
+    final colors = PersonalizationTheme.of(context).colors;
+    final draw = iconBuilder ?? _crossIcon;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.backgroundCard,
+        shape: BoxShape.circle,
+      ),
+      child: PersonalizationButton(
+        size: PersonalizationButtonSize.md,
+        view: PersonalizationButtonView.secondary,
+        rounded: true,
+        iconStart: PersonalizationIcons.crossLarge,
+        iconBuilder: (context, asset, size, _) =>
+            draw(context, asset, size, colors.textSecondary),
+        onPressed: onClose,
+      ),
+    );
+  }
 
   /// Сторона кнопки-крестика: иконка MD 24 и по 8 с каждой стороны.
   static const double _closeSize = 40;

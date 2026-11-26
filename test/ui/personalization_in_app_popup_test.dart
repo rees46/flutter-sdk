@@ -440,6 +440,61 @@ void main() {
       },
     );
   }
+  for (final (brightness, colors) in kitSchemes) {
+    testWidgets('the cross is Text/Secondary, with a builder and without, '
+        '${brightness.name}', (tester) async {
+      for (final view in PersonalizationInAppPopupView.values) {
+        await tester.pumpWidget(
+          kitHost(
+            SizedBox(
+              width: 402,
+              height: 700,
+              child: PersonalizationInAppPopup(
+                view: view,
+                title: 'Title',
+                image:
+                    view == PersonalizationInAppPopupView.image ||
+                        view == PersonalizationInAppPopupView.imageBackground
+                    ? const _NoImage()
+                    : null,
+                iconBuilder: kitIcon,
+              ),
+            ),
+            brightness: brightness,
+          ),
+        );
+        expect(
+          kitIconOf(tester, PersonalizationIcons.crossLarge).color,
+          colors.textSecondary,
+          reason: view.name,
+        );
+      }
+      await tester.pumpWidget(
+        kitHost(
+          const SizedBox(
+            width: 402,
+            height: 700,
+            child: PersonalizationInAppPopup(
+              view: PersonalizationInAppPopupView.text,
+              title: 'Title',
+            ),
+          ),
+          brightness: brightness,
+        ),
+      );
+      final painted = tester.widgetList<CustomPaint>(
+        find.descendant(of: _cross, matching: find.byType(CustomPaint)),
+      );
+      expect(painted.where((paint) => paint.painter != null), isNotEmpty);
+      expect(
+        painted
+            .map((paint) => paint.painter)
+            .whereType<CustomPainter>()
+            .map((painter) => (painter as dynamic).color as Color),
+        contains(colors.textSecondary),
+      );
+    });
+  }
 }
 
 /// A picture that never loads: these tests only lay the popup out.
