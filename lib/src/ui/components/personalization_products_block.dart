@@ -15,8 +15,9 @@ import 'personalization_title.dart';
 /// Источник: Figma Mobile SDK UI Kit, секция Card — Recommender/Carousel (90:655),
 /// Recommender/Grid (126:1944), Recommender/List (126:2551).
 /// У карусели заголовок с кнопкой «Show all» и полоски точек под лентой; у плитки и
-/// списка только заголовок. Шаг блока и шаг между карточками 16 у всех трёх. Поля 16
-/// вокруг блока — у хоста: своих полей у блока нет.
+/// списка только заголовок. Поля 16 со всех сторон — у самого блока, шаг блока и шаг между
+/// карточками 16 у всех трёх. Лента карусели идёт до краёв блока с отступом 16 внутри:
+/// карточки уезжают под край.
 ///
 /// Собран из [PersonalizationTitle], [PersonalizationButton],
 /// [PersonalizationProductsList], [PersonalizationDots].
@@ -97,6 +98,7 @@ class _PersonalizationProductsBlockState
   Widget build(BuildContext context) {
     final carousel = widget.layout == PersonalizationProductsLayout.carousel;
     const double gap = 16;
+    const side = EdgeInsets.symmetric(horizontal: gap);
     final bool showAll =
         carousel &&
         widget.showAllText != null &&
@@ -108,45 +110,57 @@ class _PersonalizationProductsBlockState
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
+        const SizedBox(height: gap),
         if (header) ...<Widget>[
-          PersonalizationTitle(
-            title: title,
-            trailing: showAll
-                ? PersonalizationButton(
-                    label: widget.showAllText,
-                    size: PersonalizationButtonSize.sm,
-                    view: PersonalizationButtonView.ghost,
-                    iconEnd: PersonalizationIcons.angleLargeRight,
-                    iconBuilder: widget.iconBuilder,
-                    onPressed: widget.onShowAll,
-                  )
-                : null,
+          Padding(
+            padding: side,
+            child: PersonalizationTitle(
+              title: title,
+              trailing: showAll
+                  ? PersonalizationButton(
+                      label: widget.showAllText,
+                      size: PersonalizationButtonSize.sm,
+                      view: PersonalizationButtonView.ghost,
+                      iconEnd: PersonalizationIcons.angleLargeRight,
+                      iconBuilder: widget.iconBuilder,
+                      onPressed: widget.onShowAll,
+                    )
+                  : null,
+            ),
           ),
-          SizedBox(height: gap),
+          const SizedBox(height: gap),
         ],
-        PersonalizationProductsList(
-          layout: widget.layout,
-          products: widget.products,
-          imageAspect: widget.imageAspect,
-          onProductAction: widget.onProductAction,
-          onProductTap: widget.onProductTap,
-          showRating: widget.showRating,
-          onFirstVisibleChanged: carousel
-              ? (int index) => setState(() => _page = index)
-              : null,
-          iconBuilder: widget.iconBuilder,
-          favoriteIds: widget.favoriteIds,
-          onFavoriteChanged: widget.onFavoriteChanged,
-          favoriteLabel: widget.favoriteLabel,
-        ),
+        _list(carousel, side),
         if (carousel && widget.showDots) ...<Widget>[
-          SizedBox(height: gap),
+          const SizedBox(height: gap),
           PersonalizationDots(
             count: widget.products.length,
             selectedIndex: _page,
           ),
         ],
+        const SizedBox(height: gap),
       ],
     );
+  }
+
+  Widget _list(bool carousel, EdgeInsets side) {
+    final list = PersonalizationProductsList(
+      layout: widget.layout,
+      products: widget.products,
+      imageAspect: widget.imageAspect,
+      onProductAction: widget.onProductAction,
+      onProductTap: widget.onProductTap,
+      showRating: widget.showRating,
+      onFirstVisibleChanged: carousel
+          ? (int index) => setState(() => _page = index)
+          : null,
+      iconBuilder: widget.iconBuilder,
+      favoriteIds: widget.favoriteIds,
+      onFavoriteChanged: widget.onFavoriteChanged,
+      favoriteLabel: widget.favoriteLabel,
+      carouselPadding: carousel ? side : null,
+    );
+    // Карусель прокручивается до краёв блока, плитка и список стоят в полях.
+    return carousel ? list : Padding(padding: side, child: list);
   }
 }

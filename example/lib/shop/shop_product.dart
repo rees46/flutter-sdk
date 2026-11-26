@@ -159,27 +159,23 @@ class _ShopProductScreenState extends State<ShopProductScreen> {
               for (final String code in _productBlocks) ...<Widget>[
                 if ((_blockCounts[code] ?? 0) > 0)
                   const SizedBox(height: PersonalizationSpacing.xl3),
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: PersonalizationSpacing.paddingX,
-                  ),
-                  child: PersonalizationRecommenderBlock(
-                    key: ValueKey<String>(code),
-                    code: code,
-                    itemId: widget.productId,
-                    shopId: widget.shopId,
-                    actionText: shopAddToCartText,
-                    onLoaded: (count) {
-                      if (mounted && _blockCounts[code] != count) {
-                        setState(() => _blockCounts[code] = count);
-                      }
-                    },
-                    onProductTap: (item) =>
-                        ShopProductScreen.open(context, widget.shopId, item.id),
-                    onProductAction: (item) =>
-                        addToShopCart(context, widget.shopId, item.id),
-                    iconBuilder: shopIcon,
-                  ),
+                // The block has its own margins of 16.
+                PersonalizationRecommenderBlock(
+                  key: ValueKey<String>(code),
+                  code: code,
+                  itemId: widget.productId,
+                  shopId: widget.shopId,
+                  actionText: shopAddToCartText,
+                  onLoaded: (count) {
+                    if (mounted && _blockCounts[code] != count) {
+                      setState(() => _blockCounts[code] = count);
+                    }
+                  },
+                  onProductTap: (item) =>
+                      ShopProductScreen.open(context, widget.shopId, item.id),
+                  onProductAction: (item) =>
+                      addToShopCart(context, widget.shopId, item.id),
+                  iconBuilder: shopIcon,
                 ),
               ],
             ],

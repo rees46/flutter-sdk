@@ -66,6 +66,41 @@ void main() {
     expect(find.byType(PersonalizationRating), findsNothing);
   });
 
+  testWidgets('the carousel runs to the edges of the block: the cards scroll '
+      'under them from an inset of 16', (tester) async {
+    await tester.pumpWidget(
+      kitHost(
+        const SingleChildScrollView(
+          child: SizedBox(
+            width: 402,
+            child: PersonalizationProductsBlock(
+              title: 'We also recommend',
+              products: [
+                PersonalizationProduct(id: '1', name: 'One', price: '1'),
+                PersonalizationProduct(id: '2', name: 'Two', price: '2'),
+                PersonalizationProduct(id: '3', name: 'Three', price: '3'),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    final block = tester.getRect(find.byType(PersonalizationProductsBlock));
+    final strip = tester.getRect(
+      find.descendant(
+        of: find.byType(PersonalizationProductsList),
+        matching: find.byType(SingleChildScrollView),
+      ),
+    );
+    expect(strip.left, block.left);
+    expect(strip.right, block.right);
+    final cards = find.byType(PersonalizationProductCard);
+    expect(tester.getRect(cards.first).left, block.left + 16);
+    await tester.drag(find.text('One'), const Offset(-100, 0));
+    await tester.pump();
+    expect(tester.getRect(cards.first).left, lessThan(block.left + 16));
+  });
+
   testWidgets('the title stands 16 over the cards in every layout', (
     tester,
   ) async {
@@ -89,10 +124,16 @@ void main() {
           ),
         ),
       );
+      final block = tester.getRect(find.byType(PersonalizationProductsBlock));
       final title = tester.getRect(find.byType(PersonalizationTitle));
       final cards = find.byType(PersonalizationProductCard);
       expect(title.height, 32, reason: layout.name);
+      // 16 inside the block on every side.
+      expect(title.topLeft - block.topLeft, const Offset(16, 16));
+      expect(title.right, block.right - 16);
+      expect(tester.getRect(cards.first).left, block.left + 16);
       expect(tester.getRect(cards.first).top - title.bottom, 16);
+      expect(block.bottom - tester.getRect(cards.last).bottom, 16);
       final second = tester.getRect(cards.at(1));
       final first = tester.getRect(cards.first);
       if (layout == PersonalizationProductsLayout.list) {

@@ -169,10 +169,14 @@ class _SearchFlowState extends State<_SearchFlow> {
 }
 
 class _Exhibit {
-  const _Exhibit(this.title, this.build);
+  const _Exhibit(this.title, this.build) : wide = false;
+
+  /// An exhibit across the whole width: blocks of products have their own margins.
+  const _Exhibit.wide(this.title, this.build) : wide = true;
 
   final String title;
   final WidgetBuilder build;
+  final bool wide;
 }
 
 class _Showcase extends StatelessWidget {
@@ -185,18 +189,29 @@ class _Showcase extends StatelessWidget {
     final caption = Theme.of(context).textTheme.bodySmall?.copyWith(
       color: Theme.of(context).colorScheme.onSurfaceVariant,
     );
+    const side = EdgeInsets.symmetric(horizontal: 16);
     return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 40),
+      padding: const EdgeInsets.fromLTRB(0, 16, 0, 40),
       itemCount: exhibits.length,
       separatorBuilder: (_, _) => const SizedBox(height: 24),
       itemBuilder: (context, index) {
         final exhibit = exhibits[index];
+        final content = exhibit.build(context);
         return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(exhibit.title, style: caption),
-            const SizedBox(height: 8),
-            exhibit.build(context),
+            Padding(
+              padding: side,
+              child: Text(exhibit.title, style: caption),
+            ),
+            if (!exhibit.wide) const SizedBox(height: 8),
+            if (exhibit.wide)
+              content
+            else
+              Padding(
+                padding: side,
+                child: Align(alignment: Alignment.topLeft, child: content),
+              ),
           ],
         );
       },
@@ -1081,7 +1096,7 @@ final List<_Exhibit> _componentExhibits = [
 ];
 
 List<_Exhibit> _blockExhibits(String shopId) => [
-  _Exhibit(
+  _Exhibit.wide(
     'Recommender Block — live block $_recommenderCode (demo shop), carousel; '
     'Reload goes past the cache',
     (context) => _LiveRecommender(
@@ -1089,7 +1104,7 @@ List<_Exhibit> _blockExhibits(String shopId) => [
       layout: PersonalizationProductsLayout.carousel,
     ),
   ),
-  _Exhibit(
+  _Exhibit.wide(
     'Recommender Block — the same code as a grid of four: one request serves '
     'both blocks',
     (context) => _LiveRecommender(
@@ -1138,7 +1153,7 @@ List<_Exhibit> _blockExhibits(String shopId) => [
       ],
     );
   }),
-  _Exhibit('Products Block — hearts of the host\'s set', (context) {
+  _Exhibit.wide('Products Block — hearts of the host\'s set', (context) {
     return _Keep<Set<String>>(
       initial: const {'2'},
       builder: (ids, set) => PersonalizationProductsBlock(
@@ -1184,21 +1199,21 @@ List<_Exhibit> _blockExhibits(String shopId) => [
       ],
     );
   }),
-  _Exhibit('Products Block — carousel, products from the host', (context) {
+  _Exhibit.wide('Products Block — carousel, products from the host', (context) {
     return _productsBlock(
       PersonalizationProductsLayout.carousel,
       'Recommended for you',
       _products,
     );
   }),
-  _Exhibit('Products Block — grid, products from the host', (context) {
+  _Exhibit.wide('Products Block — grid, products from the host', (context) {
     return _productsBlock(
       PersonalizationProductsLayout.grid,
       'Similar products',
       _products.take(4).toList(),
     );
   }),
-  _Exhibit('Products Block — list, products from the host', (context) {
+  _Exhibit.wide('Products Block — list, products from the host', (context) {
     return _productsBlock(
       PersonalizationProductsLayout.list,
       'Recently viewed',
@@ -1373,6 +1388,7 @@ class _LiveRecommenderState extends State<_LiveRecommender> {
       children: [
         Row(
           children: [
+            const SizedBox(width: 16),
             Expanded(child: Text(_status, style: caption)),
             PersonalizationButton(
               label: 'Reload',
@@ -1383,9 +1399,9 @@ class _LiveRecommenderState extends State<_LiveRecommender> {
                 _controller.reload();
               },
             ),
+            const SizedBox(width: 16),
           ],
         ),
-        const SizedBox(height: 8),
         PersonalizationRecommenderBlock(
           code: _recommenderCode,
           shopId: widget.shopId,

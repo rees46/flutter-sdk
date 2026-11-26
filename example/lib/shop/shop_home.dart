@@ -151,24 +151,22 @@ class _ShopPaneState extends State<ShopPane> {
         if (_popularCount > 0)
           const SizedBox(height: PersonalizationSpacing.xl3),
         // Title from the response; hidden until its products arrive. The card button
-        // remembers the block as the source before the cart event goes out.
-        Padding(
-          padding: side,
-          child: PersonalizationRecommenderBlock(
-            code: shopRecommenderCode,
-            shopId: shopId,
-            actionText: shopAddToCartText,
-            onLoaded: (count) {
-              if (mounted && _popularCount != count) {
-                setState(() => _popularCount = count);
-              }
-            },
-            onProductTap: (product) =>
-                ShopProductScreen.open(context, shopId, product.id),
-            onProductAction: (product) =>
-                addToShopCart(context, shopId, product.id),
-            iconBuilder: shopIcon,
-          ),
+        // remembers the block as the source before the cart event goes out. The block
+        // has its own margins of 16.
+        PersonalizationRecommenderBlock(
+          code: shopRecommenderCode,
+          shopId: shopId,
+          actionText: shopAddToCartText,
+          onLoaded: (count) {
+            if (mounted && _popularCount != count) {
+              setState(() => _popularCount = count);
+            }
+          },
+          onProductTap: (product) =>
+              ShopProductScreen.open(context, shopId, product.id),
+          onProductAction: (product) =>
+              addToShopCart(context, shopId, product.id),
+          iconBuilder: shopIcon,
         ),
         Padding(padding: side, child: _categoriesSection(context)),
       ],
