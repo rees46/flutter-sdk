@@ -188,11 +188,9 @@ class PersonalizationSearchResultsTitle extends StatelessWidget {
                 items: const <PersonalizationButtonGroupItem>[
                   PersonalizationButtonGroupItem(
                     icon: PersonalizationIcons.grid2x2,
-                    activeIcon: PersonalizationIcons.grid2x2Fill,
                   ),
                   PersonalizationButtonGroupItem(
                     icon: PersonalizationIcons.list,
-                    activeIcon: PersonalizationIcons.listFill,
                   ),
                 ],
                 selectedIndex: selectedViewIndex,

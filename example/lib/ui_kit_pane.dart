@@ -2314,12 +2314,10 @@ class _ButtonGroupExhibitState extends State<_ButtonGroupExhibit> {
           : const [
               PersonalizationButtonGroupItem(
                 icon: PersonalizationIcons.grid2x2,
-                activeIcon: PersonalizationIcons.grid2x2Fill,
                 semanticLabel: 'Grid',
               ),
               PersonalizationButtonGroupItem(
                 icon: PersonalizationIcons.list,
-                activeIcon: PersonalizationIcons.listFill,
                 semanticLabel: 'List',
               ),
             ],
@@ -2558,14 +2556,8 @@ class _CatalogExhibitState extends State<_CatalogExhibit> {
           }),
           iconBuilder: _icon,
           items: const [
-            PersonalizationButtonGroupItem(
-              icon: PersonalizationIcons.grid2x2,
-              activeIcon: PersonalizationIcons.grid2x2Fill,
-            ),
-            PersonalizationButtonGroupItem(
-              icon: PersonalizationIcons.list,
-              activeIcon: PersonalizationIcons.listFill,
-            ),
+            PersonalizationButtonGroupItem(icon: PersonalizationIcons.grid2x2),
+            PersonalizationButtonGroupItem(icon: PersonalizationIcons.list),
           ],
         ),
       ),

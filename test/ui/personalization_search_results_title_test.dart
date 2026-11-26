@@ -344,4 +344,28 @@ void main() {
     expect(backs, 2);
     semantics.dispose();
   });
+
+  testWidgets('the switch shows plain grid-2x2 and list in both states', (
+    tester,
+  ) async {
+    for (final view in [0, 1]) {
+      await tester.pumpWidget(
+        kitHost(
+          SizedBox(
+            width: 402,
+            child: PersonalizationSearchResultsTitle(
+              title: 'Shoes',
+              selectedViewIndex: view,
+              onViewChanged: (_) {},
+              iconBuilder: kitIcon,
+            ),
+          ),
+        ),
+      );
+      expect(kitIconFinder(PersonalizationIcons.grid2x2), findsOneWidget);
+      expect(kitIconFinder(PersonalizationIcons.list), findsOneWidget);
+      expect(kitIconFinder(PersonalizationIcons.grid2x2Fill), findsNothing);
+      expect(kitIconFinder(PersonalizationIcons.listFill), findsNothing);
+    }
+  });
 }
