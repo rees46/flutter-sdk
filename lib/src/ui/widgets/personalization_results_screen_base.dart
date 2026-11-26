@@ -424,6 +424,10 @@ abstract class PersonalizationResultsScreenState<
   PersonalizationProduct card(P product);
   String idOf(P product);
 
+  /// Поле под заголовком: у выдачи поиска 8 (Title/Page/Search results, 151:4931), у
+  /// категории 0. Под ним поле ленты 16.
+  double get titleBottom => 0;
+
   /// Стрелка подкатегорий в заголовке и её подпись; у экрана без подкатегорий её нет.
   VoidCallback? get onSubcategories => null;
   String get subcategoriesLabel => '';
@@ -867,7 +871,12 @@ abstract class PersonalizationResultsScreenState<
       // Поля экрана — поля ленты: карточки прокручиваются под ними. Над заголовком
       // поля нет, как в макете: заголовок сразу под шапкой хоста.
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-      header: header,
+      header: titleBottom == 0
+          ? header
+          : Padding(
+              padding: EdgeInsets.only(bottom: titleBottom),
+              child: header,
+            ),
       layout: _layout,
       products: <PersonalizationProduct>[
         for (final product in _products) card(product),
