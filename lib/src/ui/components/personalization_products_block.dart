@@ -14,9 +14,9 @@ import 'personalization_title.dart';
 ///
 /// Источник: Figma Mobile SDK UI Kit, секция Card — Recommender/Carousel (90:655),
 /// Recommender/Grid (126:1944), Recommender/List (126:2551).
-/// У карусели заголовок с кнопкой «Show all» и полоски точек под лентой, шаг блока 16,
-/// между карточками 16; у плитки и списка только заголовок, шаг 12. Поля 16 вокруг блока —
-/// у хоста: своих полей у блока нет.
+/// У карусели заголовок с кнопкой «Show all» и полоски точек под лентой; у плитки и
+/// списка только заголовок. Шаг блока и шаг между карточками 16 у всех трёх. Поля 16
+/// вокруг блока — у хоста: своих полей у блока нет.
 ///
 /// Собран из [PersonalizationTitle], [PersonalizationButton],
 /// [PersonalizationProductsList], [PersonalizationDots].
@@ -96,7 +96,7 @@ class _PersonalizationProductsBlockState
   @override
   Widget build(BuildContext context) {
     final carousel = widget.layout == PersonalizationProductsLayout.carousel;
-    final double gap = carousel ? 16 : 12;
+    const double gap = 16;
     final bool showAll =
         carousel &&
         widget.showAllText != null &&

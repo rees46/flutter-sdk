@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rees46_sdk/src/ui/personalization_ui.dart';
 
+import 'kit_host.dart';
+
 Widget _host(Widget child) => MaterialApp(
   home: Align(
     alignment: Alignment.topLeft,
@@ -62,5 +64,42 @@ void main() {
 
     await tester.pumpWidget(block(showRating: false));
     expect(find.byType(PersonalizationRating), findsNothing);
+  });
+
+  testWidgets('the title stands 16 over the cards in every layout', (
+    tester,
+  ) async {
+    const products = [
+      PersonalizationProduct(id: '1', name: 'One', price: '1'),
+      PersonalizationProduct(id: '2', name: 'Two', price: '2'),
+      PersonalizationProduct(id: '3', name: 'Three', price: '3'),
+    ];
+    for (final layout in PersonalizationProductsLayout.values) {
+      await tester.pumpWidget(
+        kitHost(
+          SingleChildScrollView(
+            child: SizedBox(
+              width: 402,
+              child: PersonalizationProductsBlock(
+                layout: layout,
+                title: 'We also recommend',
+                products: products,
+              ),
+            ),
+          ),
+        ),
+      );
+      final title = tester.getRect(find.byType(PersonalizationTitle));
+      final cards = find.byType(PersonalizationProductCard);
+      expect(title.height, 32, reason: layout.name);
+      expect(tester.getRect(cards.first).top - title.bottom, 16);
+      final second = tester.getRect(cards.at(1));
+      final first = tester.getRect(cards.first);
+      if (layout == PersonalizationProductsLayout.list) {
+        expect(second.top - first.bottom, 16);
+      } else {
+        expect(second.left - first.right, 16, reason: layout.name);
+      }
+    }
   });
 }
