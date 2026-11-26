@@ -46,20 +46,19 @@ void addToShopCart(BuildContext context, String shopId, ShopCartLine product) {
 
 /// "Add to cart" of a recommender card. The kit's card carries display texts only, and
 /// the cart needs the price as a number and the currency, so the product is asked for
-/// once; a product that does not come is not added, and the log says so.
-void addCardToShopCart(BuildContext context, String shopId, String productId) {
-  PersonalizationToast.show(context, 'Added to cart');
-  REES46
-      .getInstance(shopId)
-      .products
-      .getInfo(productId)
-      .then((product) {
-        if (product == null) throw StateError('No product $productId');
-        return ShopStores.cart(shopId).add(ShopCartLine.fromCatalog(product));
-      })
-      .catchError((Object error) {
-        debugPrint('Shop: $productId not added to the cart — $error');
-      });
+/// once; when it does not come, the card's texts make the line (see [shopLineForCard]).
+/// The toast shows once the line is in the cart.
+Future<void> addCardToShopCart(
+  BuildContext context,
+  String shopId,
+  PersonalizationProduct card,
+) async {
+  final line = await shopLineForCard(
+    card,
+    REES46.getInstance(shopId).products.getInfo,
+  );
+  await ShopStores.cart(shopId).add(line);
+  if (context.mounted) PersonalizationToast.show(context, 'Added to cart');
 }
 
 /// The kit's Header of every shop screen: the shop's title and the cart with the

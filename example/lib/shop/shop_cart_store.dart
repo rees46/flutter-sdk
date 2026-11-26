@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart' show NetworkImage;
 import 'package:rees46_sdk/models.dart' as catalog;
 import 'package:rees46_sdk/rees46_sdk.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -71,6 +72,27 @@ class ShopCartLine {
     oldPriceFormatted: product.oldPriceFormatted,
     currency: product.currency,
   );
+
+  /// From a kit card as it was shown, when the product's info does not come: its
+  /// texts, the price numbers parsed from them (see [parseShopPrice]) and the currency
+  /// left in the price text.
+  factory ShopCartLine.fromCard(PersonalizationProduct card) {
+    final image = card.image;
+    final price = parseShopPrice(card.price) ?? 0;
+    final oldText = card.oldPrice;
+    final oldPrice = oldText == null ? null : parseShopPrice(oldText);
+    final hasOld = oldPrice != null && oldPrice > price;
+    return ShopCartLine(
+      id: card.id,
+      name: card.name,
+      image: image is NetworkImage ? image.url : null,
+      price: price,
+      priceText: card.price,
+      oldPrice: hasOld ? oldPrice : null,
+      oldPriceText: hasOld ? oldText : null,
+      currency: card.price.replaceAll(RegExp(r'[0-9.,\s\u00A0]'), '').trim(),
+    );
+  }
 
   /// The shop's card rules: the formatted price, else the number and the currency; an
   /// old price only above the price; the resized picture, else the full image.
@@ -162,6 +184,35 @@ class ShopCartLine {
 
 /// At least one: a line never holds zero.
 int _atLeastOne(int value) => value < 1 ? 1 : value;
+
+/// The number in a price text: its digits, the last `,` or `.` before one or two
+/// digits at the end being the decimal mark and the others grouping thousands.
+/// `null` — no digits.
+double? parseShopPrice(String text) {
+  final number = text.replaceAll(RegExp(r'[^0-9.,]'), '');
+  if (!number.contains(RegExp(r'[0-9]'))) return null;
+  final decimal = RegExp(r'^(.*)[.,]([0-9]{1,2})$').firstMatch(number);
+  if (decimal != null) {
+    final whole = decimal[1]!.replaceAll(RegExp(r'[.,]'), '');
+    return double.tryParse('${whole.isEmpty ? '0' : whole}.${decimal[2]}');
+  }
+  return double.tryParse(number.replaceAll(RegExp(r'[.,]'), ''));
+}
+
+/// The line for a kit card's "Add to cart": the product's info when it comes, else
+/// the card as it was shown.
+Future<ShopCartLine> shopLineForCard(
+  PersonalizationProduct card,
+  Future<catalog.Product?> Function(String id) productInfo,
+) async {
+  try {
+    final product = await productInfo(card.id);
+    if (product != null) return ShopCartLine.fromCatalog(product);
+  } catch (error) {
+    debugPrint('Shop: no info of ${card.id}, the card is used — $error');
+  }
+  return ShopCartLine.fromCard(card);
+}
 
 /// What "Select all" shows.
 enum ShopCartSelection { none, some, all }

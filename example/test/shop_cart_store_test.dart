@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rees46_sdk/models.dart' as catalog;
 import 'package:rees46_sdk/rees46_sdk.dart';
@@ -388,5 +389,73 @@ void main() {
     expect(sale.priceText, '100,00 ₽');
     expect(sale.oldPrice, 150);
     expect(sale.oldPriceText, '150\u00A0₽');
+  });
+
+  test(
+    'the number of a price text: grouping by spaces, dots or commas, and the '
+    'last , or . before one or two digits as the decimal mark',
+    () {
+      expect(parseShopPrice('69 990 ₽'), 69990);
+      expect(parseShopPrice('69\u00A0990\u00A0₽'), 69990);
+      expect(parseShopPrice('99 990,50 ₽'), 99990.5);
+      expect(parseShopPrice(r'$1,190.90'), 1190.9);
+      expect(parseShopPrice('1.190.900 ₸'), 1190900);
+      expect(parseShopPrice('12.5'), 12.5);
+      expect(parseShopPrice('Free'), isNull);
+    },
+  );
+
+  group('a kit card into the cart', () {
+    const card = PersonalizationProduct(
+      id: '284730',
+      name: 'AirPods 4',
+      price: '69 990 ₽',
+      oldPrice: '99 990 ₽',
+      image: NetworkImage('https://shop/284730.jpg'),
+    );
+
+    test('the product info when it comes', () async {
+      final line = await shopLineForCard(
+        card,
+        (id) async => _product(id, price: 69990, oldPrice: 99990),
+      );
+      expect(line.name, 'Product 284730');
+      expect(line.price, 69990);
+      expect(line.oldPrice, 99990);
+      expect(line.oldPriceText, '99\u00A0990\u00A0₽');
+      expect(line.image, 'https://shop/284730.jpg');
+    });
+
+    test('the card when the info is null or fails: its texts, the numbers '
+        'parsed, the currency left in the text', () async {
+      for (final info in <Future<catalog.Product?> Function(String)>[
+        (id) async => null,
+        (id) async => throw StateError('offline'),
+      ]) {
+        final line = await shopLineForCard(card, info);
+        expect(line.id, '284730');
+        expect(line.name, 'AirPods 4');
+        expect(line.priceText, '69 990 ₽');
+        expect(line.price, 69990);
+        expect(line.oldPriceText, '99 990 ₽');
+        expect(line.oldPrice, 99990);
+        expect(line.currency, '₽');
+        expect(line.image, 'https://shop/284730.jpg');
+      }
+    });
+
+    test('a card old price that is not above the price is dropped', () {
+      final line = ShopCartLine.fromCard(
+        const PersonalizationProduct(
+          id: '1',
+          name: 'One',
+          price: '100 ₽',
+          oldPrice: '90 ₽',
+        ),
+      );
+      expect(line.oldPrice, isNull);
+      expect(line.oldPriceText, isNull);
+      expect(line.image, isNull);
+    });
   });
 }
