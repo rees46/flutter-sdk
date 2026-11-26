@@ -335,44 +335,41 @@ class _ShopCartScreenState extends State<ShopCartScreen> {
   }
 }
 
-/// "Thank you for your order": the kit's state under the Header. It takes the cart's
-/// place in the stack; its button and back return home.
+/// "Thank you for your order": the kit's state under the Header. It comes in over the
+/// cart and sits right above Home; its button and back (the system back, the iOS
+/// swipe) return home.
 class ShopOrderPlacedScreen extends StatelessWidget {
   const ShopOrderPlacedScreen({super.key, required this.shopId});
 
   final String shopId;
 
-  /// Puts the screen in place of the current one (the cart).
+  /// Puts the screen over the cart and drops every page between it and Home: the
+  /// cart stays drawn under it until it is in, then goes with the rest.
   static void replace(BuildContext context, String shopId) {
-    Navigator.of(context).pushReplacement(
+    Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: DemoScreens.orderPlaced),
         builder: (_) => ShopOrderPlacedScreen(shopId: shopId),
       ),
+      (route) => route.isFirst,
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) openShopHome(context);
-      },
-      child: ShopScaffold(
-        header: ShopHeader(shopId: shopId),
-        body: shopFillState(
-          PersonalizationState(
-            icon: PersonalizationIcons.checkCircle,
-            view: PersonalizationStateView.success,
-            title: 'Thank you for your order!',
-            message:
-                'Your order has been placed. We will check availability, '
-                'pack it and hand it over for delivery.',
-            actionText: 'Continue shopping',
-            onAction: () => openShopHome(context),
-            iconBuilder: shopIcon,
-          ),
+    return ShopScaffold(
+      header: ShopHeader(shopId: shopId),
+      body: shopFillState(
+        PersonalizationState(
+          icon: PersonalizationIcons.checkCircle,
+          view: PersonalizationStateView.success,
+          title: 'Thank you for your order!',
+          message:
+              'Your order has been placed. We will check availability, '
+              'pack it and hand it over for delivery.',
+          actionText: 'Continue shopping',
+          onAction: () => openShopHome(context),
+          iconBuilder: shopIcon,
         ),
       ),
     );

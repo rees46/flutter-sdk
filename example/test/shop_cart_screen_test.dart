@@ -176,6 +176,61 @@ void main() {
   });
 
   testWidgets(
+    'back from Order placed lands on Home past the pages under the cart, '
+    'the iOS swipe too',
+    (tester) async {
+      await tester.runAsync(() => cart.add(_line('1', 100)));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: demoTheme(Brightness.light),
+          home: Builder(
+            builder: (home) => Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () => Navigator.of(home).push(
+                    MaterialPageRoute<void>(
+                      builder: (page) => Scaffold(
+                        body: Center(
+                          child: TextButton(
+                            onPressed: () => ShopCartScreen.open(page, _shop),
+                            child: const Text('Product'),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  child: const Text('Home'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Home'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Product'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Check out'));
+      await settle(tester);
+      expect(find.text('Thank you for your order!'), findsOneWidget);
+
+      // The back swipe from the left edge.
+      final swipe = await tester.startGesture(const Offset(4, 300));
+      for (var i = 0; i < 8; i++) {
+        await swipe.moveBy(const Offset(60, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await swipe.up();
+      await tester.pumpAndSettle();
+      expect(find.text('Home'), findsOneWidget);
+      expect(find.text('Product'), findsNothing);
+      expect(find.byType(ShopCartScreen), findsNothing);
+      expect(find.byType(ShopOrderPlacedScreen), findsNothing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
+
+  testWidgets(
     '"Check out" of every line: Order placed comes in over the lines, '
     'the empty cart never shows',
     (tester) async {
