@@ -443,4 +443,16 @@ void main() {
     expect(api.categoryViews, isEmpty);
     expect(_catalog(tester).loading, isFalse);
   });
+
+  testWidgets('the cards stand 16 under the title of the category', (
+    tester,
+  ) async {
+    await tester.pumpWidget(screen());
+    await tester.pump();
+    final title = tester.getRect(
+      find.byType(PersonalizationSearchResultsTitle),
+    );
+    final card = tester.getRect(find.byType(PersonalizationProductCard).first);
+    expect(card.top - title.bottom, 16);
+  });
 }

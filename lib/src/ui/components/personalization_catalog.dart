@@ -35,7 +35,8 @@ class PersonalizationCatalogCount {
 /// [PersonalizationSearchResultsTitle], у категории [PersonalizationTitle] с
 /// переключателем вида. Поэтому заголовок здесь — слот, а не вариант.
 /// Три нижних элемента в макете скрываемые (showLoader, showCount, showLoadMore).
-/// Шаг блока 12, шаг плитки и списка 16 по обеим осям.
+/// Под заголовком лента в 16, под лентой нижние элементы в 32 (поля ленты и блока
+/// снизу по 16), между нижними элементами 16; шаг плитки и списка 16 по обеим осям.
 ///
 /// Пустая выдача — страница SearchResultsScreen, Search Results/Empty State (319:7743):
 /// заголовок тот же, вместо плитки [PersonalizationEmptyState]. Показывается, когда
@@ -132,8 +133,11 @@ class PersonalizationCatalog extends StatelessWidget {
   /// Подпись сердца для скринридера.
   final String favoriteLabel;
 
-  /// Шаг между блоками каталога.
-  static const double _gapBlock = PersonalizationSpacing.lg;
+  /// Шаг между заголовком и лентой и между нижними элементами.
+  static const double _gapBlock = PersonalizationSpacing.xl;
+
+  /// Шаг между лентой и нижними элементами.
+  static const double _gapFooter = PersonalizationSpacing.xl4;
 
   /// Шаг карточек плитки и списка по обеим осям.
   static const double _gapTile = PersonalizationSpacing.xl;
@@ -210,7 +214,9 @@ class PersonalizationCatalog extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
                       for (int i = 0; i < footer.length; i++) ...<Widget>[
-                        if (i > 0 || header != null || rows > 0)
+                        if (i == 0 && rows > 0)
+                          const SizedBox(height: _gapFooter)
+                        else if (i > 0 || header != null)
                           const SizedBox(height: _gapBlock),
                         footer[i],
                       ],

@@ -120,8 +120,8 @@ void main() {
     expect(_cards, findsNWidgets(10));
   });
 
-  testWidgets('blocks are 12 apart, grid cards 16 on both axes, a row shares '
-      'its height', (tester) async {
+  testWidgets('the header is 16 over the cards, the count 32 under them, grid '
+      'cards 16 on both axes, a row shares its height', (tester) async {
     tester.view.physicalSize = const Size(400, 2000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -147,7 +147,7 @@ void main() {
     );
 
     final headerRect = tester.getRect(find.byKey(const Key('header')));
-    expect(_card(tester, 0).top - headerRect.bottom, PersonalizationSpacing.lg);
+    expect(_card(tester, 0).top - headerRect.bottom, 16);
     expect(
       _card(tester, 1).left - _card(tester, 0).right,
       PersonalizationSpacing.xl,
@@ -160,8 +160,33 @@ void main() {
     expect(
       tester.getRect(find.byType(PersonalizationCount)).top -
           _card(tester, 2).bottom,
-      PersonalizationSpacing.lg,
+      32,
     );
+  });
+
+  testWidgets('the items under the cards are 16 apart', (tester) async {
+    tester.view.physicalSize = const Size(400, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      _host(
+        PersonalizationCatalog(
+          products: _products(2),
+          count: _count,
+          loadMoreText: 'Load more',
+          onLoadMore: () {},
+        ),
+        height: 2000,
+      ),
+    );
+    final count = tester.getRect(find.byType(PersonalizationCount));
+    final button = tester.getRect(
+      find.ancestor(
+        of: find.text('Load more'),
+        matching: find.byType(PersonalizationButton),
+      ),
+    );
+    expect(button.top - count.bottom, 16);
   });
 
   testWidgets('the list puts one card per row, 16 apart', (tester) async {
@@ -224,7 +249,7 @@ void main() {
     expect(
       tester.getRect(find.byType(PersonalizationEmptyState)).top -
           tester.getRect(find.byKey(const Key('header'))).bottom,
-      PersonalizationSpacing.lg,
+      16,
     );
   });
 
