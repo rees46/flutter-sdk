@@ -444,15 +444,31 @@ void main() {
     expect(_catalog(tester).loading, isFalse);
   });
 
-  testWidgets('the cards stand 16 under the title of the category', (
-    tester,
-  ) async {
+  testWidgets('the title of the category stands at the top, the cards 16 '
+      'under it', (tester) async {
     await tester.pumpWidget(screen());
     await tester.pump();
     final title = tester.getRect(
       find.byType(PersonalizationSearchResultsTitle),
     );
     final card = tester.getRect(find.byType(PersonalizationProductCard).first);
+    expect(title.top, 0);
     expect(card.top - title.bottom, 16);
+  });
+
+  testWidgets('the filters screen has no margin above its title either', (
+    tester,
+  ) async {
+    await tester.pumpWidget(screen());
+    await tester.pump();
+    await _openFilters(tester);
+    final title = tester.getRect(
+      find.descendant(
+        of: find.byType(PersonalizationFilters),
+        matching: find.byType(PersonalizationTitle),
+      ),
+    );
+    expect(title.top, 0);
+    expect(title.left, 16);
   });
 }

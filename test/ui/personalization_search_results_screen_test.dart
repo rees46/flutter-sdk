@@ -446,8 +446,9 @@ void main() {
     );
   });
 
-  testWidgets('the cards stand 24 under the title: its 8 and the 16 of the '
-      'grid', (tester) async {
+  testWidgets('the title stands at the top, the cards 16 under it', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       _host(PersonalizationSearchResultsScreen(sdk: sdk, query: 'jacket')),
     );
@@ -456,6 +457,7 @@ void main() {
       find.byType(PersonalizationSearchResultsTitle),
     );
     final card = tester.getRect(find.byType(PersonalizationProductCard).first);
-    expect(card.top - title.bottom, 24);
+    expect(title.top, 0);
+    expect(card.top - title.bottom, 16);
   });
 }
