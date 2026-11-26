@@ -4,22 +4,23 @@ import '../personalization_radius.dart';
 import '../personalization_spacing.dart';
 import '../personalization_theme.dart';
 
-/// Вид точек: круги 16 через 12 или полоски 24x4 через 4.
+/// Вид точек: полоски 24x4 через 4 (как в макете) или круги 16 через 12 (прежний вид).
 enum PersonalizationDotsView { round, bar }
 
 /// Точки-индикатор карусели.
 ///
 /// Источник: Figma Mobile SDK UI Kit, секция Navigation (90:660),
 /// символы Dots (90:669) и Dot (90:685).
-/// В макете нарисовано пять точек, число вынесено в API. Поля сверху и снизу 8, так что
-/// ряд полосок высотой 20. Неактивные: круги — Line/Generic, полоски — Neutral Subtle.
+/// В макете нарисовано пять точек, число вынесено в API. В макете точки только полоски:
+/// это вид по умолчанию, круги — прежний вид на выбор. Поля сверху и снизу 8, так что
+/// ряд полосок высотой 20. Неактивные: полоски — Neutral Subtle, круги — Line/Generic.
 class PersonalizationDots extends StatelessWidget {
   const PersonalizationDots({
     super.key,
     required this.count,
     this.selectedIndex = 0,
     this.onDark = false,
-    this.view = PersonalizationDotsView.round,
+    this.view = PersonalizationDotsView.bar,
   });
 
   final int count;

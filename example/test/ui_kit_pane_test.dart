@@ -50,7 +50,7 @@ const Map<String, List<String>> _exhibits = {
     'Status',
     'Avatar',
     'Checkbox',
-    'Dots — round and bar (on dark too), Count, Rating',
+    'Dots — bar and round (on dark too), Count, Rating',
     'Rating Full',
     'Review Stars',
     'Progress Bar',

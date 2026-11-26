@@ -16,22 +16,30 @@ List<Color?> _dots(WidgetTester tester) => [
 
 void main() {
   for (final (brightness, colors) in kitSchemes) {
-    testWidgets('dots, also on dark, ${brightness.name}', (tester) async {
+    testWidgets('round dots, also on dark, ${brightness.name}', (tester) async {
       for (final (dots, idle) in [
         (
-          const PersonalizationDots(count: 3, selectedIndex: 1),
+          const PersonalizationDots(
+            count: 3,
+            selectedIndex: 1,
+            view: PersonalizationDotsView.round,
+          ),
           colors.lineGeneric,
         ),
         (
-          const PersonalizationDots(count: 3, selectedIndex: 1, onDark: true),
+          const PersonalizationDots(
+            count: 3,
+            selectedIndex: 1,
+            onDark: true,
+            view: PersonalizationDotsView.round,
+          ),
           colors.textLightHint,
         ),
       ]) {
         await tester.pumpWidget(kitHost(dots, brightness: brightness));
         await tester.pumpAndSettle();
         expect(_dots(tester), [idle, colors.brandPrimary, idle]);
-        // The geometry is as it was.
-        expect(dots.view, PersonalizationDotsView.round);
+        // The geometry of the released dots.
         expect(
           tester.getSize(find.byType(PersonalizationDots)),
           const Size(3 * 16 + 2 * 12, 32),
@@ -46,12 +54,8 @@ void main() {
       ]) {
         await tester.pumpWidget(
           kitHost(
-            PersonalizationDots(
-              count: 3,
-              selectedIndex: 1,
-              onDark: onDark,
-              view: PersonalizationDotsView.bar,
-            ),
+            // Bars are the default.
+            PersonalizationDots(count: 3, selectedIndex: 1, onDark: onDark),
             brightness: brightness,
           ),
         );
@@ -78,4 +82,43 @@ void main() {
       }
     });
   }
+
+  testWidgets('the carousel block: bars 16 under the cards, cards 16 apart, '
+      'the title 16 over them', (tester) async {
+    const products = [
+      PersonalizationProduct(id: '1', name: 'One', price: '1'),
+      PersonalizationProduct(id: '2', name: 'Two', price: '2'),
+      PersonalizationProduct(id: '3', name: 'Three', price: '3'),
+    ];
+    await tester.pumpWidget(
+      kitHost(
+        const SingleChildScrollView(
+          child: SizedBox(
+            width: 402,
+            child: PersonalizationProductsBlock(
+              title: 'We also recommend',
+              showDots: true,
+              products: products,
+            ),
+          ),
+        ),
+      ),
+    );
+    final dots = find.byType(PersonalizationDots);
+    expect(
+      tester.widget<PersonalizationDots>(dots).view,
+      PersonalizationDotsView.bar,
+    );
+    expect(tester.widget<PersonalizationDots>(dots).count, 3);
+    final cards = find.byType(PersonalizationProductCard);
+    final first = tester.getRect(cards.first);
+    final second = tester.getRect(cards.at(1));
+    expect(second.left - first.right, 16);
+    expect(tester.getRect(dots).top - first.bottom, 16);
+    expect(tester.getRect(dots).height, 20);
+    expect(
+      first.top - tester.getRect(find.byType(PersonalizationTitle)).bottom,
+      16,
+    );
+  });
 }

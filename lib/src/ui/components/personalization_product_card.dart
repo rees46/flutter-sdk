@@ -375,6 +375,7 @@ class _CardMetrics {
       nameLetterSpacing,
       priceSize,
       priceLineHeight;
+
   /// Скругление картинки по теме.
   final double Function(PersonalizationTheme theme) imageRadius;
 }

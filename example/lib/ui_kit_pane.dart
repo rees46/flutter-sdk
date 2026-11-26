@@ -861,7 +861,7 @@ final List<_Exhibit> _componentExhibits = [
       );
     },
   ),
-  _Exhibit('Dots — round and bar (on dark too), Count, Rating', (context) {
+  _Exhibit('Dots — bar and round (on dark too), Count, Rating', (context) {
     return _Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -869,7 +869,7 @@ final List<_Exhibit> _componentExhibits = [
         const PersonalizationDots(
           count: 5,
           selectedIndex: 1,
-          view: PersonalizationDotsView.bar,
+          view: PersonalizationDotsView.round,
         ),
         const ColoredBox(
           color: Colors.black,
@@ -881,7 +881,7 @@ final List<_Exhibit> _componentExhibits = [
             count: 5,
             selectedIndex: 1,
             onDark: true,
-            view: PersonalizationDotsView.bar,
+            view: PersonalizationDotsView.round,
           ),
         ),
         const PersonalizationCount(
@@ -2780,6 +2780,7 @@ Widget _productsBlock(
     title: title,
     showAllText: 'Show all',
     onShowAll: () {},
+    showDots: layout == PersonalizationProductsLayout.carousel,
     products: products,
     onProductAction: (_) {},
     iconBuilder: _icon,
