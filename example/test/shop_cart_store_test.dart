@@ -221,7 +221,8 @@ void main() {
     });
 
     test('a value it cannot read is dropped: an empty cart', () async {
-      for (final value in ['not json', '{"a":1}', '[{"id":1}]']) {
+      // A value that is not a list of lines goes whole.
+      for (final value in ['not json', '{"a":1}']) {
         SharedPreferences.setMockInitialValues(<String, Object>{
           shopCartKey: value,
         });
@@ -231,6 +232,13 @@ void main() {
         final prefs = await SharedPreferences.getInstance();
         expect(prefs.getString(shopCartKey), isNull);
       }
+      // A list keeps its readable lines; this one has none.
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        shopCartKey: '[{"id":1}]',
+      });
+      final cart = store();
+      await cart.ready;
+      expect(cart.lines, isEmpty);
     });
   });
 
@@ -288,6 +296,8 @@ void main() {
       final empty = store();
       await empty.restoreFromServer();
       expect(empty.lines, isEmpty);
+      // The server was asked, and its failure was swallowed.
+      expect(backend.calls, ['cart.get']);
     });
   });
 
@@ -476,6 +486,105 @@ void main() {
       expect(line.oldPrice, isNull);
       expect(line.oldPriceText, isNull);
       expect(line.image, isNull);
+    });
+  });
+
+  group('ids, restore and storage', () {
+    test('no line without an id; one line per id; quantities 1…999', () async {
+      final cart = store();
+      await cart.add(_line(''));
+      await cart.add(_line('1'));
+      await cart.setQuantity('1', 5000);
+      expect(cart.lines.single.quantity, shopMaxQuantity);
+      await cart.add(_line('1'));
+      expect(cart.lines.single.quantity, shopMaxQuantity);
+      await cart.setQuantity('1', -3);
+      expect(cart.lines.single.quantity, 1);
+    });
+
+    test(
+      'stored lines: a repeated id is merged, a line without an id or with a '
+      'wrong field is dropped, the rest stays',
+      () async {
+        SharedPreferences.setMockInitialValues(<String, Object>{
+          shopCartKey: jsonEncode([
+            _line('1', quantity: 2).toJson(),
+            _line('1', quantity: 3).toJson(),
+            _line('').toJson(),
+            {..._line('2').toJson(), 'quantity': 'two'},
+            _line('3').toJson(),
+          ]),
+        });
+        final cart = store();
+        await cart.ready;
+        expect(cart.lines.map((l) => '${l.id}x${l.quantity}'), ['1x5', '3x1']);
+      },
+    );
+
+    test(
+      'a stored value of another type is dropped and the cart works on',
+      () async {
+        SharedPreferences.setMockInitialValues(<String, Object>{
+          shopCartKey: 42,
+        });
+        final cart = store();
+        await cart.ready;
+        expect(cart.lines, isEmpty);
+        await cart.add(_line('1'));
+        expect(cart.lines.single.id, '1');
+      },
+    );
+
+    test('no storage at all: the cart works for the launch', () async {
+      final cart = ShopCartStore(
+        backend: backend,
+        preferences: Future<SharedPreferences>.error(StateError('no disk')),
+      );
+      await cart.ready;
+      await cart.add(_line('1'));
+      await cart.restoreFromServer();
+      expect(cart.lines.single.id, '1');
+    });
+
+    test(
+      'the server cart: one line per id with the quantities summed; what '
+      'was added meanwhile keeps its line, the rest is appended, no events',
+      () async {
+        backend.server.addAll(const [
+          CartItem(id: '1', quantity: 2),
+          CartItem(id: '1', quantity: 3),
+          CartItem(id: '', quantity: 1),
+          CartItem(id: '2', quantity: 1),
+        ]);
+        backend.products['1'] = _product('1');
+        backend.products['2'] = _product('2');
+        final cart = store();
+        // The restore starts, the user adds 2 before the answers land.
+        final restore = cart.restoreFromServer();
+        await cart.add(_line('2', price: 77));
+        await restore;
+        await settle();
+        expect(cart.lines.map((l) => '${l.id}x${l.quantity}@${l.price}'), [
+          '2x1@77.0',
+          '1x5@100.0',
+        ]);
+        expect(
+          backend.calls.where(
+            (c) => !c.startsWith('getInfo') && c != 'cart.get',
+          ),
+          ['addToCart 2x1@77.0'],
+        );
+      },
+    );
+
+    test('the purchase sum is rounded to two decimals', () async {
+      final cart = store();
+      await cart.add(_line('1', price: 0.1));
+      await cart.setQuantity('1', 3);
+      final purchase = await cart.buySelected();
+      expect(purchase!.total, 0.3);
+      await settle();
+      expect(backend.purchased!.orderPrice, 0.3);
     });
   });
 }

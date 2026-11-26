@@ -180,13 +180,32 @@ class ShopCartLine {
     oldPrice: (json['old_price'] as num?)?.toDouble(),
     oldPriceText: json['old_price_text'] as String?,
     currency: json['currency'] as String? ?? '',
-    quantity: _atLeastOne(json['quantity']! as int),
+    quantity: shopQuantity(json['quantity']! as int),
     selected: json['selected']! as bool,
   );
 }
 
-/// At least one: a line never holds zero.
-int _atLeastOne(int value) => value < 1 ? 1 : value;
+/// The most of one product the cart takes: sums stay far from any overflow.
+const int shopMaxQuantity = 999;
+
+/// A quantity of a line: 1…[shopMaxQuantity].
+int shopQuantity(int value) => value.clamp(1, shopMaxQuantity);
+
+/// [lines] with one line per id: a repeated id adds its quantity to the first line of
+/// that id; a line without an id is dropped.
+List<ShopCartLine> _oneLinePerId(Iterable<ShopCartLine> lines) {
+  final merged = <String, ShopCartLine>{};
+  for (final line in lines) {
+    if (line.id.isEmpty) continue;
+    final first = merged[line.id];
+    merged[line.id] = first == null
+        ? line.copyWith(quantity: shopQuantity(line.quantity))
+        : first.copyWith(
+            quantity: shopQuantity(first.quantity + line.quantity),
+          );
+  }
+  return merged.values.toList();
+}
 
 /// A price read from its text.
 @immutable
@@ -309,6 +328,27 @@ class SdkShopCartBackend implements ShopCartBackend {
       _sdk.products.getInfo(itemId);
 }
 
+/// Writes [value] under [key] without waiting; a failed write only reaches the log.
+void _keep(SharedPreferences? prefs, String key, String value) {
+  if (prefs == null) return;
+  unawaited(
+    Future<void>.sync(() => prefs.setString(key, value)).catchError((
+      Object error,
+    ) {
+      debugPrint('Shop: $key not kept — $error');
+    }),
+  );
+}
+
+/// Removes [key]; a storage that fails is left as it is.
+Future<void> _forget(SharedPreferences prefs, String key) async {
+  try {
+    await prefs.remove(key);
+  } catch (error) {
+    debugPrint('Shop: $key not removed — $error');
+  }
+}
+
 /// An event goes out without waiting for the answer; a failure only reaches the log.
 void _send(String what, Future<void> Function() call) {
   unawaited(
@@ -351,7 +391,8 @@ class ShopCartStore extends ChangeNotifier {
   List<ShopCartLine> _lines = const <ShopCartLine>[];
   bool _restored = false;
 
-  /// Done once the stored cart is read.
+  /// Done once the stored cart is read; never fails: a cart that cannot be read or
+  /// kept still works for the session.
   late final Future<void> ready;
 
   List<ShopCartLine> get lines => _lines;
@@ -390,33 +431,44 @@ class ShopCartStore extends ChangeNotifier {
       lines.fold(0, (sum, line) => sum + line.price * line.quantity);
 
   Future<void> _load(Future<SharedPreferences> preferences) async {
-    final prefs = _preferences = await preferences;
-    final stored = prefs.getString(shopCartKey);
-    if (stored == null) return;
+    final SharedPreferences prefs;
     try {
-      final decoded = jsonDecode(stored) as List<Object?>;
-      _lines = List<ShopCartLine>.unmodifiable(
-        decoded.map(
-          (line) => ShopCartLine.fromJson(line! as Map<String, Object?>),
-        ),
-      );
+      prefs = _preferences = await preferences;
+    } catch (error) {
+      debugPrint('Shop: no storage, the cart lives for this launch — $error');
+      return;
+    }
+    final List<Object?> stored;
+    try {
+      // A value of another type throws here too.
+      final text = prefs.getString(shopCartKey);
+      if (text == null) return;
+      stored = jsonDecode(text) as List<Object?>;
     } catch (error) {
       // A value the demo cannot read is dropped: an empty cart, not a crash.
       debugPrint('Shop: the stored cart is unreadable, dropped — $error');
-      _lines = const <ShopCartLine>[];
-      await prefs.remove(shopCartKey);
+      await _forget(prefs, shopCartKey);
+      return;
     }
+    final lines = <ShopCartLine>[];
+    for (final line in stored) {
+      try {
+        lines.add(ShopCartLine.fromJson(line! as Map<String, Object?>));
+      } catch (error) {
+        debugPrint('Shop: a stored cart line is unreadable, dropped — $error');
+      }
+    }
+    _lines = List<ShopCartLine>.unmodifiable(_oneLinePerId(lines));
     notifyListeners();
   }
 
   void _set(List<ShopCartLine> lines) {
     _lines = List<ShopCartLine>.unmodifiable(lines);
     notifyListeners();
-    unawaited(
-      _preferences?.setString(
-        shopCartKey,
-        jsonEncode([for (final line in _lines) line.toJson()]),
-      ),
+    _keep(
+      _preferences,
+      shopCartKey,
+      jsonEncode([for (final line in _lines) line.toJson()]),
     );
   }
 
@@ -426,9 +478,14 @@ class ShopCartStore extends ChangeNotifier {
   }
 
   /// Adds [product]: a new line starts selected with 1 and sends `addToCart`, a line
-  /// already there takes 1 more and sends the cart sync.
+  /// already there takes 1 more (up to [shopMaxQuantity]) and sends the cart sync. A
+  /// product without an id is not added.
   Future<void> add(ShopCartLine product) async {
     await ready;
+    if (product.id.isEmpty) {
+      debugPrint('Shop: a product without an id is not added');
+      return;
+    }
     final index = _lines.indexWhere((line) => line.id == product.id);
     if (index < 0) {
       final line = product.copyWith(quantity: 1, selected: true);
@@ -441,18 +498,20 @@ class ShopCartStore extends ChangeNotifier {
       );
     } else {
       final lines = [..._lines];
-      lines[index] = lines[index].copyWith(quantity: lines[index].quantity + 1);
+      lines[index] = lines[index].copyWith(
+        quantity: shopQuantity(lines[index].quantity + 1),
+      );
       _set(lines);
       _syncCart();
     }
   }
 
-  /// The quantity field: at least 1, no maximum; sends the cart sync.
+  /// The quantity field: 1…[shopMaxQuantity]; sends the cart sync.
   Future<void> setQuantity(String id, int quantity) async {
     await ready;
     final index = _lines.indexWhere((line) => line.id == id);
     if (index < 0) return;
-    final value = _atLeastOne(quantity);
+    final value = shopQuantity(quantity);
     if (_lines[index].quantity == value) return;
     final lines = [..._lines];
     lines[index] = lines[index].copyWith(quantity: value);
@@ -510,7 +569,7 @@ class ShopCartStore extends ChangeNotifier {
     if (bought.isEmpty) return null;
     final purchase = ShopPurchase(
       orderId: 'demo-${_now()}',
-      total: _total(bought),
+      total: (_total(bought) * 100).round() / 100,
       lines: bought,
     );
     _send(
@@ -542,34 +601,46 @@ class ShopCartStore extends ChangeNotifier {
   Future<ShopPurchase?> buySelected() =>
       buy([for (final line in selectedLines) line.id]);
 
-  /// Once per launch, when the stored cart is empty: the server's cart, each product
-  /// asked for in parallel; a product that is gone or fails is skipped. No events go
-  /// out. Any failure is logged and the cart stays as it is.
+  /// Once per launch, when the stored cart is empty: the server's cart, one line per
+  /// id with the quantities summed, each product asked for in parallel; a product that
+  /// is gone or fails is skipped. The lines land after what was added meanwhile, and a
+  /// product already in the cart keeps its own line. No events go out. Any failure is
+  /// logged and the cart stays as it is.
   Future<void> restoreFromServer() async {
     await ready;
     if (_restored) return;
     _restored = true;
     if (_lines.isNotEmpty) return;
     try {
-      final items = await backend.serverCart();
+      final quantities = <String, int>{};
+      for (final item in await backend.serverCart()) {
+        if (item.id.isEmpty) continue;
+        quantities[item.id] = (quantities[item.id] ?? 0) + item.quantity;
+      }
       final restored = await Future.wait(
-        items.map((item) async {
+        quantities.entries.map((item) async {
           try {
-            final product = await backend.productInfo(item.id);
-            if (product == null) return null;
+            final product = await backend.productInfo(item.key);
+            if (product == null) {
+              debugPrint('Shop: cart item ${item.key} is gone, not restored');
+              return null;
+            }
             return ShopCartLine.fromCatalog(
               product,
-            ).copyWith(quantity: _atLeastOne(item.quantity), selected: true);
+            ).copyWith(quantity: shopQuantity(item.value), selected: true);
           } catch (error) {
-            debugPrint('Shop: cart item ${item.id} not restored — $error');
+            debugPrint('Shop: cart item ${item.key} not restored — $error');
             return null;
           }
         }),
       );
-      final lines = restored.whereType<ShopCartLine>().toList();
-      // Something added meanwhile wins over the server's copy.
-      if (lines.isEmpty || _lines.isNotEmpty) return;
-      _set(lines);
+      final local = {for (final line in _lines) line.id};
+      final added = [
+        for (final line in restored.whereType<ShopCartLine>())
+          if (!local.contains(line.id)) line,
+      ];
+      if (added.isEmpty) return;
+      _set([..._lines, ...added]);
     } catch (error) {
       debugPrint('Shop: the server cart is not restored — $error');
     }
@@ -597,17 +668,25 @@ class ShopFavoritesStore extends ChangeNotifier {
   bool contains(String id) => _ids.contains(id);
 
   Future<void> _load(Future<SharedPreferences> preferences) async {
-    final prefs = _preferences = await preferences;
-    final stored = prefs.getString(shopFavoritesKey);
-    if (stored == null) return;
+    final SharedPreferences prefs;
     try {
+      prefs = _preferences = await preferences;
+    } catch (error) {
+      debugPrint('Shop: no storage, favorites live for this launch — $error');
+      return;
+    }
+    try {
+      final text = prefs.getString(shopFavoritesKey);
+      if (text == null) return;
       _ids = Set<String>.unmodifiable(
-        (jsonDecode(stored) as List<Object?>).cast<String>(),
+        (jsonDecode(text) as List<Object?>).whereType<String>().where(
+          (id) => id.isNotEmpty,
+        ),
       );
     } catch (error) {
       debugPrint('Shop: the stored favorites are unreadable, dropped — $error');
       _ids = const <String>{};
-      await prefs.remove(shopFavoritesKey);
+      await _forget(prefs, shopFavoritesKey);
     }
     notifyListeners();
   }
@@ -620,7 +699,7 @@ class ShopFavoritesStore extends ChangeNotifier {
       favorite ? {..._ids, id} : _ids.difference({id}),
     );
     notifyListeners();
-    unawaited(_preferences?.setString(shopFavoritesKey, jsonEncode([..._ids])));
+    _keep(_preferences, shopFavoritesKey, jsonEncode([..._ids]));
     if (favorite) {
       _send('add to favorites', () => backend.addToFavorites(id));
     } else {
