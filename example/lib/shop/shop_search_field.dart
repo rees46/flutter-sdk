@@ -35,10 +35,11 @@ class ShopSearchField extends StatefulWidget {
   builder;
 
   @override
-  State<ShopSearchField> createState() => _ShopSearchFieldState();
+  State<ShopSearchField> createState() => ShopSearchFieldState();
 }
 
-class _ShopSearchFieldState extends State<ShopSearchField> {
+/// Its [close] leaves the search mode from outside: the Header's cart does it.
+class ShopSearchFieldState extends State<ShopSearchField> {
   /// The search mode is on until Cancel.
   bool _searching = false;
 
@@ -69,7 +70,16 @@ class _ShopSearchFieldState extends State<ShopSearchField> {
     });
   }
 
-  void _close() {
+  /// Leaves the search mode: the keyboard goes, the panel closes. Nothing when the
+  /// mode is off.
+  void close() {
+    if (!_searching) return;
+    _closeMode();
+  }
+
+  void _close() => _closeMode();
+
+  void _closeMode() {
     FocusScope.of(context).unfocus();
     setState(() {
       _searching = false;

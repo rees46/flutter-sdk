@@ -5,6 +5,7 @@ import 'package:rees46_sdk/models.dart';
 
 import '../demo_app.dart';
 import 'shop.dart';
+import 'shop_cart.dart';
 import 'shop_category.dart';
 import 'shop_product.dart';
 import 'shop_products.dart';
@@ -34,6 +35,10 @@ class ShopPane extends StatefulWidget {
 const double _categoryRowHeight = 52;
 
 class _ShopPaneState extends State<ShopPane> {
+  /// The search mode leaves before the cart opens from the Header.
+  final GlobalKey<ShopSearchFieldState> _search =
+      GlobalKey<ShopSearchFieldState>();
+
   /// Top-level categories; `null` while they load.
   List<ProductCategory>? _categories;
   Object? _categoriesError;
@@ -70,10 +75,17 @@ class _ShopPaneState extends State<ShopPane> {
   Widget build(BuildContext context) {
     final safe = MediaQuery.paddingOf(context);
     return ShopScaffold(
-      header: ShopHeader(shopId: widget.shopId),
+      header: ShopHeader(
+        shopId: widget.shopId,
+        onCart: () {
+          _search.currentState?.close();
+          ShopCartScreen.open(context, widget.shopId);
+        },
+      ),
       // Search mode puts the field with Cancel in place of the search row and the
       // panel under it; the Header stays.
       body: ShopSearchField(
+        key: _search,
         shopId: widget.shopId,
         builder: (context, field, searching, search) => SingleChildScrollView(
           padding: EdgeInsets.only(

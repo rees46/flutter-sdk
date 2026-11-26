@@ -4,8 +4,17 @@ import 'package:rees46_sdk/rees46_sdk.dart';
 import 'package:rees46_sdk_example/demo_app.dart';
 import 'package:rees46_sdk_example/main_shop.dart';
 import 'package:rees46_sdk_example/shop/shop.dart';
+import 'package:rees46_sdk_example/shop/shop_cart.dart';
+import 'package:rees46_sdk_example/shop/shop_cart_store.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  // The shop's cart and favorites read the platform's storage: here, from memory.
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    ShopStores.reset();
+  });
+
   testWidgets('the shop-only demo opens the shop, without the tabs', (
     tester,
   ) async {
@@ -55,6 +64,33 @@ void main() {
     await tester.pump();
     expect(find.byType(PersonalizationInstantSearchField), findsNothing);
     expect(find.text('Shop'), findsOneWidget);
+    await _unmount(tester);
+  });
+
+  testWidgets('the Header\'s cart from the search mode leaves the mode first; '
+      'back finds home without it', (tester) async {
+    await tester.pumpWidget(const ShopApp());
+    await tester.tap(find.byType(PersonalizationInputField));
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(PersonalizationInstantSearchField), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel('Cart'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(ShopCartScreen), findsOneWidget);
+    expect(
+      FocusManager.instance.primaryFocus?.context
+          ?.findAncestorWidgetOfExactType<EditableText>(),
+      isNull,
+    );
+
+    expect(await tester.binding.handlePopRoute(), isTrue);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(ShopCartScreen), findsNothing);
+    expect(find.byType(PersonalizationInstantSearchField), findsNothing);
+    expect(find.byType(PersonalizationInputField), findsOneWidget);
     await _unmount(tester);
   });
 
