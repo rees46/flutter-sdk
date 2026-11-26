@@ -58,6 +58,7 @@ class PersonalizationCatalog extends StatelessWidget {
     this.onProductTap,
     this.emptyText,
     this.emptyActionText,
+    this.emptyIcon = false,
     this.onEmptyAction,
     this.loading = false,
     this.count,
@@ -90,6 +91,9 @@ class PersonalizationCatalog extends StatelessWidget {
   /// Кнопка под пустым состоянием — например, «повторить» после ошибки загрузки.
   /// `null` — без кнопки. На время загрузки прячется, как «загрузить ещё».
   final String? emptyActionText;
+
+  /// Лупа над текстом пустого состояния: выдача и категория без товаров. Над ошибкой её нет.
+  final bool emptyIcon;
   final VoidCallback? onEmptyAction;
   final bool loading;
   final PersonalizationCatalogCount? count;
@@ -159,7 +163,12 @@ class PersonalizationCatalog extends StatelessWidget {
     // Плитка идёт строками по две карточки, список — по одной.
     final int rows = grid ? (products.length + 1) ~/ 2 : products.length;
     final footer = <Widget>[
-      if (empty) PersonalizationEmptyState(message: emptyText!),
+      if (empty)
+        PersonalizationEmptyState(
+          message: emptyText!,
+          showIcon: emptyIcon,
+          iconBuilder: iconBuilder,
+        ),
       if (empty && (emptyActionText ?? '').isNotEmpty && !loading)
         _button(emptyActionText!, onEmptyAction),
       // Во фреймах с лоадером (296:3544, 299:6606) счётчика и кнопки нет — на время

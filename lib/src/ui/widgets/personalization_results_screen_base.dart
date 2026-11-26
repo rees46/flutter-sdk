@@ -873,6 +873,7 @@ abstract class PersonalizationResultsScreenState<
           ? errorText
           : (_answered ? widget.emptyText : null),
       emptyActionText: firstPageFailed ? retryText : null,
+      emptyIcon: !firstPageFailed,
       onEmptyAction: _retry,
       loading: _loading,
       count: _products.isEmpty

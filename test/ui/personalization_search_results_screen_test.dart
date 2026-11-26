@@ -273,6 +273,15 @@ void main() {
         'Something went wrong. Check your connection and try again.';
     expect(find.text(errorText), findsOneWidget);
     expect(find.text('No results for your request.'), findsNothing);
+    // No magnifier over an error: it is not an empty answer.
+    expect(
+      tester
+          .widget<PersonalizationEmptyState>(
+            find.byType(PersonalizationEmptyState),
+          )
+          .showIcon,
+      isFalse,
+    );
     expect(find.widgetWithText(PersonalizationButton, 'Retry'), findsOneWidget);
     expect(errors, hasLength(1));
     expect(_cards(), 0);

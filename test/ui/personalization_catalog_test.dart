@@ -253,6 +253,30 @@ void main() {
     );
   });
 
+  testWidgets('the empty state takes the magnifier only when asked', (
+    tester,
+  ) async {
+    for (final icon in [false, true]) {
+      await tester.pumpWidget(
+        _host(
+          PersonalizationCatalog(
+            products: const <PersonalizationProduct>[],
+            emptyText: 'Nothing found',
+            emptyIcon: icon,
+          ),
+        ),
+      );
+      expect(
+        tester
+            .widget<PersonalizationEmptyState>(
+              find.byType(PersonalizationEmptyState),
+            )
+            .showIcon,
+        icon,
+      );
+    }
+  });
+
   testWidgets('the rating shows only with showRating', (tester) async {
     Widget catalog({required bool showRating}) => _host(
       PersonalizationCatalog(

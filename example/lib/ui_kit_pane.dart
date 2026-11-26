@@ -1005,9 +1005,11 @@ final List<_Exhibit> _componentExhibits = [
     );
   }),
   _Exhibit(
-    'Empty State',
+    'Empty State — with the magnifier of empty results',
     (context) => const PersonalizationEmptyState(
       message: 'No results for your request.',
+      showIcon: true,
+      iconBuilder: _icon,
     ),
   ),
   _Exhibit('State — success with an action; neutral', (context) {
@@ -1242,6 +1244,7 @@ List<_Exhibit> _blockExhibits(String shopId) => [
       header: _SearchResultsTitleExhibit(count: 0),
       products: [],
       emptyText: 'No results for your request.',
+      emptyIcon: true,
       iconBuilder: _icon,
       // Inside the showcase's scroll: laid out whole, no scrolling of its own.
       scrollable: false,
