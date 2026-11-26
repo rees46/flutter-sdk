@@ -147,7 +147,7 @@ void main() {
     expect(
       tester
           .widget<ClipRRect>(
-            find.ancestor(of: _image, matching: find.byType(ClipRRect)),
+            find.descendant(of: _image, matching: find.byType(ClipRRect)),
           )
           .borderRadius,
       BorderRadius.circular(PersonalizationRadius.buttonSm),

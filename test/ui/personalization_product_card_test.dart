@@ -119,7 +119,7 @@ void main() {
       ]) {
         await tester.pumpWidget(kitHost(_card(type), brightness: brightness));
         final clip = tester.widget<ClipRRect>(
-          find.ancestor(of: _image, matching: find.byType(ClipRRect)).first,
+          find.descendant(of: _image, matching: find.byType(ClipRRect)).first,
         );
         expect(clip.borderRadius, BorderRadius.circular(radius));
 

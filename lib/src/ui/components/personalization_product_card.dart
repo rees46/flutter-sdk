@@ -107,9 +107,10 @@ class PersonalizationProductCard extends StatelessWidget {
     final theme = PersonalizationTheme.of(context);
     final colors = theme.colors;
     final metrics = _metrics[type]!;
-    final Widget picture = ClipRRect(
-      borderRadius: BorderRadius.circular(metrics.imageRadius(theme)),
-      child: PersonalizationProductImage(image: image, aspect: imageAspect),
+    final Widget picture = PersonalizationProductImage(
+      image: image,
+      aspect: imageAspect,
+      radius: metrics.imageRadius(theme),
     );
 
     TextStyle style(

@@ -18,9 +18,6 @@ class PersonalizationCardImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
-    child: ClipRRect(
-      borderRadius: BorderRadius.circular(radius),
-      child: PersonalizationProductImage(image: image),
-    ),
+    child: PersonalizationProductImage(image: image, radius: radius),
   );
 }
