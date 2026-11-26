@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/painting.dart';
@@ -20,8 +21,11 @@ class _FakeBackend implements ShopCartBackend {
       items.map((i) => '${i.id}x${i.quantity}@${i.price}').join(',');
 
   @override
-  Future<void> addToCart(TrackingItem item) async =>
-      calls.add('addToCart ${_items([item])}');
+  Future<void> addToCart(TrackingItem item, {TrackingSource? source}) async =>
+      calls.add(
+        'addToCart ${_items([item])}'
+        '${source == null ? '' : ' from ${source.code}'}',
+      );
 
   @override
   Future<void> syncCart(List<TrackingItem> items) async =>
@@ -585,6 +589,58 @@ void main() {
       expect(purchase!.total, 0.3);
       await settle();
       expect(backend.purchased!.orderPrice, 0.3);
+    });
+  });
+
+  group('a kit card while its info is on the way', () {
+    const card = PersonalizationProduct(
+      id: '284730',
+      name: 'AirPods 4',
+      price: '69 990 ₽',
+    );
+    const block = TrackingSource(
+      type: TrackingSourceType.dynamicBlock,
+      code: 'popular',
+    );
+
+    test('a repeat tap is ignored: one request, one unit; the source is the '
+        'tapped block\'s', () async {
+      final cart = store();
+      final answer = Completer<catalog.Product?>();
+      var requests = 0;
+      Future<catalog.Product?> info(String id) {
+        requests++;
+        return answer.future;
+      }
+
+      final first = cart.addCard(card, info, source: block);
+      final second = await cart.addCard(card, info, source: block);
+      expect(second, ShopCardAdd.pending);
+      answer.complete(_product('284730', price: 69990));
+      expect(await first, ShopCardAdd.added);
+      await settle();
+      expect(requests, 1);
+      expect(cart.lines.single.quantity, 1);
+      expect(backend.calls, ['addToCart 284730x1@69990.0 from popular']);
+
+      // Once it is in, the next tap adds again.
+      expect(
+        await cart.addCard(card, (id) async => null, source: block),
+        ShopCardAdd.added,
+      );
+      expect(cart.lines.single.quantity, 2);
+    });
+
+    test('a card without a price is not added', () async {
+      final cart = store();
+      expect(
+        await cart.addCard(
+          const PersonalizationProduct(id: '1', name: 'One', price: 'Soon'),
+          (id) async => null,
+        ),
+        ShopCardAdd.noPrice,
+      );
+      expect(cart.lines, isEmpty);
     });
   });
 }

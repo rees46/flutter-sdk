@@ -273,13 +273,25 @@ Future<ShopCartLine?> shopLineForCard(
   return ShopCartLine.fromCard(card);
 }
 
+/// How a kit card's "Add to cart" ended.
+enum ShopCardAdd {
+  /// The line is in the cart.
+  added,
+
+  /// Neither the product's info nor the card gave a price: nothing was added.
+  noPrice,
+
+  /// The same product is still on its way in: the repeat tap was ignored.
+  pending,
+}
+
 /// What "Select all" shows.
 enum ShopCartSelection { none, some, all }
 
 /// The SDK as the cart and the favorites use it: the tracking events, the server's
 /// cart and the product info. Tests give a fake one.
 abstract class ShopCartBackend {
-  Future<void> addToCart(TrackingItem item);
+  Future<void> addToCart(TrackingItem item, {TrackingSource? source});
   Future<void> syncCart(List<TrackingItem> items);
   Future<void> removeFromCart(String itemId);
   Future<void> purchase(PurchaseTrackingRequest request);
@@ -298,7 +310,8 @@ class SdkShopCartBackend implements ShopCartBackend {
   PersonalizationSdk get _sdk => REES46.getInstance(shopId);
 
   @override
-  Future<void> addToCart(TrackingItem item) => _sdk.tracking.addToCart(item);
+  Future<void> addToCart(TrackingItem item, {TrackingSource? source}) =>
+      _sdk.tracking.addToCart(item, source: source);
 
   @override
   Future<void> syncCart(List<TrackingItem> items) =>
@@ -391,6 +404,9 @@ class ShopCartStore extends ChangeNotifier {
   List<ShopCartLine> _lines = const <ShopCartLine>[];
   bool _restored = false;
 
+  /// Ids of kit cards whose product info is still on its way.
+  final Set<String> _pendingCards = <String>{};
+
   /// Done once the stored cart is read; never fails: a cart that cannot be read or
   /// kept still works for the session.
   late final Future<void> ready;
@@ -477,10 +493,33 @@ class ShopCartStore extends ChangeNotifier {
     _send('cart sync', () => backend.syncCart(items));
   }
 
-  /// Adds [product]: a new line starts selected with 1 and sends `addToCart`, a line
-  /// already there takes 1 more (up to [shopMaxQuantity]) and sends the cart sync. A
-  /// product without an id is not added.
-  Future<void> add(ShopCartLine product) async {
+  /// A kit card's "Add to cart": the line from the product's info, else from the card
+  /// (see [shopLineForCard]), added with the [source] of the tap that started it. A
+  /// repeat tap on the same product while its info is on the way is ignored.
+  Future<ShopCardAdd> addCard(
+    PersonalizationProduct card,
+    Future<catalog.Product?> Function(String id) productInfo, {
+    TrackingSource? source,
+  }) async {
+    if (!_pendingCards.add(card.id)) return ShopCardAdd.pending;
+    try {
+      final line = await shopLineForCard(card, productInfo);
+      if (line == null) {
+        debugPrint('Shop: ${card.id} has no price to add — "${card.price}"');
+        return ShopCardAdd.noPrice;
+      }
+      await add(line, source: source);
+      return ShopCardAdd.added;
+    } finally {
+      _pendingCards.remove(card.id);
+    }
+  }
+
+  /// Adds [product]: a new line starts selected with 1 and sends `addToCart` (with the
+  /// [source] when given, else the one the SDK remembers), a line already there takes
+  /// 1 more (up to [shopMaxQuantity]) and sends the cart sync. A product without an id
+  /// is not added.
+  Future<void> add(ShopCartLine product, {TrackingSource? source}) async {
     await ready;
     if (product.id.isEmpty) {
       debugPrint('Shop: a product without an id is not added');
@@ -494,6 +533,7 @@ class ShopCartStore extends ChangeNotifier {
         'add to cart',
         () => backend.addToCart(
           TrackingItem(id: line.id, quantity: 1, price: line.price),
+          source: source,
         ),
       );
     } else {

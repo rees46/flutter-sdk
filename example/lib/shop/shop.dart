@@ -44,28 +44,35 @@ void addToShopCart(BuildContext context, String shopId, ShopCartLine product) {
   ShopStores.cart(shopId).add(product);
 }
 
-/// "Add to cart" of a recommender card. The kit's card carries display texts only, and
-/// the cart needs the price as a number and the currency, so the product is asked for
-/// once; when it does not come, the card's texts make the line (see [shopLineForCard]).
-/// The toast shows once the line is in the cart.
+/// "Add to cart" of a card of the recommender block [blockCode]. The kit's card carries
+/// display texts only, and the cart needs the price as a number and the currency, so
+/// the product is asked for once; when it does not come, the card's texts make the
+/// line (see [ShopCartStore.addCard]). The event carries the block as its source, as
+/// at the tap. The toast shows once the line is in the cart, and only while the screen
+/// that asked is still the one on top.
 Future<void> addCardToShopCart(
   BuildContext context,
   String shopId,
-  PersonalizationProduct card,
-) async {
-  final line = await shopLineForCard(
+  PersonalizationProduct card, {
+  required String blockCode,
+}) async {
+  final result = await ShopStores.cart(shopId).addCard(
     card,
     REES46.getInstance(shopId).products.getInfo,
+    source: TrackingSource(
+      type: TrackingSourceType.dynamicBlock,
+      code: blockCode,
+    ),
   );
-  if (line == null) {
-    debugPrint('Shop: ${card.id} has no price to add — "${card.price}"');
-    if (context.mounted) {
+  if (!context.mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+  switch (result) {
+    case ShopCardAdd.added:
+      PersonalizationToast.show(context, 'Added to cart');
+    case ShopCardAdd.noPrice:
       PersonalizationToast.show(context, 'Could not add to cart');
-    }
-    return;
+    case ShopCardAdd.pending:
+      break;
   }
-  await ShopStores.cart(shopId).add(line);
-  if (context.mounted) PersonalizationToast.show(context, 'Added to cart');
 }
 
 /// The kit's Header of every shop screen: the shop's title and the cart with the

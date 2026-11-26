@@ -156,8 +156,12 @@ class _ShopProductScreenState extends State<ShopProductScreen> {
                   },
                   onProductTap: (item) =>
                       ShopProductScreen.open(context, widget.shopId, item.id),
-                  onProductAction: (item) =>
-                      addCardToShopCart(context, widget.shopId, item),
+                  onProductAction: (item) => addCardToShopCart(
+                    context,
+                    widget.shopId,
+                    item,
+                    blockCode: code,
+                  ),
                   iconBuilder: shopIcon,
                 ),
               ],

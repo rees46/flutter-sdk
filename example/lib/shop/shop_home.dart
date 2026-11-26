@@ -170,8 +170,12 @@ class _ShopPaneState extends State<ShopPane> {
           },
           onProductTap: (product) =>
               ShopProductScreen.open(context, shopId, product.id),
-          onProductAction: (product) =>
-              addCardToShopCart(context, shopId, product),
+          onProductAction: (product) => addCardToShopCart(
+            context,
+            shopId,
+            product,
+            blockCode: shopRecommenderCode,
+          ),
           iconBuilder: shopIcon,
         ),
         Padding(padding: side, child: _categoriesSection(context)),

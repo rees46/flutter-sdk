@@ -14,7 +14,7 @@ class _FakeBackend implements ShopCartBackend {
   final List<String> calls = <String>[];
 
   @override
-  Future<void> addToCart(TrackingItem item) async =>
+  Future<void> addToCart(TrackingItem item, {TrackingSource? source}) async =>
       calls.add('add ${item.id}');
   @override
   Future<void> syncCart(List<TrackingItem> items) async =>
