@@ -150,7 +150,8 @@ class _PersonalizationInstantSearchState
   void _onText() => setState(() {});
 
   Widget _removeIcon(BuildContext context, String asset) {
-    final color = PersonalizationTheme.of(context).colors.textPrimary;
+    // Крестик недавнего запроса — Text/Hint, как у тега Secondary в макете.
+    final color = PersonalizationTheme.of(context).colors.textHint;
     return widget.iconBuilder?.call(context, asset, 16, color) ??
         const SizedBox(width: 16, height: 16);
   }

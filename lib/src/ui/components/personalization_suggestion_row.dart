@@ -75,14 +75,24 @@ class PersonalizationSuggestionRow extends StatelessWidget {
             : CrossAxisAlignment.start,
         children: <Widget>[
           if (showImage) ...<Widget>[
-            SizedBox(
-              width: 40,
-              height: 40,
-              child: ColoredBox(
-                color: colors.neutral50,
-                child: image == null
-                    ? null
-                    : Image(image: image!, fit: BoxFit.cover),
+            // Картинка 40 со скруглением Button LG, как Image/Product photo в макете.
+            ClipRRect(
+              borderRadius: BorderRadius.circular(theme.radius.buttonLg),
+              child: SizedBox(
+                width: 40,
+                height: 40,
+                child: ColoredBox(
+                  color: colors.neutral50,
+                  child: image == null
+                      ? null
+                      : Image(
+                          image: image!,
+                          fit: BoxFit.cover,
+                          // Не загрузилась — остаётся заглушка.
+                          errorBuilder: (context, error, stackTrace) =>
+                              const SizedBox.shrink(),
+                        ),
+                ),
               ),
             ),
             const SizedBox(width: 10),
