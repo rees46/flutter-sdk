@@ -133,6 +133,9 @@ class _PersonalizationSearchResultsScreenState
   @override
   String get defaultTitle => widget.query;
 
+  @override
+  double get titleBottom => 8;
+
   /// Каждая новая выдача — новый поиск: фраза, фильтры, сортировка.
   @override
   void onNewResults(PersonalizationSdk sdk) {

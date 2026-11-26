@@ -445,4 +445,17 @@ void main() {
       'Retry',
     );
   });
+
+  testWidgets('the cards stand 24 under the title: its 8 and the 16 of the '
+      'grid', (tester) async {
+    await tester.pumpWidget(
+      _host(PersonalizationSearchResultsScreen(sdk: sdk, query: 'jacket')),
+    );
+    await tester.pump();
+    final title = tester.getRect(
+      find.byType(PersonalizationSearchResultsTitle),
+    );
+    final card = tester.getRect(find.byType(PersonalizationProductCard).first);
+    expect(card.top - title.bottom, 24);
+  });
 }
