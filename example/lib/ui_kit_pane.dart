@@ -820,16 +820,12 @@ final List<_Exhibit> _componentExhibits = [
   _Exhibit('Tag — primary with remove, secondary', (context) {
     return _Row(
       children: [
-        PersonalizationTag(
-          label: 'Nike',
-          onRemove: () {},
-          removeIconBuilder: _removeIcon,
-        ),
+        PersonalizationTag(label: 'Nike', onRemove: () {}, iconBuilder: _icon),
         PersonalizationTag(
           label: 'Size 42',
           view: PersonalizationTagView.secondary,
           onRemove: () {},
-          removeIconBuilder: _removeIcon,
+          iconBuilder: _icon,
         ),
         const PersonalizationTag(
           label: 'Running',
@@ -2656,15 +2652,6 @@ Widget _icon(BuildContext context, String asset, double size, Color color) {
     width: size,
     height: size,
     colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
-  );
-}
-
-Widget _removeIcon(BuildContext context, String asset) {
-  return _icon(
-    context,
-    asset,
-    16,
-    PersonalizationTheme.of(context).colors.textPrimary,
   );
 }
 
