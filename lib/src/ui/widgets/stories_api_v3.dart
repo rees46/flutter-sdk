@@ -60,8 +60,8 @@ class StoriesV3Exception implements Exception {
 /// Сторис V2 на API v3 — из Dart, без нативного SDK: `dart:io` и `did` через мост.
 ///
 /// Включается хостом: своим у `PersonalizationStoriesV3` над блоком, `show` или
-/// просмотром или у `PersonalizationStoriesV3.handleLink` (их `apiV3Domain`), без него —
-/// глобальным [domain] (`PersonalizationStoriesV3.apiV3Domain`); см. [host]. Нет
+/// просмотром или у `PersonalizationStories.handleLink` (их `apiV3Domain`), без него —
+/// глобальным [domain] (`PersonalizationStories.apiV3Domain`); см. [host]. Нет
 /// хоста — лента и события идут по-старому, через мост (`stories/{code}`,
 /// `track/stories`). Есть — все запросы V2 этого блока идут на `https://{host}`:
 /// - лента — `GET /api/v3/storefront/stories/{code}`;
@@ -264,12 +264,30 @@ abstract final class StoriesApiV3 {
         if (id.testMode) 'testmode': 'true',
       };
 
-  /// Лента блока [code] с хоста [host].
+  /// Сколько лента ждёт отправки событий своего блока ([feed]).
+  static const Duration pendingEventsWait = Duration(seconds: 3);
+
+  /// События, которые ещё отправляются, по блоку (`{host}/{code}`).
+  static final Map<String, Set<Future<void>>> _pending =
+      <String, Set<Future<void>>>{};
+
+  /// Лента блока [code] с хоста [host]. Сначала — не дольше [pendingEventsWait] — ждёт
+  /// событий этого блока, которые ещё отправляются: правила блока («Просмотрен слайд
+  /// сторис») считаются по ним, и `show` сразу после досмотра не должен получить ленту
+  /// без учёта последнего `view`.
   static Future<StoriesBlock> feed(
     PersonalizationSdk sdk,
     String host,
     String code,
   ) async {
+    final pending = _pending['$host/$code'];
+    if (pending != null && pending.isNotEmpty) {
+      try {
+        await Future.wait(pending.toList()).timeout(pendingEventsWait);
+      } on TimeoutException {
+        // Сеть не ответила — лента не ждёт дольше.
+      }
+    }
     final id = await identity(sdk);
     final response = await send(
       'GET',
@@ -312,8 +330,35 @@ abstract final class StoriesApiV3 {
     required StoriesV3Event event,
     required String storyId,
     required String slideId,
+  }) {
+    if (code.isEmpty || storyId.isEmpty || slideId.isEmpty) {
+      return Future<void>.value();
+    }
+    final key = '$host/$code';
+    final sent = _track(
+      sdk,
+      host,
+      code: code,
+      event: event,
+      storyId: storyId,
+      slideId: slideId,
+    );
+    (_pending[key] ??= <Future<void>>{}).add(sent);
+    return sent.whenComplete(() {
+      final pending = _pending[key];
+      pending?.remove(sent);
+      if (pending != null && pending.isEmpty) _pending.remove(key);
+    });
+  }
+
+  static Future<void> _track(
+    PersonalizationSdk sdk,
+    String host, {
+    required String code,
+    required StoriesV3Event event,
+    required String storyId,
+    required String slideId,
   }) async {
-    if (code.isEmpty || storyId.isEmpty || slideId.isEmpty) return;
     if (event == StoriesV3Event.view || event == StoriesV3Event.click) {
       sdk.tracking.setSource(
         TrackingSource(type: TrackingSourceType.stories, code: code),

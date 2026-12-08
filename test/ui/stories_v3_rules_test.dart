@@ -12,7 +12,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rees46_sdk/rees46_sdk.dart';
 import 'package:rees46_sdk/src/pigeon/personalization_api.g.dart' as pigeon;
 import 'package:rees46_sdk/src/ui/widgets/stories_api_v3.dart';
-import 'package:rees46_sdk/src/v3/personalization_v3.dart';
 import 'package:rees46_sdk/src/ui/widgets/stories_seen_store.dart';
 import 'package:rees46_sdk/src/ui/widgets/stories_slide_view.dart';
 import 'package:rees46_sdk/src/ui/widgets/stories_sound.dart';

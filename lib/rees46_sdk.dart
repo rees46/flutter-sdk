@@ -60,3 +60,5 @@ export 'src/models/values.dart'
         reviewStateFromWire;
 // The UI kit: tokens, the theme, components and the widgets with SDK data.
 export 'src/ui/personalization_ui.dart';
+// Stories over API v3 (the feed, links, "Share", polls) and popups of the new builder.
+export 'src/v3/personalization_v3.dart';

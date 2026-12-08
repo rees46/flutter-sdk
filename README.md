@@ -374,6 +374,33 @@ A shop's own `onPopup` wins over `REES46.onPopup`. Show or report a popup throug
 the handle of its shop, as above: `presentPopup` and `tracking.popupShown` count it
 for the shop they are called on.
 
+## Stories over API v3 and links
+
+The stories feed of API v3 — the block rules ("Story slide viewed"), slide polls,
+"Share" and links to stories — is on once the app sets the host of the API, the
+REES46 dashboard's or its own:
+
+```dart
+PersonalizationStories.apiV3Domain = PersonalizationStories.defaultApiV3Domain; // app.rees46.ru
+```
+
+Without it the blocks, `PersonalizationStories.show` and the links keep the old feed.
+A subtree may take a host of its own with `PersonalizationStoriesV3(apiV3Domain: …)`.
+
+Open a stories link — `https://<site>/?r46_stories=<code>&r46_story=<id>&r46_slide=<id>`
+— from the app's Universal Links / App Links handler, the link of a cold start too:
+
+```dart
+void onLink(BuildContext context, String url) {
+  if (PersonalizationStories.handleLink(context, url)) return; // a stories link
+  // … other links of the app
+}
+```
+
+`handleLink` returns `false` for other links (and without the API v3 host); for a
+stories link it returns `true`, waits for the SDK, loads the campaign and opens it at
+the link's slide; failures go to `onError`.
+
 ## UI theme
 
 The SDK's UI (popups, for now) is drawn in the REES46 design. Set your brand once, in

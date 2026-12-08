@@ -5,11 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:rees46_sdk/rees46_sdk.dart';
-// v3 (popups of the new builder, stories over API v3) is not public API; its gate is
-// lifted when v3 goes public. The example reaches it directly, which the analyzer
-// flags as an implementation import on purpose.
-// ignore: implementation_imports
-import 'package:rees46_sdk/src/v3/personalization_v3.dart';
 
 import 'app_theme_mode.dart';
 import 'demo_app.dart';
@@ -804,7 +799,7 @@ bool openStoriesLink(
   BuildContext context,
   String url, {
   required String shopId,
-}) => PersonalizationStoriesV3.handleLink(
+}) => PersonalizationStories.handleLink(
   context,
   url,
   shopId: shopId,
@@ -872,7 +867,7 @@ List<_Exhibit> _storyExhibits(String shopId) => [
   ),
   _Exhibit(
     'Stories link — paste a "Share" link (https:// or $demoLinkScheme://) and open '
-    'it with PersonalizationStoriesV3.handleLink; "Sample link" fills in campaign 40 '
+    'it with PersonalizationStories.handleLink; "Sample link" fills in campaign 40 '
     'from its second slide. Links in the $demoLinkScheme:// scheme open the app '
     'too; App Links / Universal Links are not set up',
     (context) => _StoriesLinkExhibit(shopId: shopId),
@@ -2183,7 +2178,7 @@ extension on PersonalizationProduct {
   }
 }
 
-/// A "Share" link field: [PersonalizationStoriesV3.handleLink] opens the campaign of the
+/// A "Share" link field: [PersonalizationStories.handleLink] opens the campaign of the
 /// link over API v3 ([demoStoriesApiV3Domain]); `false` — not a stories link.
 class _StoriesLinkExhibit extends StatefulWidget {
   const _StoriesLinkExhibit({required this.shopId});

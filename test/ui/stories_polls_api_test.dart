@@ -7,9 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rees46_sdk/rees46_sdk.dart';
 import 'package:rees46_sdk/src/core/native_events.dart';
 import 'package:rees46_sdk/src/pigeon/personalization_api.g.dart' as pigeon;
-import 'package:rees46_sdk/src/popups_v3/popups_v3.dart';
 import 'package:rees46_sdk/src/popups_v3/popups_v3_hooks.dart';
-import 'package:rees46_sdk/src/stories/stories_response.dart';
 import 'package:rees46_sdk/src/ui/widgets/stories_api_v3.dart';
 import 'package:rees46_sdk/src/ui/widgets/stories_polls_api.dart';
 

@@ -20,7 +20,7 @@ class StoryPollReply {
 /// пишет сам транспорт (карточка не пишет).
 ///
 /// По умолчанию — [StoriesPollsApi] (HTTP API v3). Тесты и офлайн-демо подменяют его у
-/// `PersonalizationStoriesV3` и `PersonalizationStoriesV3.handleLink` (`pollsTransport`).
+/// `PersonalizationStoriesV3` и `PersonalizationStories.handleLink` (`pollsTransport`).
 abstract interface class StoryPollsTransport {
   /// Ответ мини-опроса [code]. [body] — `{option_ids | text}` и источник ответа
   /// ([storyPollAnswerBody]); `shop_id`, `did`, `sid`, `stream` и `testmode` добавляет

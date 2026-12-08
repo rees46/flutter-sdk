@@ -315,11 +315,128 @@ class PersonalizationStories extends StatefulWidget {
     );
   }
 
+  /// Хост API v3 по умолчанию — ЛК REES46; свой домен ЛК — вместо него.
+  static const String defaultApiV3Domain = 'app.rees46.ru';
+
+  /// Лента сторис API v3 для всего приложения: хост API v3 без схемы, например
+  /// [defaultApiV3Domain] или свой домен ЛК. Задан — блоки, [show] и [handleLink] без
+  /// своего хоста (`PersonalizationStoriesV3` над ними) берут ленту, кампании по ссылке и
+  /// события с `https://{apiV3Domain}`, как веб-SDK с `api_version: 3`: работают правила
+  /// блока, опросы слайдов, «Поделиться» и ссылки. `null` (по умолчанию) — старая лента
+  /// `stories/{code}` и трекинг через нативный SDK, всё по-старому.
+  static String? get apiV3Domain => StoriesApiV3.domain;
+  static set apiV3Domain(String? value) => StoriesApiV3.domain = value;
+
+  /// Открыть сторис по ссылке «Поделиться» [url]:
+  /// `https://<сайт>/<путь>?r46_stories=<code>&r46_story=<id>[&r46_slide=<id>]` — из
+  /// обработчика Universal Links / App Links приложения, и при холодном старте.
+  ///
+  /// `false` — не ссылка сторис или лента API v3 выключена (нет ни [apiV3Domain]
+  /// параметра, ни глобального [PersonalizationStories.apiV3Domain]): ничего не делает.
+  /// `true` — дальше асинхронно: дождаться SDK (как [show]), загрузить кампанию ссылки
+  /// (`/story/{id}` API v3), закрыть открытый просмотр и открыть свой — с первой сторис
+  /// ответа. Слайд ссылки (`r46_slide`), если он есть в ответе, иначе `start_position`, —
+  /// только слайд её первого открытия: дальше она открывается, как любая сторис API v3, —
+  /// где остановились; показать с него нечего — она досмотрена и открывается следующая, а
+  /// пустой просмотр не открывается. Один раз — событие `shared_open` со слайдом, с
+  /// которого её открыли (досмотрена сразу — с первым). Ошибка, 404, пустой ответ или
+  /// дольше 15 с — [onError], ничего не показывается, событий нет. Та же ссылка, пока
+  /// прежняя грузится или её просмотр открыт, — ничего, но `true`. Тексты, колбэки и
+  /// [controller] — как у [show], остальное — как у `PersonalizationStoriesV3`.
+  static bool handleLink(
+    BuildContext context,
+    String url, {
+    PersonalizationSdk? sdk,
+    String? shopId,
+    PersonalizationStoriesController? controller,
+    ValueChanged<String>? onLinkClick,
+    ValueChanged<StoryProduct>? onProductClick,
+    ValueChanged<String>? onPromoCopied,
+    ValueChanged<Object>? onError,
+    String promoCopiedText = 'Copied',
+    String promoCaption = 'Promo code',
+    String productButtonText = 'More info',
+    String showProductsText = 'Used products',
+    String hideProductsText = 'Hide products',
+    String retryText = 'Retry',
+    String closeLabel = 'Close',
+    String shareLabel = 'Share',
+    String soundOnLabel = 'Sound on',
+    String soundOffLabel = 'Sound off',
+    PersonalizationStoryImageProvider? imageProvider,
+    Widget Function(
+      BuildContext context,
+      String asset,
+      double size,
+      Color color,
+    )?
+    iconBuilder,
+    String Function(String url)? shareUrlTransform,
+    StoryPollsTransport? pollsTransport,
+    String pollReanswerText = 'Answer again',
+    String pollSubmitText = 'Send',
+    String pollErrorText = 'Failed to send the answer. Please try again',
+    String? apiV3Domain,
+  }) {
+    final link = parseStoriesShareLink(url);
+    if (link == null) return false;
+    // Хост — сейчас: дальше ссылка идёт на него, даже если глобальный поменяют.
+    final host = StoriesApiV3.host(apiV3Domain);
+    if (host == null) {
+      debugPrint('PersonalizationStories.handleLink: links need apiV3Domain');
+      return false;
+    }
+    if (_linkBusy(link.key)) return true;
+    _openLinks[link.key] = null;
+    // Носитель текстов и колбэков для просмотра, как у show; в дерево не вставляется.
+    final config = PersonalizationStories(
+      code: link.code,
+      onLinkClick: onLinkClick,
+      onProductClick: onProductClick,
+      onPromoCopied: onPromoCopied,
+      promoCopiedText: promoCopiedText,
+      promoCaption: promoCaption,
+      productButtonText: productButtonText,
+      showProductsText: showProductsText,
+      hideProductsText: hideProductsText,
+      retryText: retryText,
+      closeLabel: closeLabel,
+      soundOnLabel: soundOnLabel,
+      soundOffLabel: soundOffLabel,
+      imageProvider: imageProvider,
+      iconBuilder: iconBuilder,
+    );
+    final v3 = StoriesV3Options(
+      apiV3Domain: host,
+      shareLabel: shareLabel,
+      shareUrlTransform: shareUrlTransform,
+      pollsTransport: pollsTransport,
+      pollTexts: StoryPollTexts(
+        reanswer: pollReanswerText,
+        error: pollErrorText,
+        submit: pollSubmitText,
+      ),
+    );
+    unawaited(
+      _openLink(
+        context,
+        link,
+        config: config,
+        v3: v3,
+        sdk: sdk,
+        shopId: shopId,
+        controller: controller,
+        onError: onError,
+      ).whenComplete(() => _openLinks.remove(link.key)),
+    );
+    return true;
+  }
+
   @override
   State<PersonalizationStories> createState() => _PersonalizationStoriesState();
 }
 
-/// Ссылки [PersonalizationStoriesV3.handleLink], которые грузятся (`null`) или открыты
+/// Ссылки [PersonalizationStories.handleLink], которые грузятся (`null`) или открыты
 /// (маршрут просмотра): повтор той же ссылки в это время ничего не делает.
 final Map<String, Route<void>?> _openLinks = <String, Route<void>?>{};
 
@@ -374,7 +491,7 @@ Future<void> _openLink(
       throw StateError('stories link ${link.key} has no stories');
     }
   } catch (error) {
-    debugPrint('PersonalizationStoriesV3.handleLink: ${link.key} — $error');
+    debugPrint('PersonalizationStories.handleLink: ${link.key} — $error');
     onError?.call(error);
     return;
   }
