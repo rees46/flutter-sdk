@@ -5,6 +5,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
+import '../events/sdk_events.dart';
 import '../personalization_sdk.dart';
 import '../popups/popup_presenter.dart';
 import '../models/values.dart';
@@ -684,6 +685,13 @@ class PopupsV3Engine {
 
   /// Событие [event] попапа [popup] — «выстрелил и забыл».
   void sendEvent(PopupV3 popup, PopupV3Event event, {String? channel}) {
+    // Слушателям событий SDK — сразу, как в вебе: событие о посетителе, не о сервере.
+    emitSdkEvent(
+      source: SdkEventSource.popup,
+      type: event.wire,
+      campaignId: popup.id,
+      params: <String, Object?>{'channel': channel},
+    );
     unawaited(() async {
       try {
         final identity = await platform.identity();

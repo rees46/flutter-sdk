@@ -401,6 +401,35 @@ void onLink(BuildContext context, String url) {
 stories link it returns `true`, waits for the SDK, loads the campaign and opens it at
 the link's slide; failures go to `onError`.
 
+## SDK events for analytics
+
+The SDK hands every event of stories and popups to the app's listeners — to forward
+them to its analytics, AppMetrica for example. The format and the names are the web
+SDK's and the other mobile SDKs':
+
+```json
+{"source": "stories", "type": "slide_view", "block_id": "a1b2c3", "campaign_id": 5, "slide_id": 101, "params": {}}
+```
+
+```dart
+final off = REES46.addEventListener(
+  (event) => AppMetrica.reportEventWithMap(
+    'r46_${event.source.wire}_${event.type}',
+    event.toJson(),
+  ),
+  source: SdkEventSource.stories, // null — all sources
+);
+// …
+off(); // or REES46.removeEventListener(listener, source: …)
+
+REES46.events(SdkEventSource.popup).listen(print); // the same as a stream
+```
+
+The same listener of the same source is added once; an exception it throws is logged
+and breaks nothing; listening may start before the init. The event and its `params`
+are read-only. `params.text` and `params.comment` of `widget_answer` are the
+visitor's free input and may hold personal data.
+
 ## UI theme
 
 The SDK's UI (popups, for now) is drawn in the REES46 design. Set your brand once, in

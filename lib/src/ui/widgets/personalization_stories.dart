@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../../events/sdk_events.dart';
 import '../../multi_instance/rees46.dart';
 import '../../multi_instance/sdk_exceptions.dart';
 import '../../personalization_sdk.dart';
@@ -509,6 +510,14 @@ Future<void> _openLink(
   void sharedOpen([StorySlide? shown]) {
     if (opened) return;
     opened = true;
+    final slide = shown ?? story.slides[StoriesServerProgress.startOf(story)];
+    emitSdkEvent(
+      source: SdkEventSource.stories,
+      type: storiesEventType('shared_open'),
+      blockId: link.code,
+      campaignId: story.id,
+      slideId: slide.id,
+    );
     unawaited(
       StoriesApiV3.track(
         resolved,
@@ -516,8 +525,7 @@ Future<void> _openLink(
         code: link.code,
         event: StoriesV3Event.sharedOpen,
         storyId: story.id,
-        slideId:
-            (shown ?? story.slides[StoriesServerProgress.startOf(story)]).id,
+        slideId: slide.id,
       ),
     );
   }

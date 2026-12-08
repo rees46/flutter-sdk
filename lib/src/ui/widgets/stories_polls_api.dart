@@ -1,6 +1,8 @@
 import '../../core/sdk_logs.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../events/sdk_events.dart';
+
 import '../../personalization_sdk.dart';
 import '../../stories/stories_response.dart';
 import 'stories_api_v3.dart';
@@ -172,4 +174,58 @@ class StoriesPollsApi implements StoryPollsTransport {
     },
     ...body,
   };
+}
+
+/// Транспорт опросов, который отдаёт принятые сервером ответы слушателям событий SDK —
+/// `widget_answer` блока [code], как `withAnswerEvents` веба: мини-опрос — `option_ids`
+/// или `text`, шкала — `rate` и `comment`; кампания и слайд — источник ответа из тела
+/// ([storyPollSource]). Ответ с ошибкой не отдаётся: посетитель отправит его снова.
+class StoryPollAnswerEvents implements StoryPollsTransport {
+  StoryPollAnswerEvents(this.transport, {required this.code});
+
+  /// Куда уходят ответы на самом деле.
+  final StoryPollsTransport transport;
+
+  /// Код блока сторис.
+  final String code;
+
+  @override
+  Future<StoryPollReply> answerMiniPoll(
+    String code,
+    Map<String, Object> body,
+  ) async {
+    final reply = await transport.answerMiniPoll(code, body);
+    _emit(body, <String, Object?>{
+      'widget_type': 'mini_poll',
+      'widget_code': code,
+      'option_ids': body['option_ids'],
+      'text': body['text'],
+    });
+    return reply;
+  }
+
+  @override
+  Future<StoryPollReply> review(
+    StoryPollType kind,
+    Map<String, Object> body,
+  ) async {
+    final reply = await transport.review(kind, body);
+    _emit(body, <String, Object?>{
+      'widget_type': kind.wire,
+      'widget_code': '${body['category'] ?? body['campaign'] ?? ''}',
+      'rate': body['rate'],
+      'comment': body['comment'],
+    });
+    return reply;
+  }
+
+  void _emit(Map<String, Object> body, Map<String, Object?> params) =>
+      emitSdkEvent(
+        source: SdkEventSource.stories,
+        type: 'widget_answer',
+        blockId: code,
+        campaignId: body['source_id'],
+        slideId: body['source_item_id'],
+        params: params,
+      );
 }

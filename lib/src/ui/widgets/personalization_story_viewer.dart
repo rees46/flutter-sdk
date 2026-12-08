@@ -6,6 +6,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../events/sdk_events.dart';
 import '../../personalization_sdk.dart';
 import '../../stories/stories_response.dart';
 import 'stories_api_v3.dart';
@@ -513,6 +514,7 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
       if (!_playback.serverStart) {
         StoriesSeenStore.instance.mark(sdk, story.id, slide.id);
       }
+      _emit('view', story, slide);
       if (_v3Code != null) {
         _trackV3(StoriesV3Event.view, story, slide);
       } else if (storyTrackableId(story.id) && storyTrackableId(slide.id)) {
@@ -532,10 +534,18 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
     });
   }
 
-  void _clicked() {
+  /// `click` слайда: [url] — ссылка, по которой идёт переход, [productId] — товар;
+  /// слушателям событий SDK — с ними.
+  void _clicked({String? url, String? productId}) {
     final sdk = widget.sdk;
     final story = _playback.story;
     final slide = _playback.slide;
+    if (sdk != null) {
+      _emit('click', story, slide, <String, Object?>{
+        'url': url,
+        'product_id': productId,
+      });
+    }
     if (sdk != null && _v3Code != null) {
       return _trackV3(StoriesV3Event.click, story, slide);
     }
@@ -568,6 +578,22 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
     return code == null || code.isEmpty ? null : code;
   }
 
+  /// Событие [event] (внутреннее имя API) слайда [slide] — слушателям событий SDK
+  /// (`REES46.addEventListener`), с любой лентой, как в вебе.
+  void _emit(
+    String event,
+    Story story,
+    StorySlide slide, [
+    Map<String, Object?> params = const <String, Object?>{},
+  ]) => emitSdkEvent(
+    source: SdkEventSource.stories,
+    type: storiesEventType(event),
+    blockId: widget.code,
+    campaignId: story.id,
+    slideId: slide.id,
+    params: params,
+  );
+
   void _trackV3(StoriesV3Event event, Story story, StorySlide slide) {
     final sdk = widget.sdk;
     final code = _v3Code;
@@ -599,6 +625,20 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
   // просмотра; без транспорта, API v3 или [PersonalizationStoryViewer.sdk] — `null`,
   // опросы не рисуются.
   StoryPollsTransport? get _polls {
+    final transport = _pollsTransport;
+    if (transport == null) return null;
+    // Принятые сервером ответы — слушателям событий SDK (`widget_answer`).
+    final events = _pollsEvents;
+    if (events != null && events.transport == transport) return events;
+    return _pollsEvents = StoryPollAnswerEvents(
+      transport,
+      code: widget.code ?? '',
+    );
+  }
+
+  StoryPollAnswerEvents? _pollsEvents;
+
+  StoryPollsTransport? get _pollsTransport {
     final own = _v3?.pollsTransport;
     if (own != null) return own;
     final host = _v3Host;
@@ -616,6 +656,7 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
     if (sdk == null || _sharing || _closing) return;
     _sharing = true;
     _setPaused(StoriesPauseReason.share, true);
+    _emit('share', _playback.story, _playback.slide);
     _trackV3(StoriesV3Event.share, _playback.story, _playback.slide);
     sdk
         .shareUrl(_shareLink(url), anchor)
@@ -895,22 +936,26 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
   /// медиа-слайде — только `click`: просмотр остаётся открытым. У новой ленты, как в
   /// вебе, кнопка без ссылки — только `click` и на товарном слайде.
   void _button(StoryButtonElement button) {
-    _clicked();
     final product = storyProductElement(_playback.slide)?.item;
     final own = storyButtonLink(button);
+    final goes = own.isEmpty && product != null && !_byType ? product : null;
+    _clicked(
+      url: own.isNotEmpty || goes == null ? own : storyProductLink(goes),
+      productId: goes?.id,
+    );
     if (own.isNotEmpty) return _closeThen(() => _openLink(own));
-    if (product != null && !_byType) _closeThen(() => _goTo(product));
+    if (goes != null) _closeThen(() => _goTo(goes));
   }
 
   /// Шапка слайда новой ленты: `click`, потом её ссылка, если она есть.
   void _header(StoryHeaderElement header) {
-    _clicked();
     final link = storyHeaderLink(header);
+    _clicked(url: link);
     if (link.isNotEmpty) _closeThen(() => _openLink(link));
   }
 
   void _product(StoryProduct product) {
-    _clicked();
+    _clicked(url: storyProductLink(product), productId: product.id);
     _closeThen(() => _goTo(product));
   }
 

@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rees46_sdk/rees46_sdk.dart';
+import 'package:rees46_sdk/src/events/sdk_events.dart';
 import 'package:rees46_sdk/src/popups_v3/popups_v3_engine.dart';
-import 'package:rees46_sdk/src/ui/components/personalization_product.dart';
 
 import 'fixtures.dart';
 import 'harness.dart';
@@ -265,5 +266,38 @@ void main() {
     await pumpEventQueue();
     expect(shown.harness.server.events, <String>['9101:show', '9101:close']);
     expect(shown.harness.engine.openIds, isEmpty);
+  });
+
+  test('the listeners of SDK events get every event of the popup', () async {
+    final got = <SdkEvent>[];
+    final off = REES46.addEventListener(got.add, source: SdkEventSource.popup);
+    addTearDown(SdkEvents.debugReset);
+    final shown = await _shown('element-email-collector.json');
+    await shown.actions.subscribeEmail(
+      email: 'demo+flutter@rees46.test',
+      consentFields: const <String>['email_bulk'],
+    );
+    shown.harness.presenter.close(9106);
+    await pumpEventQueue();
+    expect(
+      got.map((event) => '${event.campaignId}:${event.type}'),
+      shown.harness.server.events,
+    );
+    expect(got.map((event) => event.type), <String>[
+      'show',
+      'subscribe',
+      'submit',
+      'close',
+    ]);
+    expect(got.every((event) => event.campaignId == 9106), isTrue);
+    expect(got.every((event) => event.blockId == null), isTrue);
+    expect(got.every((event) => event.slideId == null), isTrue);
+    // `channel` only with `subscribe`.
+    expect(got[1].params, <String, Object>{'channel': 'email'});
+    expect(
+      got.where((event) => event.type != 'subscribe').map((e) => e.params),
+      everyElement(isEmpty),
+    );
+    off();
   });
 }
