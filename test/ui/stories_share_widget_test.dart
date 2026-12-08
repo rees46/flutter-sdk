@@ -140,6 +140,15 @@ class _FakeHostApi extends pigeon.PersonalizationHostApi {
   }
 }
 
+/// Events of the player that this file does not follow: preview_click, view_time,
+/// complete, close.
+const Set<String> _playerEvents = <String>{
+  'preview_click',
+  'view_time',
+  'complete',
+  'close',
+};
+
 /// API v3 in memory: GET answers [answer], POST is an event.
 class _Server {
   _Server(this.answer);
@@ -161,8 +170,13 @@ class _Server {
       expect(uri.path, '/api/v3/storefront/stories/$_code/events');
       expect(event['shop_id'], 'shop');
       expect(event['did'], 'did-1');
-      events.add('${event['event']} ${event['story_id']}/${event['slide_id']}');
-      bodies.add(event);
+      // The player's own events (DEV-4921) are tested in stories_events_test.dart.
+      if (!_playerEvents.contains(event['event'])) {
+        events.add(
+          '${event['event']} ${event['story_id']}/${event['slide_id']}',
+        );
+        bodies.add(event);
+      }
       return (status: 200, body: '{"status":"success"}');
     }
     gets.add('${uri.path}?${uri.query}');

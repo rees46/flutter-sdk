@@ -46,6 +46,24 @@ class PersonalizationStoriesController {
   /// Открыть сторис с id [storyId] — как [open]; нет такой — ничего.
   Future<void> openStory(String storyId) => _request(storyId: storyId);
 
+  /// Сторис открытого просмотра на экране; `null` — просмотр закрыт или слайд ещё не
+  /// показан.
+  Story? get currentStory => _session?.current?.story;
+
+  /// Реакция посетителя на сторис открытого просмотра ([currentStory]), как кнопки
+  /// плеера веба: [StoryReaction.like], [StoryReaction.dislike] или `null` — снять.
+  /// Меняет [Story.reaction] этой сторис сразу и отправляет `like` / `dislike` /
+  /// `unlike` со слайдом на экране (на сервер — с лентой API v3; слушателям событий
+  /// SDK — всегда). Future завершается, когда событие ушло; без просмотра — ничего.
+  Future<void> setReaction(StoryReaction? reaction) =>
+      _session?.react(reaction) ?? Future<void>.value();
+
+  /// Добавить сторис открытого просмотра в избранное посетителя ([favorite] `true`) или
+  /// убрать: меняет [Story.favorite] сразу и отправляет `favorite` / `unfavorite` со
+  /// слайдом на экране, как [setReaction]; без просмотра — ничего.
+  Future<void> setFavorite(bool favorite) =>
+      _session?.save(favorite) ?? Future<void>.value();
+
   /// Остановить открытый просмотр; без него — ничего.
   void pause() {
     if (_session != null) _paused.value = true;
@@ -89,8 +107,12 @@ class PersonalizationStoriesController {
     queued?.done.complete();
   }
 
-  _StoriesSession _begin(List<Story> stories) =>
-      _session = _StoriesSession(stories);
+  _StoriesSession _begin(
+    List<Story> stories, {
+    PersonalizationSdk? sdk,
+    String? host,
+    String code = '',
+  }) => _session = _StoriesSession(stories, sdk: sdk, host: host, code: code);
 
   void _end(_StoriesSession session) {
     session.end();
@@ -111,9 +133,53 @@ class _QueuedOpen {
 
 /// Открытый просмотр: его сторис, просьбы перелистнуть и конец.
 class _StoriesSession {
-  _StoriesSession(this.stories);
+  _StoriesSession(this.stories, {this.sdk, this.host, this.code = ''});
 
   final List<Story> stories;
+
+  /// Куда слать события реакций: SDK, хост API v3 (`null` — только слушателям) и блок.
+  final PersonalizationSdk? sdk;
+  final String? host;
+  final String code;
+
+  /// Сторис и слайд на экране.
+  ({Story story, StorySlide slide})? current;
+
+  void shown(Story story, int slide) =>
+      current = (story: story, slide: story.slides[slide]);
+
+  Future<void> react(StoryReaction? reaction) {
+    final shown = current;
+    if (shown == null) return Future<void>.value();
+    setStoryReaction(shown.story, reaction);
+    return _report(switch (reaction) {
+      StoryReaction.like => StoriesV3Event.like,
+      StoryReaction.dislike => StoriesV3Event.dislike,
+      null => StoriesV3Event.unlike,
+    }, shown);
+  }
+
+  Future<void> save(bool favorite) {
+    final shown = current;
+    if (shown == null) return Future<void>.value();
+    setStoryFavorite(shown.story, favorite);
+    return _report(
+      favorite ? StoriesV3Event.favorite : StoriesV3Event.unfavorite,
+      shown,
+    );
+  }
+
+  Future<void> _report(
+    StoriesV3Event event,
+    ({Story story, StorySlide slide}) shown,
+  ) => StoriesApiV3.report(
+    sdk,
+    host,
+    code: code,
+    event: event,
+    storyId: shown.story.id,
+    slideId: shown.slide.id,
+  );
 
   /// Индексы сторис, на которые перелистнуть. Не broadcast: просьба до первой сборки
   /// просмотра ждёт его подписки.
@@ -313,6 +379,7 @@ class PersonalizationStories extends StatefulWidget {
       stories: stories,
       index: index < 0 ? 0 : index,
       controller: controller,
+      previewClick: true,
     );
   }
 
@@ -566,10 +633,12 @@ Future<bool> _present(
   PersonalizationStoriesController? controller,
   void Function(Story story, int slideIndex)? onSlideShown,
   ValueChanged<Route<void>>? onRoute,
+  bool previewClick = false,
 }) async {
   var start = index;
   var slide = initialSlide;
-  if (StoriesApiV3.host(v3?.apiV3Domain) != null) {
+  final host = StoriesApiV3.host(v3?.apiV3Domain);
+  if (host != null) {
     // Как в вебе: сторис, которую показать нечем, досмотрена — просмотрена, открывается
     // следующая; после последней пустой просмотр не открывается.
     final story = stories[index];
@@ -584,19 +653,46 @@ Future<bool> _present(
     if (opened == null) return false;
     start = opened;
   }
-  final session = controller?._begin(stories);
+  final seen = sdk == null
+      ? const <String, Set<String>>{}
+      : StoriesSeenStore.instance.seen(sdk);
+  if (previewClick && sdk != null) {
+    // Кампанию открыли из ленты или программно: `preview_click` со слайда, с которого
+    // она откроется, — до его `view`.
+    final story = stories[start];
+    final opening = host != null
+        ? StoriesServerProgress.openingSlideOf(story) ?? 0
+        : StoriesPlayback.startSlideOf(story, seen[story.id] ?? const {});
+    unawaited(
+      StoriesApiV3.report(
+        sdk,
+        host,
+        code: config.code,
+        event: StoriesV3Event.previewClick,
+        storyId: story.id,
+        slideId: story.slides[opening].id,
+      ),
+    );
+  }
+  final session = controller?._begin(
+    stories,
+    sdk: sdk,
+    host: host,
+    code: config.code,
+  );
   Widget viewer = PersonalizationStoryViewer(
     stories: stories,
     initialStory: start,
     initialSlide: slide,
-    seen: sdk == null
-        ? const <String, Set<String>>{}
-        : StoriesSeenStore.instance.seen(sdk),
+    seen: seen,
     code: config.code,
     sdk: sdk,
     paused: controller?._paused,
     storyRequests: session?.turns.stream,
-    onSlideShown: onSlideShown,
+    onSlideShown: (story, slide) {
+      session?.shown(story, slide);
+      onSlideShown?.call(story, slide);
+    },
     onLinkClick: config.onLinkClick,
     onProductClick: config.onProductClick,
     onPromoCopied: config.onPromoCopied,
@@ -814,6 +910,7 @@ class _PersonalizationStoriesState extends State<PersonalizationStories> {
         stories: _stories,
         index: index,
         controller: widget.controller,
+        previewClick: true,
         onSlideShown: (_, _) {
           if (mounted) setState(() {});
         },

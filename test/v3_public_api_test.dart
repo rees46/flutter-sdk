@@ -34,6 +34,11 @@ const Set<String> _v3Names = <String>{
   'StoryTextBlockV3',
   'StoryPollsTransport',
   'StoryPollReply',
+  'StoryReaction',
+  'StoriesSettings',
+  'StoriesCloseSwipe',
+  'StoriesSlowNetworkVideo',
+  'StoriesViewedOrder',
 };
 
 /// v3 internals no barrel exports.
@@ -44,6 +49,12 @@ const Set<String> _internal = <String>{
   'StoriesPollsApi',
   'PopupsV3Engine',
   'PopupsV3Hooks',
+  'SdkEvents',
+  'StoryPollAnswerEvents',
+  'StoriesViewTimer',
+  'setStoryReaction',
+  'setStoryFavorite',
+  'emitSdkEvent',
 };
 
 final RegExp _export = RegExp(r"^export\s+'([^']+)'([^;]*);", multiLine: true);
@@ -164,7 +175,13 @@ void main() {
     );
     expect(
       _namespace(_root),
-      containsAll(<String>['REES46', 'PersonalizationSdk']),
+      containsAll(<String>[
+        'REES46',
+        'PersonalizationSdk',
+        'SdkEvent',
+        'SdkEventSource',
+        'SdkEventListener',
+      ]),
     );
   });
 

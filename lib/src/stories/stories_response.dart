@@ -5,6 +5,7 @@ import '../json_number.dart';
 part 'stories_poll.dart';
 part 'stories_share_v3.dart';
 part 'stories_header_v3.dart';
+part 'stories_settings_v3.dart';
 
 // The `payload` of API v3 (`/api/v3/storefront/stories/{code}`) has the same keys and
 // is parsed here too.
@@ -14,14 +15,27 @@ part 'stories_header_v3.dart';
 ///
 /// Parsing is tolerant, the way the native SDKs read the same payload: numbers may arrive
 /// as strings (`font_size`, `y_offset`, `duration`), ids as numbers or strings, and a
-/// missing field takes the native default. The block-level `settings` (legacy colours of
-/// the old stories) are not carried: the kit styles stories with its own tokens.
+/// missing field takes the native default. The block-level `settings` of the old feed
+/// (legacy colours of the old stories) are not carried: the kit styles stories with its
+/// own tokens; over API v3 they are read into [settings].
 class StoriesBlock {
   /// Block id on the server.
   final String id;
   final List<Story> stories;
 
-  const StoriesBlock({required this.id, required this.stories});
+  /// The theme of the block over API v3 (`settings`); the old feed — the defaults.
+  final StoriesSettings settings;
+
+  /// Saved campaigns of the block for the "Saved" folder (`saved_count`, API v3); 0
+  /// when the "Save" button is off.
+  final int savedCount;
+
+  const StoriesBlock({
+    required this.id,
+    required this.stories,
+    this.settings = const StoriesSettings(),
+    this.savedCount = 0,
+  });
 
   factory StoriesBlock.fromJson(Map<String, dynamic> json) =>
       StoriesBlock._parse(json, v3: false);
@@ -29,11 +43,16 @@ class StoriesBlock {
   // [v3] — `payload` of API v3: its own elements (`header`) and text block rules, behind
   // the v3 gate ([parseStoriesBlockV3]); the old feed reads none of them.
   factory StoriesBlock._parse(Map<String, dynamic> json, {required bool v3}) {
+    final settings = json['settings'];
     return StoriesBlock(
       id: json['id']?.toString() ?? '',
       stories: _maps(
         json['stories'],
       ).map((story) => Story._parse(story, v3: v3)).toList(),
+      settings: v3 && settings is Map
+          ? StoriesSettings.fromJson(Map<String, dynamic>.from(settings))
+          : const StoriesSettings(),
+      savedCount: v3 ? toIntOrNull(json['saved_count']) ?? 0 : 0,
     );
   }
 }
@@ -60,6 +79,10 @@ class Story {
   final bool _shareable;
   final String _shareUrl;
 
+  // The state of the visitor from the feed of API v3.
+  final StoryReaction? _reaction;
+  final bool _favorite;
+
   const Story({
     required this.id,
     required this.name,
@@ -69,11 +92,15 @@ class Story {
     this.startPosition = 0,
     required this.slides,
   }) : _shareable = true,
-       _shareUrl = '';
+       _shareUrl = '',
+       _reaction = null,
+       _favorite = false;
 
   const Story._json(
     this._shareable,
-    this._shareUrl, {
+    this._shareUrl,
+    this._reaction,
+    this._favorite, {
     required this.id,
     required this.name,
     required this.avatar,
@@ -83,6 +110,18 @@ class Story {
     required this.slides,
   });
 
+  /// Reaction of the visitor to the campaign (`reaction` of API v3): the one set in this
+  /// process (`PersonalizationStoriesController.setReaction`), else the feed's; `null` —
+  /// none.
+  StoryReaction? get reaction {
+    final local = _localReactions[this];
+    return local == null ? _reaction : local.value;
+  }
+
+  /// The campaign is in the visitor's favorites (`favorite` of API v3): the state set in
+  /// this process (`PersonalizationStoriesController.setFavorite`), else the feed's.
+  bool get favorite => _localFavorites[this] ?? _favorite;
+
   factory Story.fromJson(Map<String, dynamic> json) =>
       Story._parse(json, v3: false);
 
@@ -90,6 +129,8 @@ class Story {
     return Story._json(
       json['shareable'] != false,
       _text(json['share_url']),
+      v3 ? StoryReaction.fromWire(json['reaction']) : null,
+      v3 && json['favorite'] == true,
       id: json['id']?.toString() ?? '',
       name: json['name'] as String? ?? '',
       avatar: json['avatar'] as String? ?? '',

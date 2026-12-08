@@ -31,7 +31,12 @@ export '../stories/stories_response.dart'
         StoryPollLabels,
         StoryPollElement,
         StoryHeaderElement,
-        StoryTextBlockV3;
+        StoryTextBlockV3,
+        StoryReaction,
+        StoriesSettings,
+        StoriesCloseSwipe,
+        StoriesSlowNetworkVideo,
+        StoriesViewedOrder;
 // Опросы слайдов: шов транспорта ответов (тесты, офлайн-демо). Карточка и её логика —
 // внутренности просмотра.
 export '../ui/widgets/stories_polls_api.dart'

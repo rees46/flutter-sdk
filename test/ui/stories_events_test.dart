@@ -1,6 +1,7 @@
 // Events of the stories player: what goes to API v3 and what the listeners of SDK events
 // (`REES46.addEventListener`) get — the names and the units of the web SDK.
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -9,6 +10,7 @@ import 'package:rees46_sdk/rees46_sdk.dart';
 import 'package:rees46_sdk/src/events/sdk_events.dart';
 import 'package:rees46_sdk/src/pigeon/personalization_api.g.dart' as pigeon;
 import 'package:rees46_sdk/src/ui/widgets/stories_api_v3.dart';
+import 'package:rees46_sdk/src/ui/widgets/stories_playback.dart';
 import 'package:rees46_sdk/src/ui/widgets/stories_seen_store.dart';
 
 const String _code = 'block';
@@ -131,8 +133,15 @@ void main() {
   late List<Map<String, dynamic>> events;
   late List<Map<String, dynamic>> stories;
   late List<SdkEvent> got;
+  late PersonalizationStoriesController controller;
+
+  /// The clock of view_time: [wait] moves it with the frames.
+  var now = Duration.zero;
 
   setUp(() {
+    now = Duration.zero;
+    StoriesViewTimer.clock = () => now;
+    controller = PersonalizationStoriesController();
     StoriesSeenStore.instance = StoriesSeenStore();
     api = _FakeHostApi();
     sdk = PersonalizationSdk(api: api, shopId: 'shop');
@@ -193,6 +202,7 @@ void main() {
               child: PersonalizationStories(
                 code: _code,
                 sdk: sdk,
+                controller: controller,
                 iconBuilder: _icon,
                 onLinkClick: (_) {},
                 onProductClick: (_) {},
@@ -206,10 +216,34 @@ void main() {
     await tester.pump();
   }
 
+  /// Lets [time] pass in 100 ms frames, the clock of view_time too.
+  Future<void> wait(WidgetTester tester, Duration time) async {
+    const frame = Duration(milliseconds: 100);
+    for (var left = time; left > Duration.zero; left -= frame) {
+      final step = left < frame ? left : frame;
+      now += step;
+      await tester.pump(step);
+    }
+  }
+
   Future<void> settle(WidgetTester tester) async {
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+    await wait(tester, const Duration(milliseconds: 300));
     await tester.pump();
+  }
+
+  Future<void> tapForward(WidgetTester tester) async {
+    final viewer = tester.getRect(find.byType(PersonalizationStoryViewer));
+    await tester.tapAt(Offset(viewer.right - 10, viewer.center.dy));
+    await tester.pump();
+  }
+
+  Future<void> tapCross(WidgetTester tester) async {
+    await tester.tap(
+      find.byKey(const ValueKey<String>(PersonalizationIcons.cross)),
+      warnIfMissed: false,
+    );
+    await settle(tester);
   }
 
   Future<void> open(WidgetTester tester, String name) async {
@@ -348,6 +382,264 @@ void main() {
       expect(api.bridge, <String>['view 5/101']);
       expect(heard(), contains('slide_view 5/101'));
       expect(events, isEmpty);
+    });
+  });
+
+  group('the events of the player (DEV-4921)', () {
+    testWidgets('preview_click: a tap on the preview, from its opening slide, '
+        'before view', (tester) async {
+      stories.add(
+        _story(5, <Map<String, dynamic>>[
+          _slide('101', duration: 30),
+          _slide('102', duration: 30),
+        ], start: 1),
+      );
+      await bar(tester);
+      await open(tester, 'Story 5');
+      expect(sent(), <String>['preview_click 5/102', 'view 5/102']);
+      expect(heard(), <String>['campaign_open 5/102', 'slide_view 5/102']);
+    });
+
+    testWidgets(
+      'preview_click: show() and the controller open a campaign too',
+      (tester) async {
+        stories.addAll(<Map<String, dynamic>>[
+          _story(5, <Map<String, dynamic>>[_slide('101', duration: 30)]),
+          _story(6, <Map<String, dynamic>>[_slide('201', duration: 30)]),
+        ]);
+        await bar(tester);
+        unawaited(controller.openStory('6'));
+        await settle(tester);
+        expect(sent().first, 'preview_click 6/201');
+        await tapCross(tester);
+        events.clear();
+        unawaited(
+          PersonalizationStories.show(
+            tester.element(find.byType(PersonalizationStories)),
+            code: _code,
+            sdk: sdk,
+            iconBuilder: _icon,
+          ),
+        );
+        await settle(tester);
+        expect(sent().take(2), <String>['preview_click 5/101', 'view 5/101']);
+        await tapCross(tester);
+      },
+    );
+
+    testWidgets('complete: the timer or a tap ends the last slide; '
+        'a swipe to the next campaign is not one', (tester) async {
+      stories.addAll(<Map<String, dynamic>>[
+        _story(5, <Map<String, dynamic>>[
+          _slide('101', duration: 1),
+          _slide('102', duration: 1),
+        ]),
+        _story(6, <Map<String, dynamic>>[
+          _slide('201', duration: 30),
+          _slide('202', duration: 30),
+        ]),
+        _story(7, <Map<String, dynamic>>[_slide('301', duration: 30)]),
+      ]);
+      await bar(tester);
+      await open(tester, 'Story 5');
+      // Both slides of 5 by the timer: 5 is complete, 6 opens.
+      await wait(tester, const Duration(milliseconds: 2500));
+      await settle(tester);
+      expect(find.text('Slide 201'), findsOneWidget);
+      expect(sent().where((event) => event.startsWith('complete')), <String>[
+        'complete 5/102',
+      ]);
+      // A swipe from 6 to 7: not complete.
+      await tester.fling(
+        find.byType(PersonalizationStoryViewer),
+        const Offset(-500, 0),
+        1500,
+      );
+      await wait(tester, const Duration(seconds: 1));
+      expect(find.text('Slide 301'), findsOneWidget);
+      expect(sent().where((event) => event == 'complete 6/202'), isEmpty);
+      // A tap forward on the last slide of the last campaign: complete, then close.
+      await tapForward(tester);
+      await settle(tester);
+      expect(find.byType(PersonalizationStoryViewer), findsNothing);
+      expect(sent().where((event) => event.startsWith('complete')), <String>[
+        'complete 5/102',
+        'complete 7/301',
+      ]);
+      expect(sent().last, 'close 7/301');
+      expect(heard(), contains('campaign_complete 7/301'));
+    });
+
+    testWidgets('close: the cross, with the slide on screen', (tester) async {
+      stories.add(
+        _story(5, <Map<String, dynamic>>[
+          _slide('101', duration: 30),
+          _slide('102', duration: 30),
+        ]),
+      );
+      await bar(tester);
+      await open(tester, 'Story 5');
+      await tapForward(tester);
+      await tapCross(tester);
+      expect(find.byType(PersonalizationStoryViewer), findsNothing);
+      expect(sent().where((event) => event.startsWith('close')), <String>[
+        'close 5/102',
+      ]);
+      expect(sent(), isNot(contains(startsWith('complete'))));
+      expect(heard().last, 'close 5/102');
+
+      // The system "back" pops the route past the viewer: close all the same, once.
+      events.clear();
+      await open(tester, 'Story 5');
+      Navigator.of(
+        tester.element(find.byType(PersonalizationStoryViewer)),
+      ).pop();
+      await settle(tester);
+      expect(sent().where((event) => event.startsWith('close')), hasLength(1));
+    });
+
+    testWidgets('view_time: duration in ms and progress in %, when the slide '
+        'is left and when the player closes', (tester) async {
+      stories.add(
+        _story(5, <Map<String, dynamic>>[
+          _slide('101', duration: 10),
+          _slide('102', duration: 10),
+        ]),
+      );
+      await bar(tester);
+      await open(tester, 'Story 5');
+      await wait(tester, const Duration(seconds: 4));
+      await tapForward(tester);
+      await wait(tester, const Duration(seconds: 1));
+      await tapCross(tester);
+      final times = <Map<String, dynamic>>[
+        for (final event in events)
+          if (event['event'] == 'view_time') event,
+      ];
+      expect(times, hasLength(2));
+      expect(times.first['slide_id'], '101');
+      // 4 s on the slide plus the 300 ms the route took to come in; the slide's clock
+      // ran 4.2 s of 10 of them.
+      expect(times.first['duration'], 4300);
+      expect(times.first['progress'], 42);
+      expect(times.last['slide_id'], '102');
+      // 1 s till the cross.
+      expect(times.last['duration'], 1000);
+      expect(times.last['progress'], 10);
+      final slideTime = got.firstWhere((event) => event.type == 'slide_time');
+      expect(slideTime.params, <String, Object>{
+        'duration': 4300,
+        'progress': 42,
+      });
+      expect(slideTime.slideId, 101);
+    });
+
+    testWidgets('view_time: sent at once when the app goes to the background, '
+        'timed again after it is back', (tester) async {
+      stories.add(
+        _story(5, <Map<String, dynamic>>[_slide('101', duration: 10)]),
+      );
+      await bar(tester);
+      await open(tester, 'Story 5');
+      await wait(tester, const Duration(seconds: 2));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      List<Object?> durations() => <Object?>[
+        for (final event in events)
+          if (event['event'] == 'view_time') event['duration'],
+      ];
+      expect(durations(), <Object?>[2300]);
+      // In the background the time does not count.
+      now += const Duration(minutes: 5);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(durations(), <Object?>[2300]);
+      await wait(tester, const Duration(seconds: 1));
+      await tapCross(tester);
+      expect(durations(), <Object?>[2300, 1000]);
+    });
+
+    testWidgets('like, dislike, unlike, favorite, unfavorite: the state of the '
+        'campaign and the events with the slide on screen', (tester) async {
+      stories.add(
+        _story(
+          5,
+          <Map<String, dynamic>>[
+            _slide('101', duration: 30),
+            _slide('102', duration: 30),
+          ],
+          reaction: 'dislike',
+          favorite: true,
+        ),
+      );
+      await bar(tester);
+      await open(tester, 'Story 5');
+      final story = controller.currentStory!;
+      expect(story.reaction, StoryReaction.dislike, reason: 'from the feed');
+      expect(story.favorite, isTrue);
+      await tapForward(tester);
+      await tester.pump();
+      await controller.setReaction(StoryReaction.like);
+      expect(story.reaction, StoryReaction.like);
+      await controller.setReaction(null);
+      expect(story.reaction, isNull);
+      await controller.setReaction(StoryReaction.dislike);
+      await controller.setFavorite(false);
+      expect(story.favorite, isFalse);
+      await controller.setFavorite(true);
+      expect(
+        sent().where((event) => !event.startsWith('view')).skip(1),
+        <String>[
+          'like 5/102',
+          'unlike 5/102',
+          'dislike 5/102',
+          'unfavorite 5/102',
+          'favorite 5/102',
+        ],
+      );
+      expect(
+        heard().where(
+          (event) => event.contains('like') || event.contains('favorite'),
+        ),
+        <String>[
+          'like 5/102',
+          'unlike 5/102',
+          'dislike 5/102',
+          'unfavorite 5/102',
+          'favorite 5/102',
+        ],
+      );
+      await tapCross(tester);
+      // Without an open viewer: nothing.
+      events.clear();
+      await controller.setReaction(StoryReaction.like);
+      expect(events, isEmpty);
+      expect(controller.currentStory, isNull);
+    });
+
+    testWidgets('the old feed: the listener gets them, API v3 does not', (
+      tester,
+    ) async {
+      stories.add(
+        _story(5, <Map<String, dynamic>>[_slide('101', duration: 1)]),
+      );
+      await bar(tester, v3: false);
+      await open(tester, 'Story 5');
+      await wait(tester, const Duration(milliseconds: 1500));
+      await settle(tester);
+      expect(find.byType(PersonalizationStoryViewer), findsNothing);
+      expect(events, isEmpty);
+      expect(got.map((event) => event.type), <String>[
+        'campaign_open',
+        'slide_view',
+        'campaign_complete',
+        'slide_time',
+        'close',
+      ]);
     });
   });
 }

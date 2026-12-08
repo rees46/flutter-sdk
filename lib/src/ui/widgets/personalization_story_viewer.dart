@@ -61,7 +61,11 @@ import 'stories_v3_scope.dart';
 ///
 /// Трекинг через [sdk] с кодом [code]: `view` — на каждый слайд, ставший текущим на
 /// осевшей странице; `click` — кнопка, товар карусели, копирование промокода. Id, которые
-/// не целые положительные числа (`39_0`), не трекаются. Просмотренные слайды с [sdk]
+/// не целые положительные числа (`39_0`), не трекаются. С API v3 ещё `complete` (досмотрен
+/// последний слайд сторис — таймером или тапом, не свайпом), `view_time` (ушли со слайда,
+/// закрыли просмотр, приложение ушло в фон: мс на экране и процент показа) и `close`
+/// (просмотр закрыт чем угодно). Все события с [sdk] получают и слушатели событий SDK
+/// (`REES46.addEventListener`) — с любой лентой. Просмотренные слайды с [sdk]
 /// запоминаются на устройстве по магазину ([StoriesSeenStore]); хосту о показе слайда
 /// сообщает [onSlideShown].
 ///
@@ -262,6 +266,17 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
   // Режим API v3 над просмотром; `null` — его нет.
   StoriesV3Options? _v3;
 
+  /// Время на слайде: `view_time`, когда со слайда ушли, закрыли плеер или приложение
+  /// ушло в фон.
+  late final StoriesViewTimer _viewTime = StoriesViewTimer(
+    (story, slide, duration, progress) => _report(
+      StoriesV3Event.viewTime,
+      story,
+      slide,
+      <String, Object>{'duration': duration, 'progress': progress},
+    ),
+  );
+
   static const Duration _turn = Duration(milliseconds: 300);
   static const Duration _readyTimeout = Duration(seconds: 10);
   static const Duration _videoRetry = Duration(seconds: 15);
@@ -333,16 +348,31 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
   void didChangeAppLifecycleState(AppLifecycleState state) =>
       _onLifecycle(state);
 
-  void _onLifecycle(AppLifecycleState? state) => _setPaused(
-    StoriesPauseReason.background,
-    state != null && state != AppLifecycleState.resumed,
-  );
+  void _onLifecycle(AppLifecycleState? state) {
+    // Ушли в фон — `view_time` сразу, вернулись — слайд считается заново.
+    switch (state) {
+      case AppLifecycleState.hidden ||
+          AppLifecycleState.paused ||
+          AppLifecycleState.detached:
+        _viewTime.suspend();
+      case AppLifecycleState.resumed:
+        _viewTime.resume();
+      case AppLifecycleState.inactive || null:
+        break;
+    }
+    _setPaused(
+      StoriesPauseReason.background,
+      state != null && state != AppLifecycleState.resumed,
+    );
+  }
 
   void _onHostPause() =>
       _setPaused(StoriesPauseReason.host, widget.paused?.value ?? false);
 
   @override
   void dispose() {
+    // Закрыли не сам просмотр (системное «назад», маршрут убрали) — `close` здесь.
+    _closed();
     WidgetsBinding.instance.removeObserver(this);
     widget.paused?.removeListener(_onHostPause);
     _requests?.cancel();
@@ -416,7 +446,7 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
     );
     final ended = _playback.tick(delta);
     _progress.value = _playback.progress;
-    if (ended) _step(_playback.next());
+    if (ended) _step(_forward());
   }
 
   // --- Навигация ----------------------------------------------------------------------
@@ -476,9 +506,21 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
     if (target >= 0) _step(_playback.turnTo(target));
   }
 
+  /// Плеер закрыт — чем угодно: крестик, свайп, «назад», конец ленты, другая ссылка:
+  /// `view_time` слайда на экране и `close` с ним, один раз.
+  void _closed() {
+    if (_closeReported || !_playback.entered || _playback.isEmpty) return;
+    _closeReported = true;
+    _viewTime.stop();
+    _report(StoriesV3Event.close, _playback.story, _playback.slide);
+  }
+
+  bool _closeReported = false;
+
   void _close() {
     if (_closing) return;
     _closing = true;
+    _closed();
     _ticker.stop();
     _video?.pause();
     final onClose = widget.onClose;
@@ -504,6 +546,8 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
     _pollHolds.clear();
     final story = _playback.story;
     final slide = _playback.slide;
+    // Прежний слайд — `view_time` с его прогрессом: он ещё не сброшен.
+    _viewTime.start(story, slide, () => _progress.value);
     final index = _playback.slideIndex;
     final generation = _playback.generation;
     _progress.value = 0;
@@ -576,6 +620,41 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
     final code = widget.code;
     if (_v3Host == null || widget.sdk == null) return null;
     return code == null || code.isEmpty ? null : code;
+  }
+
+  /// Вперёд по таймеру или тапу. С последнего слайда сторис — досмотр: `complete` с
+  /// её последним слайдом, как в вебе. Свайп на следующую сторис — не досмотр.
+  StoriesStep _forward() {
+    final story = _playback.story;
+    final last = _playback.atLastSlide;
+    final step = _playback.next();
+    if (last && step != StoriesStep.none) {
+      _report(StoriesV3Event.complete, story, story.slides.last);
+    }
+    return step;
+  }
+
+  /// Событие [event], которое знает только API v3 (`preview_click`, `complete`, `close`,
+  /// `view_time`…): слушателям событий SDK — с любой лентой, на сервер — с API v3.
+  void _report(
+    StoriesV3Event event,
+    Story story,
+    StorySlide slide, [
+    Map<String, Object> fields = const <String, Object>{},
+  ]) {
+    final sdk = widget.sdk;
+    if (sdk == null) return;
+    unawaited(
+      StoriesApiV3.report(
+        sdk,
+        _v3Code == null ? null : _v3Host,
+        code: widget.code ?? '',
+        event: event,
+        storyId: story.id,
+        slideId: slide.id,
+        fields: fields,
+      ),
+    );
   }
 
   /// Событие [event] (внутреннее имя API) слайда [slide] — слушателям событий SDK
@@ -861,7 +940,7 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
     final ended =
         value.isCompleted ||
         (value.duration > Duration.zero && value.position >= value.duration);
-    if (ended && _playback.running) _step(_playback.next());
+    if (ended && _playback.running) _step(_forward());
   }
 
   void _disposeVideo() {
@@ -919,9 +998,9 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
   void _tap(double dx, double width) {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     if (dx < width / 3) {
-      _step(rtl ? _playback.next() : _playback.previous());
+      _step(rtl ? _forward() : _playback.previous());
     } else if (dx > width * 2 / 3) {
-      _step(rtl ? _playback.previous() : _playback.next());
+      _step(rtl ? _playback.previous() : _forward());
     }
   }
 

@@ -363,6 +363,11 @@ class StoriesPlayback {
     return StoriesStep.slide;
   }
 
+  /// Текущий слайд — последний показываемый своей сторис: вперёд с него — досмотр
+  /// кампании (`complete`).
+  bool get atLastSlide =>
+      _entered && !isEmpty && _nearest(story, _slide + 1, 1) == null;
+
   /// Вперёд: следующий слайд, следующая сторис или закрыть. Новая лента: следующая
   /// сторис — та, что откроется ([StoriesServerProgress.open]); нет такой — закрыть.
   StoriesStep next() {
@@ -594,5 +599,85 @@ class StoriesTimer {
       cancel();
       _onFire();
     });
+  }
+}
+
+/// Время на слайде для события `view_time`, как `ViewTimer` веба: сколько слайд был на
+/// экране (`duration`, мс, 0…[maxDuration]) и сколько его показано (`progress`, 0–100).
+/// Считается один слайд: начало следующего отправляет прежний. Приложение ушло в фон —
+/// слайд отправляется сразу ([suspend]), после возврата считается заново ([resume]).
+class StoriesViewTimer {
+  /// [send] получает слайд, мс на экране и процент показа.
+  StoriesViewTimer(this._send, {Duration Function()? now})
+    : _now = now ?? clock;
+
+  /// Дольше сервер не принимает (вкладку бросили открытой).
+  static const int maxDuration = 3600000;
+
+  /// Монотонные часы по умолчанию. Тесты подменяют.
+  static Duration Function() clock = _monotonic;
+
+  static final Stopwatch _stopwatch = Stopwatch()..start();
+  static Duration _monotonic() => _stopwatch.elapsed;
+
+  final void Function(Story story, StorySlide slide, int duration, int progress)
+  _send;
+  final Duration Function() _now;
+
+  ({Story story, StorySlide slide, double Function() progress, Duration at})?
+  _current;
+  ({Story story, StorySlide slide, double Function() progress})? _suspended;
+
+  /// Считается слайд.
+  bool get running => _current != null;
+
+  /// Начать отсчёт слайда [slide] сторис [story]; [progress] — доля показа сейчас, 0…1.
+  /// Прежний слайд отправляется.
+  void start(Story story, StorySlide slide, double Function() progress) {
+    finish();
+    _suspended = null;
+    _current = (story: story, slide: slide, progress: progress, at: _now());
+  }
+
+  /// Отправить слайд и перестать считать.
+  void finish() {
+    final current = _current;
+    if (current == null) return;
+    _current = null;
+    final ms = (_now() - current.at).inMilliseconds.clamp(0, maxDuration);
+    final shown = current.progress();
+    final percent = shown.isFinite ? (shown * 100).round().clamp(0, 100) : 0;
+    _send(current.story, current.slide, ms, percent);
+  }
+
+  /// Плеер закрыт: до следующего слайда ничего не считается.
+  void stop() {
+    finish();
+    _suspended = null;
+  }
+
+  /// Приложение ушло в фон: слайд отправляется и считается заново после [resume].
+  void suspend() {
+    final current = _current;
+    if (current == null) return;
+    finish();
+    _suspended = (
+      story: current.story,
+      slide: current.slide,
+      progress: current.progress,
+    );
+  }
+
+  /// Приложение снова на экране.
+  void resume() {
+    final suspended = _suspended;
+    if (suspended == null) return;
+    _suspended = null;
+    _current = (
+      story: suspended.story,
+      slide: suspended.slide,
+      progress: suspended.progress,
+      at: _now(),
+    );
   }
 }

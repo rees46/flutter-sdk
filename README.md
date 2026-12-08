@@ -401,6 +401,12 @@ void onLink(BuildContext context, String url) {
 stories link it returns `true`, waits for the SDK, loads the campaign and opens it at
 the link's slide; failures go to `onError`.
 
+Over API v3 the player sends the events of the web player — opening, the time on
+a slide, finishing a campaign, closing — and a `PersonalizationStoriesController` of the
+block (or of `show` / `handleLink`) sets the visitor's reaction and favorite of the open
+campaign: `controller.setReaction(StoryReaction.like)` (`null` removes it),
+`controller.setFavorite(true)`; `Story.reaction` and `Story.favorite` hold the state.
+
 ## SDK events for analytics
 
 The SDK hands every event of stories and popups to the app's listeners — to forward

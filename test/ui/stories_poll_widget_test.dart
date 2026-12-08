@@ -1323,6 +1323,7 @@ void main() {
       expect(find.text('Спасибо!'), findsOneWidget);
       expect(calls.where((call) => call.contains('/polls/')), isEmpty);
       expect(posts.map((post) => post['event']).toSet(), <String>{
+        'preview_click',
         'view',
       }, reason: 'no events for polls');
       await closeViewer(tester);

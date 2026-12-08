@@ -1,4 +1,5 @@
 import '../../core/sdk_logs.dart';
+import '../../events/sdk_events.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -19,7 +20,26 @@ enum StoriesV3Event {
   view('view'),
   click('click'),
   share('share'),
-  sharedOpen('shared_open');
+  sharedOpen('shared_open'),
+
+  /// Кампанию открыли из ленты или программно (не по ссылке).
+  previewClick('preview_click'),
+
+  /// Досмотрен последний слайд кампании.
+  complete('complete'),
+
+  /// Закрыт плеер.
+  close('close'),
+
+  /// Ушли со слайда: `duration` (мс) и `progress` (%).
+  viewTime('view_time'),
+  like('like'),
+  dislike('dislike'),
+
+  /// Реакция снята.
+  unlike('unlike'),
+  favorite('favorite'),
+  unfavorite('unfavorite');
 
   const StoriesV3Event(this.wire);
 
@@ -330,6 +350,7 @@ abstract final class StoriesApiV3 {
     required StoriesV3Event event,
     required String storyId,
     required String slideId,
+    Map<String, Object> fields = const <String, Object>{},
   }) {
     if (code.isEmpty || storyId.isEmpty || slideId.isEmpty) {
       return Future<void>.value();
@@ -342,6 +363,7 @@ abstract final class StoriesApiV3 {
       event: event,
       storyId: storyId,
       slideId: slideId,
+      fields: fields,
     );
     (_pending[key] ??= <Future<void>>{}).add(sent);
     return sent.whenComplete(() {
@@ -358,6 +380,7 @@ abstract final class StoriesApiV3 {
     required StoriesV3Event event,
     required String storyId,
     required String slideId,
+    required Map<String, Object> fields,
   }) async {
     if (event == StoriesV3Event.view || event == StoriesV3Event.click) {
       sdk.tracking.setSource(
@@ -370,7 +393,13 @@ abstract final class StoriesApiV3 {
         'POST',
         uri(host, <String>[code, 'events'], const <String, String>{}),
         jsonEncode(
-          eventBody(id, event: event, storyId: storyId, slideId: slideId),
+          eventBody(
+            id,
+            event: event,
+            storyId: storyId,
+            slideId: slideId,
+            fields: fields,
+          ),
         ),
       );
       if (response.status < 200 || response.status >= 300) {
@@ -393,12 +422,13 @@ abstract final class StoriesApiV3 {
 
   /// Тело события: кто спрашивает ([identityQuery], `testmode` — `true`), событие, id
   /// кампании — числом, если он числовой, как в ленте; id слайда — всегда строкой
-  /// (`12_0` тоже).
+  /// (`12_0` тоже); [fields] — поля события (`duration` и `progress` у `view_time`).
   static Map<String, Object> eventBody(
     StoriesV3Identity id, {
     required StoriesV3Event event,
     required String storyId,
     required String slideId,
+    Map<String, Object> fields = const <String, Object>{},
   }) {
     final number = int.tryParse(storyId);
     return <String, Object>{
@@ -411,7 +441,40 @@ abstract final class StoriesApiV3 {
       'event': event.wire,
       'story_id': number != null && '$number' == storyId ? number : storyId,
       'slide_id': slideId,
+      ...fields,
     };
+  }
+
+  /// Событие [event] слайда [slideId] кампании [storyId] блока [code], как `trackV3`
+  /// веба: слушателям событий SDK — всегда (с [fields] в `params`), на сервер — только с
+  /// хостом API v3 [host] и [sdk]. Завершается, когда событие ушло (или не ушло).
+  static Future<void> report(
+    PersonalizationSdk? sdk,
+    String? host, {
+    required String code,
+    required StoriesV3Event event,
+    required String storyId,
+    required String slideId,
+    Map<String, Object> fields = const <String, Object>{},
+  }) {
+    emitSdkEvent(
+      source: SdkEventSource.stories,
+      type: storiesEventType(event.wire),
+      blockId: code,
+      campaignId: storyId,
+      slideId: slideId,
+      params: fields,
+    );
+    if (sdk == null || host == null) return Future<void>.value();
+    return track(
+      sdk,
+      host,
+      code: code,
+      event: event,
+      storyId: storyId,
+      slideId: slideId,
+      fields: fields,
+    );
   }
 
   /// Ответ GET: `{"status":"success","payload":{id, settings, stories}}` — `payload` тем
