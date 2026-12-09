@@ -11,6 +11,7 @@ part 'stories_header_v3.dart';
 part 'stories_settings_v3.dart';
 part 'stories_appearance_v3.dart';
 part 'stories_layout_v3.dart';
+part 'stories_widget_v3.dart';
 
 // The `payload` of API v3 (`/api/v3/storefront/stories/{code}`) has the same keys and
 // is parsed here too.
@@ -123,6 +124,7 @@ class Story {
   // The state of the visitor from the feed of API v3.
   final StoryReaction? _reaction;
   final bool _favorite;
+  final num? _widgetScore;
 
   const Story({
     required this.id,
@@ -140,13 +142,15 @@ class Story {
   }) : _shareable = true,
        _shareUrl = '',
        _reaction = null,
-       _favorite = false;
+       _favorite = false,
+       _widgetScore = null;
 
   const Story._json(
     this._shareable,
     this._shareUrl,
     this._reaction,
-    this._favorite, {
+    this._favorite,
+    this._widgetScore, {
     required this.id,
     required this.name,
     required this.avatar,
@@ -173,6 +177,11 @@ class Story {
   /// this process (`PersonalizationStoriesController.setFavorite`), else the feed's.
   bool get favorite => _localFavorites[this] ?? _favorite;
 
+  /// Score of the visitor for the answers to the widgets of the campaign (`widget_score`
+  /// of API v3): the one the server returned to an answer in this process, else the
+  /// feed's; `null` — none (no scores or no answers).
+  num? get widgetScore => _widgetScores[this] ?? _widgetScore;
+
   factory Story.fromJson(Map<String, dynamic> json) =>
       Story._parse(json, v3: false);
 
@@ -182,6 +191,7 @@ class Story {
       _text(json['share_url']),
       v3 ? StoryReaction.fromWire(json['reaction']) : null,
       v3 && json['favorite'] == true,
+      v3 ? _finite(json['widget_score']) : null,
       id: json['id']?.toString() ?? '',
       name: json['name'] as String? ?? '',
       avatar: json['avatar'] as String? ?? '',
@@ -282,8 +292,7 @@ class StorySlide {
   factory StorySlide._parse(Map<String, dynamic> json, {required bool v3}) {
     final seconds = toIntOrNull(json['duration']);
     // The free layout exists only in API v3; the old feed never sends it.
-    final free =
-        v3 && toIntOrNull(json['layout']) == StoryCanvas.freeLayout;
+    final free = v3 && toIntOrNull(json['layout']) == StoryCanvas.freeLayout;
     return StorySlide._json(
       _text(json['share_url']),
       id: json['id']?.toString() ?? '',
@@ -354,6 +363,8 @@ sealed class StoryElement {
       'header' when v3 => StoryHeaderElement.fromJson(json),
       // Images exist only in the free layout and only on the canvas.
       'image' when frame != null => StoryImageElement.tryParse(json),
+      // Widgets exist only in the free layout and only on the canvas.
+      'widget' when frame != null => StoryWidgetElement.tryParse(json),
       _ => null,
     };
     if (element != null && frame != null) _frames[element] = frame;

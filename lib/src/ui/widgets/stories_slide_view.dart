@@ -125,6 +125,9 @@ class StorySlideView extends StatelessWidget {
     this.onHeader,
     this.actions,
     this.onAction,
+    this.skipped = const <int>{},
+    this.widgetSend,
+    this.onWidgetAnswer,
   });
 
   final Story story;
@@ -198,6 +201,25 @@ class StorySlideView extends StatelessWidget {
 
   /// Нажата кнопка плеера; у неживой страницы не вызывается.
   final ValueChanged<StoryAction>? onAction;
+
+  /// Слайды, которые перешагнул переход виджета: в прогрессе пустые.
+  final Set<int> skipped;
+
+  /// Куда отправлять ответы виджетов (`widget`); `null` — виджеты не рисуются.
+  final Future<StoryWidgetReply> Function(
+    StoryWidgetElement element,
+    StoryWidgetAnswer params,
+  )?
+  widgetSend;
+
+  /// Сервер принял ответ виджета [element]: [params] — что отправили, `null` — сервер
+  /// вернул прежний ответ (`409`).
+  final void Function(
+    StoryWidgetElement element,
+    StoryWidgetReply reply,
+    StoryWidgetAnswer? params,
+  )?
+  onWidgetAnswer;
 
   /// Удержание дольше этого — пауза, а не касание.
   static const Duration holdDelay = Duration(milliseconds: 200);
@@ -378,6 +400,7 @@ class StorySlideView extends StatelessWidget {
       count: story.slides.length,
       current: slideIndex,
       progress: value,
+      skipped: live ? skipped : const <int>{},
       onClose: onClose,
       closeLabel: config.closeLabel,
       // Кнопка видна и у соседних страниц, нажимается только у живой.
@@ -1062,6 +1085,33 @@ class StorySlideView extends StatelessWidget {
                   texts: pollTexts,
                   live: live,
                   onHold: (held) => onPollHold?.call(cardKey, held),
+                ),
+              ),
+            ),
+          ),
+        );
+      case StoryWidgetElement():
+        final send = widgetSend;
+        if (send == null || !StoryWidgetRenderers.draws(element)) return null;
+        final cardKey = 'widget-${slide.id}-${element.uniqid}';
+        return Positioned.fill(
+          key: key,
+          child: _canvasCard(
+            frame,
+            IgnorePointer(
+              ignoring: !live,
+              child: StoryAppear(
+                animation: element.animation,
+                clock: _clock,
+                child: PersonalizationStoryWidget(
+                  key: ValueKey<String>(cardKey),
+                  element: element,
+                  send: (params) => send(element, params),
+                  texts: pollTexts,
+                  live: live,
+                  onHold: (held) => onPollHold?.call(cardKey, held),
+                  onAnswer: (reply, params) =>
+                      onWidgetAnswer?.call(element, reply, params),
                 ),
               ),
             ),

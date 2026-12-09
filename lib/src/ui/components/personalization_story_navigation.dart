@@ -21,6 +21,7 @@ class PersonalizationStoryNavigation extends StatelessWidget {
     required this.count,
     this.current = 0,
     this.progress = 0,
+    this.skipped = const <int>{},
     this.onClose,
     this.closeLabel = 'Close',
     this.onShare,
@@ -32,6 +33,7 @@ class PersonalizationStoryNavigation extends StatelessWidget {
   final int count;
   final int current;
   final double progress;
+  final Set<int> skipped;
 
   final VoidCallback? onClose;
 
@@ -73,6 +75,7 @@ class PersonalizationStoryNavigation extends StatelessWidget {
             count: count,
             current: current,
             progress: progress,
+            skipped: skipped,
           ),
         ),
         const SizedBox(height: 12),

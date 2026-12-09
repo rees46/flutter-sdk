@@ -451,6 +451,15 @@ element with a `frame` stands by it in % of the canvas, in the order of the laye
 `image` elements (`StoryImageElement`) lie over the background and let touches through.
 Elements without a frame are drawn as before.
 
+Interactive widgets (`widget` elements of free layout slides, `StoryWidgetElement`) are
+drawn by the renderer of their `widget_type`; the first one is the vote (`vote`): a
+question and options, the chosen one is lit, the shares with `show_results`, "Answer
+again" with `allow_reanswer`. The answer goes to `widget_answers` of API v3, the slide is
+paused while the visitor touches the card and while the answer is sent, the listeners of
+SDK events get `widget_answer` (`widget_type`, `widget_id`, `option_ids`, `value`, `text`,
+`score`), and an option with a transition opens its slide (in 0.4 s, 1.5 s with the
+shares; "back" returns to the widget). A widget of an unknown type is not drawn.
+
 ### Project fonts in text blocks
 
 A text block may use a font of the project (`font_family`, the list of fonts in the

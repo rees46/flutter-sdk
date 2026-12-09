@@ -45,7 +45,12 @@ export '../stories/stories_response.dart'
         StoryCanvas,
         StoryElementFrame,
         StoryImageElement,
-        StoryImageFit;
+        StoryImageFit,
+        StoryWidgetElement,
+        StoryWidgetOption,
+        StoryWidgetAnswer,
+        StoryWidgetResults,
+        StoryWidgetReply;
 // Опросы слайдов: шов транспорта ответов (тесты, офлайн-демо). Карточка и её логика —
 // внутренности просмотра.
 export '../ui/widgets/stories_polls_api.dart'

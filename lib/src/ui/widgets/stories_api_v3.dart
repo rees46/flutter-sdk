@@ -66,12 +66,16 @@ typedef StoriesV3Send =
 
 /// Ошибка API v3: HTTP не 2xx, не JSON или `status` не `success`.
 class StoriesV3Exception implements Exception {
-  StoriesV3Exception(this.message, {this.status});
+  StoriesV3Exception(this.message, {this.status, this.payload});
 
   final String message;
 
   /// Код HTTP ответа; `null` — ошибка не в коде (не JSON, `status: fail`).
   final int? status;
+
+  /// `payload` ответа с ошибкой, если сервер его прислал (`409` ответа виджета — прежний
+  /// ответ); нет — `null`.
+  final Map<String, dynamic>? payload;
 
   @override
   String toString() => 'StoriesV3Exception: $message';
@@ -184,9 +188,11 @@ abstract final class StoriesApiV3 {
     final ok = response.status >= 200 && response.status < 300;
     if (!ok) {
       final message = json is Map ? json['message'] : null;
+      final payload = json is Map ? json['payload'] : null;
       throw StoriesV3Exception(
         'HTTP ${response.status}: ${message ?? _short(response)}',
         status: response.status,
+        payload: payload is Map ? Map<String, dynamic>.from(payload) : null,
       );
     }
     if (json is! Map) {
@@ -319,6 +325,53 @@ abstract final class StoriesApiV3 {
       null,
     );
     return parseResponse(response);
+  }
+
+  /// Ответ на виджет [widgetId] (`uniqid`) слайда [slideId] кампании [storyId] блока
+  /// [code]: `POST /api/v3/storefront/stories/{code}/widget_answers` с [optionIds] /
+  /// [value] / [text] — что нужно виду. `409` с прежним ответом в `payload` (менять его
+  /// нельзя) — [StoryWidgetReply.previous]; остальные ошибки — исключение
+  /// ([StoriesV3Exception]: `409` без ответа — блок остановлен, `400`, `404`, сеть).
+  static Future<StoryWidgetReply> answerWidget(
+    PersonalizationSdk sdk,
+    String host, {
+    required String code,
+    required String storyId,
+    required String slideId,
+    required String widgetId,
+    List<String>? optionIds,
+    num? value,
+    String? text,
+  }) async {
+    final id = await identity(sdk);
+    try {
+      final json = await post(
+        host,
+        <String>['storefront', 'stories', code, 'widget_answers'],
+        <String, Object?>{
+          ...identityQuery(id),
+          if (id.testMode) 'testmode': true,
+          'story_id': storyId,
+          'slide_id': slideId,
+          'widget_id': widgetId,
+          'option_ids': ?optionIds,
+          'value': ?value,
+          'text': ?text,
+        },
+      );
+      final payload = json['payload'];
+      return StoryWidgetReply.fromPayload(
+        payload is Map
+            ? Map<String, dynamic>.from(payload)
+            : const <String, dynamic>{},
+      );
+    } on StoriesV3Exception catch (error) {
+      final payload = error.payload;
+      if (error.status == 409 && payload != null && payload['answer'] is Map) {
+        return StoryWidgetReply.fromPayload(payload, previous: true);
+      }
+      rethrow;
+    }
   }
 
   /// Параметр ленты: SDK умеет кампании-ссылки (`type: link`, без слайдов); без него

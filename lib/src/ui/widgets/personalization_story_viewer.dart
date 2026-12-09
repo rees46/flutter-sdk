@@ -412,6 +412,7 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
     storyStateChanges.removeListener(_onStoryState);
     _timeout?.cancel();
     _autoRetry?.cancel();
+    _widgetGoto?.cancel();
     _ticker.dispose();
     _disposeVideo();
     _disposeGif();
@@ -725,6 +726,74 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
       ),
     );
   }
+
+  // --- Виджеты слайда ---------------------------------------------------------------
+
+  /// Пауза перед переходом по `goto_slide_id`: виден выбранный вариант, с долями — и
+  /// они, как в вебе.
+  static const Duration widgetGotoDelay = Duration(milliseconds: 400);
+  static const Duration widgetGotoResultsDelay = Duration(milliseconds: 1500);
+
+  Timer? _widgetGoto;
+
+  /// Отправка ответов виджетов слайда [slide] кампании [story]: только с лентой API v3
+  /// (хост, SDK и код блока); иначе `null` — виджеты не рисуются.
+  Future<StoryWidgetReply> Function(StoryWidgetElement, StoryWidgetAnswer)?
+  _widgetSend(Story story, StorySlide slide) {
+    final sdk = widget.sdk;
+    final code = _v3Code;
+    final host = _v3Host;
+    if (sdk == null || code == null || host == null) return null;
+    return (element, params) => StoriesApiV3.answerWidget(
+      sdk,
+      host,
+      code: code,
+      storyId: story.id,
+      slideId: slide.id,
+      widgetId: element.uniqid,
+      optionIds: params.optionIds.isEmpty ? null : params.optionIds,
+      value: params.value,
+      text: params.text,
+    );
+  }
+
+  /// Сервер принял ответ виджета слайда [slide] (заход [generation]): баллы кампании,
+  /// `widget_answer` слушателям (не у прежнего ответа с `409`) и переход по
+  /// `goto_slide_id` — через [widgetGotoDelay], при долях — [widgetGotoResultsDelay],
+  /// если зритель ещё на этом слайде.
+  void Function(StoryWidgetElement, StoryWidgetReply, StoryWidgetAnswer?)
+  _widgetAnswered(Story story, StorySlide slide, int generation) =>
+      (element, reply, params) {
+        final score = reply.widgetScore;
+        if (score != null) storyWidgetScoreRemember(story, score);
+        if (params != null && widget.sdk != null) {
+          final answer = reply.answer != null && reply.answer!.isNotEmpty
+              ? reply.answer!
+              : params;
+          _emit('widget_answer', story, slide, <String, Object?>{
+            'widget_type': element.widgetType,
+            'widget_id': element.uniqid,
+            'option_ids': answer.optionIds.isEmpty ? null : answer.optionIds,
+            'value': answer.value,
+            'text': answer.text,
+            'score': reply.score,
+          });
+        }
+        final target = storyWidgetGotoOf(element, reply, params);
+        if (target == null) return;
+        _widgetGoto?.cancel();
+        _widgetGoto = Timer(
+          element.showResults && reply.results != null
+              ? widgetGotoResultsDelay
+              : widgetGotoDelay,
+          () {
+            if (!mounted || _closing || _playback.generation != generation) {
+              return;
+            }
+            _step(_playback.goToSlide(target));
+          },
+        );
+      };
 
   StoriesPollsApi? _pollsApi;
 
@@ -1445,6 +1514,11 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
       // Кнопки плеера — только с лентой API v3, как в вебе (`v3 && api`).
       actions: _v3Code == null ? null : widget.settings,
       onAction: _action,
+      skipped: _playback.skippedOf(story),
+      widgetSend: live ? _widgetSend(story, _playback.slide) : null,
+      onWidgetAnswer: live
+          ? _widgetAnswered(story, _playback.slide, _playback.generation)
+          : null,
     );
   }
 }

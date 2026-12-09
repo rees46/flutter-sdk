@@ -379,6 +379,8 @@ class StoriesPlayback {
       _enter();
       return StoriesStep.slide;
     }
+    // Досмотрели — путь по виджетам с начала.
+    _jumps.remove(story);
     if (serverStart) {
       StoriesServerProgress.leftForward(story, finished: true);
       final following = StoriesServerProgress.open(stories, _story + 1);
@@ -398,6 +400,13 @@ class StoriesPlayback {
   /// первой сторис, как веб, закрывает просмотр.
   StoriesStep previous() {
     if (!_entered || _sheet || _turnTarget != null) return StoriesStep.none;
+    // После перехода виджета «назад» возвращает на слайд виджета.
+    final jumps = _jumps[story];
+    if (jumps != null && jumps.isNotEmpty && jumps.last.to == _slide) {
+      _slide = jumps.removeLast().from;
+      _enter();
+      return StoriesStep.slide;
+    }
     if (_nearest(story, _slide - 1, -1) case final before?) {
       _slide = before;
       _enter();
@@ -411,6 +420,33 @@ class StoriesPlayback {
     _elapsed = Duration.zero;
     return StoriesStep.restart;
   }
+
+  /// Переходы виджетов (`goto_slide_id`) по сторис: откуда и куда, по порядку. Живут,
+  /// пока открыт просмотр; досмотр сторис их сбрасывает.
+  final Map<Story, List<({int from, int to})>> _jumps =
+      <Story, List<({int from, int to})>>{};
+
+  /// Открыть слайд [slideId] текущей сторис — переход варианта виджета (DEV-4962), как
+  /// `goToSlide` веба: перешагнутые слайды в прогрессе остаются пустыми ([skippedOf]),
+  /// «назад» возвращает на слайд виджета. Нет такого слайда, он уже на экране, раскрыта
+  /// шторка или идёт листание — [StoriesStep.none].
+  StoriesStep goToSlide(String slideId) {
+    if (!_entered || isEmpty || _sheet || _turnTarget != null) {
+      return StoriesStep.none;
+    }
+    final index = story.slides.indexWhere((slide) => slide.id == slideId);
+    if (index < 0 || index == _slide) return StoriesStep.none;
+    (_jumps[story] ??= <({int from, int to})>[]).add((from: _slide, to: index));
+    _slide = index;
+    _enter();
+    return StoriesStep.slide;
+  }
+
+  /// Слайды [story], которые перешагнули переходы виджетов: в прогрессе они пустые.
+  Set<int> skippedOf(Story story) => <int>{
+    for (final jump in _jumps[story] ?? const <({int from, int to})>[])
+      for (var i = jump.from + 1; i < jump.to; i++) i,
+  };
 
   /// Перелистнуть на сторис [index] программно (по id из хоста). Та же — `none`. Новая
   /// лента открывает её по общим правилам: не открыть — следующую
