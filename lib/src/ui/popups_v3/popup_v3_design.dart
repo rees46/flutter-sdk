@@ -866,14 +866,18 @@ class PopupV3Frame {
       };
     }
 
+    // Встроенный баннер группы (DEV-4875): по умолчанию во всю ширину места группы,
+    // радиус 12, поле 16.
+    final inline = layout == PopupV3Layout.inline;
     final widthMode = cssPresent(style['widthMode']) ?? '%';
     final width = size(
       style['width'],
       widthMode == 'vh' ? 'vw' : widthMode,
-      92,
+      inline ? 100 : 92,
       screen.width,
     );
-    final maxWidthMode = cssPresent(style['maxWidthMode']) ?? 'px';
+    final maxWidthMode =
+        cssPresent(style['maxWidthMode']) ?? (inline ? 'none' : 'px');
     final maxWidth = maxWidthMode == 'none'
         ? null
         : size(style['maxWidth'], maxWidthMode, 480, screen.width);
@@ -888,8 +892,8 @@ class PopupV3Frame {
       maxWidth: maxWidth == null ? null : math.max(0, maxWidth),
       height: height == null ? null : math.max(0, height),
       minHeight: math.max(0, minHeight),
-      padding: math.max(0, cssNum(style['padding'], 20)),
-      radius: math.max(0, cssNum(style['borderRadius'], 16)),
+      padding: math.max(0, cssNum(style['padding'], inline ? 16 : 20)),
+      radius: math.max(0, cssNum(style['borderRadius'], inline ? 12 : 16)),
     );
   }
 

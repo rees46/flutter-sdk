@@ -374,6 +374,30 @@ A shop's own `onPopup` wins over `REES46.onPopup`. Show or report a popup throug
 the handle of its shop, as above: `presentPopup` and `tracking.popupShown` count it
 for the shop they are called on.
 
+### Banner groups
+
+An in-app popup v3 with the `inline` layout is a banner of a group (Storefront →
+Popups → Banner groups): it is not shown over the app but in the place the app gives
+the group's code. Put the widget where the banners go:
+
+```dart
+const PersonalizationBannerGroup(code: 'home_top') // or (code: …, sdk: sdk)
+```
+
+The group takes the full width of its place and the height of the design; with no
+banner to show it takes no space. `priority` rotation shows the banner with the
+highest priority, banners with equal priority taking turns on each build of the
+group; `carousel` shows them all, changing every `interval_seconds`, by swipe, with
+dots. `show` is sent when a banner is visible on screen, once per build of the group;
+its close button hides it. A new feed rebuilds the group. Banners need popups v3
+enabled (`sdk.popups.enabled`).
+
+Popups v3 keep to `show_limits` on the device: `user_day` per local day of the
+device, `user_total` in total (the test mode counts nothing; `sdk.popups.show(id)`
+does not check them). The feed is asked again once its `ttl` ends, on the next screen
+or group. Images of the popups that may show load in the background after the feed;
+a popup waits for its images at most 3 seconds and is shown anyway if they fail.
+
 ## Stories over API v3 and links
 
 The stories feed of API v3 — the block rules ("Story slide viewed"), slide polls,

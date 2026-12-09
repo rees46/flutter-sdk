@@ -17,6 +17,7 @@ import 'popup_v3.dart';
 import 'popups_v3_api.dart';
 import 'popups_v3_attribution.dart';
 import 'popups_v3_frequency.dart';
+import 'popups_v3_preload.dart';
 
 /// Часы и таймеры движка — тесты подменяют.
 abstract interface class PopupsV3Clock {
@@ -249,6 +250,19 @@ class PopupsV3Engine {
   /// открывается ссылка товара.
   bool Function(PersonalizationProduct product)? onProductClick;
 
+  /// Загрузить картинки показа (DEV-4875); показ ждёт их не дольше
+  /// [popupV3PreloadTimeout]. Тесты подменяют.
+  Future<void> Function(List<String> urls) loadImages = popupV3LoadImages;
+
+  /// Загрузить картинки заранее, в фоне, — у попапов, которые могут показаться.
+  void Function(List<String> urls) loadImagesAhead = popupV3LoadImagesAhead;
+
+  final ValueNotifier<int> _changes = ValueNotifier<int>(0);
+
+  /// Список попапов поменялся (пришёл, обновился, движок остановлен): группы баннеров
+  /// перестраиваются.
+  Listenable get changes => _changes;
+
   /// `stream` событий попапов (DEV-4945): по умолчанию — платформа `ios` / `android`.
   String Function() stream = _platformStream;
 
@@ -332,6 +346,13 @@ class PopupsV3Engine {
     _popups = <int, PopupV3>{};
     _armed = false;
     _queue.clear();
+    _changes.value++;
+  }
+
+  /// Кеш списка истёк (`ttl` ответа): пора спросить снова.
+  bool get _stale {
+    final cache = _cache;
+    return cache == null || !clock.now().isBefore(cache.expires);
   }
 
   /// Обновить список: кеш годен — из кеша, иначе запрос. Новая сессия — заново
@@ -434,7 +455,101 @@ class PopupsV3Engine {
     for (final item in buffered) {
       onTrackEvent(item.event);
     }
+    _changes.value++;
+    unawaited(_preloadAhead(next.values.toList()));
   }
+
+  /// Картинки попапов, которые могут показаться (частота и лимиты), — заранее, в фоне.
+  Future<void> _preloadAhead(List<PopupV3> popups) async {
+    final urls = <String>[];
+    for (final popup in popups) {
+      try {
+        if (await frequency.check(popup, now: clock.now(), sid: _sid) != null) {
+          continue;
+        }
+      } catch (_) {
+        continue;
+      }
+      for (final url in popupV3ImageUrls(popup.design)) {
+        if (!urls.contains(url)) urls.add(url);
+      }
+    }
+    if (urls.isEmpty || !_active) return;
+    try {
+      loadImagesAhead(urls);
+    } catch (error) {
+      _log('images not preloaded — $error');
+    }
+  }
+
+  /// Картинки [popup] перед показом: не дольше [popupV3PreloadTimeout], ошибка не
+  /// держит.
+  Future<void> preload(PopupV3 popup) {
+    final urls = popupV3ImageUrls(popup.design);
+    if (urls.isEmpty) return Future<void>.value();
+    final done = Completer<void>();
+    final timer = clock.timer(popupV3PreloadTimeout, () {
+      if (done.isCompleted) return;
+      _log('popup ${popup.id}: images not loaded in time');
+      done.complete();
+    });
+    Future<void>.sync(() => loadImages(urls))
+        .then(
+          (_) {},
+          onError: (Object error) => _log('popup ${popup.id} images — $error'),
+        )
+        .whenComplete(() {
+          timer.cancel();
+          if (!done.isCompleted) done.complete();
+        });
+    return done.future;
+  }
+
+  /// Баннеры группы [code], которые можно показать сейчас (частота и лимиты), по
+  /// убыванию `priority` (при равных — в порядке ленты). Движок не работает — пусто.
+  Future<List<PopupV3>> bannerGroup(String code) async {
+    if (_active && _armed && _stale) unawaited(refresh());
+    final candidates = <PopupV3>[
+      for (final popup in _popups.values)
+        if (popup.isInline && popup.bannerGroup?.code == code) popup,
+    ];
+    final banners = <PopupV3>[];
+    for (final popup in candidates) {
+      final reason = await frequency.check(popup, now: clock.now(), sid: _sid);
+      if (reason == null) {
+        banners.add(popup);
+      } else {
+        _log('banner ${popup.id} of group $code skipped: $reason');
+      }
+    }
+    final order = <PopupV3, int>{
+      for (final (index, popup) in banners.indexed) popup: index,
+    };
+    banners.sort((a, b) {
+      final byPriority = b.priority.compareTo(a.priority);
+      return byPriority != 0 ? byPriority : order[a]!.compareTo(order[b]!);
+    });
+    return banners;
+  }
+
+  /// Баннер группы стал видим: частота, счётчики лимитов и событие `show`.
+  Future<void> bannerShown(PopupV3 popup) async {
+    try {
+      await frequency.record(
+        popup,
+        now: clock.now(),
+        sid: _sid,
+        testMode: testMode,
+      );
+    } catch (error) {
+      _log('banner ${popup.id} not recorded — $error', always: true);
+    }
+    _log('banner ${popup.id} shown');
+    sendEvent(popup, PopupV3Event.show);
+  }
+
+  /// Действия элементов [popup], показанного не движком (баннер группы).
+  PopupV3Actions actionsOf(PopupV3 popup) => _EngineActions(this, popup);
 
   /// Открыт экран [name] — код, который маркетолог пишет в `target_screens`.
   void screenOpened(String name) {
@@ -451,6 +566,8 @@ class PopupsV3Engine {
     for (final popup in _popups.values) {
       _evaluateScreen(popup);
     }
+    // Не чаще раза в `ttl` ответа (60 с, если в ленте попап с общим лимитом).
+    if (_stale) unawaited(refresh());
   }
 
   void _evaluateScreen(PopupV3 popup) {
@@ -586,10 +703,20 @@ class PopupsV3Engine {
       testMode: testMode,
       onError: (error) => _log('popup $id not loaded — $error', always: true),
     );
-    if (popup != null) await _show(popup, manual: true);
+    if (popup == null) return;
+    if (popup.isInline) {
+      _log(
+        'popup $id is a banner of group ${popup.bannerGroup?.code}: '
+        'PersonalizationBannerGroup shows it',
+        always: true,
+      );
+      return;
+    }
+    await _show(popup, manual: true);
   }
 
   void _fire(PopupV3 popup) {
+    if (popup.isInline) return;
     _log('popup ${popup.id} triggered (${popup.trigger.wire})');
     unawaited(_show(popup, manual: false));
   }
@@ -623,6 +750,8 @@ class PopupsV3Engine {
         return;
       }
       final variables = <String, String>{};
+      // Картинки грузятся вместе с промокодом и ждутся не дольше 3 с (DEV-4875).
+      final images = preload(popup);
       if (popup.needsPromoCode) {
         final code = await _promoCode(popup);
         if (code == null) {
@@ -631,6 +760,7 @@ class PopupsV3Engine {
         }
         variables['promo_code'] = code;
       }
+      await images;
       // Пока ждали промокод, слот мог занять другой попап.
       if (!PopupsV3Slots.isFree(slot)) {
         _postpone(popup, manual, slot);

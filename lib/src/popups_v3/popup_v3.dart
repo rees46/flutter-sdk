@@ -9,7 +9,11 @@ enum PopupV3Layout {
   modal('modal'),
 
   /// Весь экран; занимает тот же слот, что и окно.
-  fullscreen('fullscreen');
+  fullscreen('fullscreen'),
+
+  /// Встроенный баннер группы (`placement: slot`, DEV-4875): внутри экрана приложения,
+  /// в `PersonalizationBannerGroup` своего `banner_group.code`, без триггера.
+  inline('inline');
 
   const PopupV3Layout(this.wire);
 
@@ -23,8 +27,76 @@ enum PopupV3Layout {
   }
 }
 
-/// Где стоит попап: баннер — сверху или снизу, окно и полный экран — по центру.
-enum PopupV3Placement { top, bottom, center }
+/// Где стоит попап: баннер — сверху или снизу, окно и полный экран — по центру,
+/// встроенный баннер — в месте группы на экране.
+enum PopupV3Placement { top, bottom, center, slot }
+
+/// Лимиты показов одному посетителю (`show_limits`, DEV-4875): за локальные сутки
+/// устройства и всего; `null` — без лимита. Сервер применяет их по профилю, SDK ещё и
+/// по показам на устройстве.
+class PopupV3ShowLimits {
+  const PopupV3ShowLimits({this.userDay, this.userTotal});
+
+  final int? userDay;
+  final int? userTotal;
+
+  /// Лимиты из ленты: только целые ≥ 1; без них — `null`.
+  static PopupV3ShowLimits? parse(Object? json) {
+    if (json is! Map) return null;
+    int? limit(Object? value) {
+      final number = cssNum(value, 0);
+      return number >= 1 ? number.floor() : null;
+    }
+
+    final day = limit(json['user_day']);
+    final total = limit(json['user_total']);
+    if (day == null && total == null) return null;
+    return PopupV3ShowLimits(userDay: day, userTotal: total);
+  }
+}
+
+/// Как группа показывает свои баннеры.
+enum PopupV3BannerRotation {
+  /// Один баннер с наибольшим `priority`; при равных — следующий по кругу на каждой
+  /// отрисовке группы.
+  priority,
+
+  /// Все баннеры по убыванию `priority`, смена через `interval_seconds` и свайпом.
+  carousel,
+}
+
+/// Группа встроенных баннеров (`banner_group`): место на экране приложения по коду.
+class PopupV3BannerGroup {
+  const PopupV3BannerGroup({
+    required this.code,
+    this.rotation = PopupV3BannerRotation.priority,
+    this.interval = defaultInterval,
+  });
+
+  /// Смена карусели по умолчанию.
+  static const Duration defaultInterval = Duration(seconds: 5);
+
+  final String code;
+  final PopupV3BannerRotation rotation;
+  final Duration interval;
+
+  /// Группа из ленты; без кода — `null`. Интервал — не меньше секунды.
+  static PopupV3BannerGroup? parse(Object? json) {
+    if (json is! Map) return null;
+    final code = cssPresent(json['code'])?.trim();
+    if (code == null) return null;
+    final seconds = cssNum(json['interval_seconds'], 5);
+    return PopupV3BannerGroup(
+      code: code,
+      rotation: json['rotation'] == 'carousel'
+          ? PopupV3BannerRotation.carousel
+          : PopupV3BannerRotation.priority,
+      interval: Duration(
+        milliseconds: ((seconds < 1 ? 1 : seconds) * 1000).round(),
+      ),
+    );
+  }
+}
 
 /// Когда показывать попап.
 enum PopupV3Trigger {
@@ -94,6 +166,9 @@ class PopupV3 {
     this.promoCodeListId,
     this.targetScreens = const <String>[],
     this.design = const <String, Object?>{},
+    this.showLimits,
+    this.bannerGroup,
+    this.priority = 0,
   });
 
   final int id;
@@ -118,8 +193,21 @@ class PopupV3 {
   /// Опубликованный документ design как есть.
   final Map<String, Object?> design;
 
+  /// Лимиты показов посетителю; `null` — без лимитов.
+  final PopupV3ShowLimits? showLimits;
+
+  /// Группа встроенного баннера (только [PopupV3Layout.inline]).
+  final PopupV3BannerGroup? bannerGroup;
+
+  /// Приоритет баннера в группе (0–1000).
+  final int priority;
+
   /// Окно или полный экран — слот «одна модалка».
-  bool get isModal => layout != PopupV3Layout.banner;
+  bool get isModal =>
+      layout == PopupV3Layout.modal || layout == PopupV3Layout.fullscreen;
+
+  /// Встроенный баннер группы: без триггера, экранов и слотов.
+  bool get isInline => layout == PopupV3Layout.inline;
 
   /// Подходит ли экран [screen]: пустой список — любой, `null` (экран ещё не открыт)
   /// подходит только пустому списку.
@@ -177,7 +265,18 @@ class PopupV3 {
       onSkip?.call(id, 'unknown layout ${json['layout']}');
       return null;
     }
-    final trigger = PopupV3Trigger.parse(json['trigger_type']);
+    final inline = layout == PopupV3Layout.inline;
+    final group = inline
+        ? PopupV3BannerGroup.parse(json['banner_group'])
+        : null;
+    if (inline && group == null) {
+      onSkip?.call(id, 'inline without banner_group');
+      return null;
+    }
+    // Встроенный баннер показывает группа: триггер и экраны у него не действуют.
+    final trigger = inline
+        ? PopupV3Trigger.manual
+        : PopupV3Trigger.parse(json['trigger_type']);
     if (trigger == null) {
       onSkip?.call(id, 'unknown trigger ${json['trigger_type']}');
       return null;
@@ -188,11 +287,14 @@ class PopupV3 {
     return PopupV3(
       id: id,
       layout: layout,
-      placement: layout == PopupV3Layout.banner
-          ? (json['placement'] == 'bottom'
-                ? PopupV3Placement.bottom
-                : PopupV3Placement.top)
-          : PopupV3Placement.center,
+      placement: switch (layout) {
+        PopupV3Layout.banner =>
+          json['placement'] == 'bottom'
+              ? PopupV3Placement.bottom
+              : PopupV3Placement.top,
+        PopupV3Layout.inline => PopupV3Placement.slot,
+        _ => PopupV3Placement.center,
+      },
       trigger: trigger,
       triggerDelay: Duration(
         milliseconds: (seconds < 0 ? 0 : seconds * 1000).round(),
@@ -201,7 +303,7 @@ class PopupV3 {
       frequency: PopupV3Frequency.parse(json['frequency']),
       cooldownMinutes: cssNum(json['cooldown_minutes'], 0),
       promoCodeListId: cssPresent(json['promo_code_list_id'])?.trim(),
-      targetScreens: screens is List
+      targetScreens: !inline && screens is List
           ? <String>[
               for (final screen in screens)
                 if (cssPresent(screen) case final name?) name.trim(),
@@ -210,6 +312,9 @@ class PopupV3 {
       design: design is Map
           ? Map<String, Object?>.from(design)
           : const <String, Object?>{},
+      showLimits: PopupV3ShowLimits.parse(json['show_limits']),
+      bannerGroup: group,
+      priority: inline ? cssNum(json['priority'], 0).round().clamp(0, 1000) : 0,
     );
   }
 

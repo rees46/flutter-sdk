@@ -14,6 +14,7 @@ library;
 // ручной показ, — и наблюдатель экранов навигатора. Движок и рендер — внутренности.
 export '../popups_v3/popups_v3.dart';
 export '../ui/popups_v3/personalization_screen_observer.dart';
+export '../ui/popups_v3/personalization_banner_group.dart';
 
 // Сторис V2 на API v3: хост (свой и глобальный), «Поделиться», ссылки и опросы.
 export '../ui/widgets/personalization_stories.dart'
