@@ -162,6 +162,41 @@ void main() {
       expect(harness.storage.shows[516], isNull);
     });
 
+    test('manual, like the web (DEV-4957): not checked against the frequency '
+        'and not counted — an automatic show after it still goes', () async {
+      // Автоматический показ записан — ручной всё равно показывает и ничего не пишет.
+      final shown = await _started(<Map<String, Object?>>[_popup(512)]);
+      expect(shown.presenter.shown, <int>[512]);
+      shown.presenter.close(512);
+      await pumpEventQueue();
+      final recorded = shown.storage.shows[512];
+      final counted = shown.storage.counts[512];
+      await shown.engine.show(512);
+      await pumpEventQueue();
+      expect(shown.presenter.shown, <int>[512, 512]);
+      expect(shown.storage.shows[512], recorded);
+      expect(shown.storage.counts[512], counted);
+      shown.presenter.close(512);
+      await pumpEventQueue();
+
+      // Сначала ручной: тот же попап потом показывается сам.
+      final manual = await _started(<Map<String, Object?>>[
+        _popup(512, <String, Object?>{
+          'target_screens': <String>['product'],
+        }),
+      ]);
+      expect(manual.presenter.shown, isEmpty);
+      await manual.engine.show(512);
+      await pumpEventQueue();
+      manual.presenter.close(512);
+      await pumpEventQueue();
+      expect(manual.storage.shows, isEmpty);
+      expect(manual.storage.counts, isEmpty);
+      manual.engine.screenOpened('product');
+      await pumpEventQueue();
+      expect(manual.presenter.shown, <int>[512, 512]);
+    });
+
     test(
       'once_session: shown, not again in the session, again in a new one',
       () async {
