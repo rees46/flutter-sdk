@@ -795,13 +795,22 @@ class PopupV3Frame {
   PopupV3Frame(Map<String, Object?> raw, {required this.layout})
     : _raw = raw,
       background = parseCssColor(raw['bgColor']) ?? const Color(0xffffffff),
-      borderWidth = math.max(0, cssNum(raw['borderWidth'], 1)),
+      // Боттомшит по умолчанию без рамки (DEV-4952).
+      borderWidth = math.max(
+        0,
+        cssNum(raw['borderWidth'], layout == PopupV3Layout.bottomSheet ? 0 : 1),
+      ),
       borderColor =
           parseCssColor(raw['borderColor']) ?? const Color(0xffe5e7eb),
       offsetX = math.max(0, cssNum(raw['offsetX'], 0)),
-      offsetY = math.max(0, cssNum(raw['offsetY'], 0)),
+      // Тост по умолчанию — в 20 от края, как у компилятора.
+      offsetY = math.max(
+        0,
+        cssNum(raw['offsetY'], layout == PopupV3Layout.toast ? 20 : 0),
+      ),
       lockBackground = cssBool(raw['lockBackgroundScroll']) ?? false,
-      overlay = _overlay(raw, layout);
+      overlay = _overlay(raw, layout),
+      autoHideSeconds = _autoHide(raw, layout);
 
   final Map<String, Object?> _raw;
   final PopupV3Layout layout;
@@ -817,12 +826,37 @@ class PopupV3Frame {
   final bool lockBackground;
   final PopupV3Overlay overlay;
 
+  /// Автоскрытие тоста, секунды (DEV-4952): целое 0–60, нет поля или `null` — 5,
+  /// 0 — не скрывать. У других макетов — 0.
+  final int autoHideSeconds;
+
+  /// Автоскрытие тоста по умолчанию и не дольше, секунды.
+  static const int defaultAutoHideSeconds = 5;
+  static const int maxAutoHideSeconds = 60;
+
+  /// Боттомшит не выше этой доли экрана.
+  static const double sheetMaxHeight = 0.9;
+
+  /// Закрывает ли попап приложение под собой: затемнение или `lockBackgroundScroll`
+  /// (у боттомшита и тоста; окно и полный экран закрывают всегда).
+  bool get blocksBackground => overlay.enabled || lockBackground;
+
+  static int _autoHide(Map<String, Object?> raw, PopupV3Layout layout) {
+    if (layout != PopupV3Layout.toast) return 0;
+    return cssNum(
+      raw['autoHideSeconds'],
+      defaultAutoHideSeconds.toDouble(),
+    ).floor().clamp(0, maxAutoHideSeconds);
+  }
+
   static PopupV3Overlay _overlay(
     Map<String, Object?> raw,
     PopupV3Layout layout,
   ) {
+    // Затемнение по умолчанию — у окна и боттомшита; явное `overlayEnabled` главнее.
     final enabled =
-        cssBool(raw['overlayEnabled']) ?? layout == PopupV3Layout.modal;
+        cssBool(raw['overlayEnabled']) ??
+        (layout == PopupV3Layout.modal || layout == PopupV3Layout.bottomSheet);
     final color = parseCssColor(raw['overlayColor']) ?? const Color(0xff000000);
     final opacity = cssNum(raw['overlayOpacity'], 0.5).clamp(0, 1).toDouble();
     return (
@@ -867,20 +901,33 @@ class PopupV3Frame {
     }
 
     // Встроенный баннер группы (DEV-4875): по умолчанию во всю ширину места группы,
-    // радиус 12, поле 16.
+    // радиус 12, поле 16. Боттомшит (DEV-4952): 100 %, не шире 640, радиус 16;
+    // тост: 360 px, радиус 12, поле 16.
     final inline = layout == PopupV3Layout.inline;
-    final widthMode = cssPresent(style['widthMode']) ?? '%';
+    final sheet = layout == PopupV3Layout.bottomSheet;
+    final toast = layout == PopupV3Layout.toast;
+    final widthMode = cssPresent(style['widthMode']) ?? (toast ? 'px' : '%');
     final width = size(
       style['width'],
       widthMode == 'vh' ? 'vw' : widthMode,
-      inline ? 100 : 92,
+      inline || sheet
+          ? 100
+          : toast
+          ? 360
+          : 92,
       screen.width,
     );
     final maxWidthMode =
-        cssPresent(style['maxWidthMode']) ?? (inline ? 'none' : 'px');
+        cssPresent(style['maxWidthMode']) ?? (inline || toast ? 'none' : 'px');
+    // Тост без своего maxWidth не прилипает к краям экрана (у сайта 100vw − 32px).
     final maxWidth = maxWidthMode == 'none'
-        ? null
-        : size(style['maxWidth'], maxWidthMode, 480, screen.width);
+        ? (toast ? screen.width - 32 : null)
+        : size(
+            style['maxWidth'],
+            maxWidthMode,
+            sheet ? 640 : 480,
+            screen.width,
+          );
     final heightMode = cssPresent(style['heightMode']) ?? 'auto';
     final height = heightMode == 'auto'
         ? null
@@ -892,8 +939,11 @@ class PopupV3Frame {
       maxWidth: maxWidth == null ? null : math.max(0, maxWidth),
       height: height == null ? null : math.max(0, height),
       minHeight: math.max(0, minHeight),
-      padding: math.max(0, cssNum(style['padding'], inline ? 16 : 20)),
-      radius: math.max(0, cssNum(style['borderRadius'], inline ? 12 : 16)),
+      padding: math.max(0, cssNum(style['padding'], inline || toast ? 16 : 20)),
+      radius: math.max(
+        0,
+        cssNum(style['borderRadius'], inline || toast ? 12 : 16),
+      ),
     );
   }
 

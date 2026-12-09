@@ -21,6 +21,9 @@ import 'popups_v3_preload.dart';
 
 /// Часы и таймеры движка — тесты подменяют.
 abstract interface class PopupsV3Clock {
+  /// Системные часы и таймеры.
+  static const PopupsV3Clock system = _SystemClock();
+
   DateTime now();
 
   Timer timer(Duration delay, void Function() callback);
@@ -146,10 +149,11 @@ abstract interface class PopupV3Actions {
   });
 }
 
-/// Слоты экрана, общие на процесс: окно одно (вместе со старыми попапами), баннер —
-/// по одному сверху и снизу.
+/// Слоты экрана, общие на процесс: окно одно (вместе со старыми попапами и
+/// боттомшитом), баннер — по одному сверху и снизу, тост — один.
 abstract final class PopupsV3Slots {
   static const String modal = 'modal';
+  static const String toast = 'toast';
 
   static final Map<String, Object> _taken = <String, Object>{};
   static final Set<void Function()> _listeners = <void Function()>{};
@@ -157,8 +161,13 @@ abstract final class PopupsV3Slots {
   /// Занят ли экран старым попапом.
   static bool Function() legacyModal = () => PopupPresenter.isPresenting;
 
-  static String of(PopupV3 popup) =>
-      popup.isModal ? modal : 'banner_${popup.placement.name}';
+  static String of(PopupV3 popup) => switch (popup.layout) {
+    PopupV3Layout.modal ||
+    PopupV3Layout.fullscreen ||
+    PopupV3Layout.bottomSheet => modal,
+    PopupV3Layout.toast => toast,
+    _ => 'banner_${popup.placement.name}',
+  };
 
   static bool isFree(String slot) =>
       !_taken.containsKey(slot) && !(slot == modal && legacyModal());

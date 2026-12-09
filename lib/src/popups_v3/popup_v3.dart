@@ -13,7 +13,14 @@ enum PopupV3Layout {
 
   /// Встроенный баннер группы (`placement: slot`, DEV-4875): внутри экрана приложения,
   /// в `PersonalizationBannerGroup` своего `banner_group.code`, без триггера.
-  inline('inline');
+  inline('inline'),
+
+  /// Боттомшит (DEV-4952): прижат к низу, свайп вниз закрывает; слот окна.
+  bottomSheet('bottom_sheet'),
+
+  /// Тост (DEV-4952): у края `placement`, скрывается сам через `autoHideSeconds`;
+  /// свой слот на один тост, поверх окна и баннеров.
+  toast('toast');
 
   const PopupV3Layout(this.wire);
 
@@ -202,9 +209,13 @@ class PopupV3 {
   /// Приоритет баннера в группе (0–1000).
   final int priority;
 
-  /// Окно или полный экран — слот «одна модалка».
+  /// Окно или полный экран.
   bool get isModal =>
       layout == PopupV3Layout.modal || layout == PopupV3Layout.fullscreen;
+
+  /// Боттомшит или тост: свайп к краю закрывает (DEV-4952).
+  bool get isEdge =>
+      layout == PopupV3Layout.bottomSheet || layout == PopupV3Layout.toast;
 
   /// Встроенный баннер группы: без триггера, экранов и слотов.
   bool get isInline => layout == PopupV3Layout.inline;
@@ -292,6 +303,12 @@ class PopupV3 {
           json['placement'] == 'bottom'
               ? PopupV3Placement.bottom
               : PopupV3Placement.top,
+        // Тост без placement или с неизвестным — снизу.
+        PopupV3Layout.toast =>
+          json['placement'] == 'top'
+              ? PopupV3Placement.top
+              : PopupV3Placement.bottom,
+        PopupV3Layout.bottomSheet => PopupV3Placement.bottom,
         PopupV3Layout.inline => PopupV3Placement.slot,
         _ => PopupV3Placement.center,
       },

@@ -162,10 +162,18 @@ class PopupV3FrameView extends StatelessWidget {
     required this.screen,
     required this.maxWidth,
     required this.maxHeight,
+    this.bottomInset = 0,
+    this.scrollController,
   });
 
   final PopupV3Design design;
   final PopupV3Layout layout;
+
+  /// Добавка к нижнему полю (безопасная зона под боттомшитом, DEV-4952).
+  final double bottomInset;
+
+  /// Прокрутка содержимого рамки (край прокрутки для свайп-закрытия).
+  final ScrollController? scrollController;
 
   /// Размер экрана — для `%`, `vw`, `vh` и breakpoints.
   final Size screen;
@@ -188,6 +196,10 @@ class PopupV3FrameView extends StatelessWidget {
         : metrics.height?.clamp(minHeight, maxHeight);
     final radius = fullscreen ? 0.0 : metrics.radius;
     final border = fullscreen ? 0.0 : frame.borderWidth;
+    // Боттомшит прижат к низу: скруглены только верхние углы.
+    final corners = layout == PopupV3Layout.bottomSheet
+        ? BorderRadius.vertical(top: Radius.circular(radius))
+        : BorderRadius.circular(radius);
     return Container(
       width: width,
       constraints: BoxConstraints(
@@ -197,13 +209,16 @@ class PopupV3FrameView extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: frame.background,
-        borderRadius: BorderRadius.circular(radius),
+        borderRadius: corners,
         border: border > 0
             ? Border.all(color: frame.borderColor, width: border)
             : null,
       ),
-      padding: EdgeInsets.all(metrics.padding),
+      padding: EdgeInsets.all(
+        metrics.padding,
+      ).copyWith(bottom: metrics.padding + bottomInset),
       child: SingleChildScrollView(
+        controller: scrollController,
         // Без перетаскивания, пока всё помещается: свайп баннера к краю закрывает его.
         physics: const ClampingScrollPhysics(),
         child: PopupV3Grid(design: design),
