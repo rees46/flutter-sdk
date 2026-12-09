@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
+
+import '../init/sdk_init_handler.dart';
 import '../ui/widgets/stories_api_v3.dart';
 import 'popup_v3.dart';
 import 'popup_v3_values.dart';
@@ -116,18 +119,38 @@ class PopupsV3Api {
     <String>['storefront', 'popups', '$popupId', 'events'],
   );
 
-  /// Тело события: `channel` — только у `subscribe`.
+  /// Тело события: `channel` — только у `subscribe`; `stream` — платформа приложения
+  /// (DEV-4945, отчёт ЛК делит по ней события), не длиннее 64 символов.
   static Map<String, String> eventBody(
     PopupsV3Identity id,
     PopupV3Event event, {
     String? channel,
+    String? stream,
   }) => <String, String>{
     'shop_id': id.shopId,
     'did': id.did,
     'sid': id.sid,
     'event': event.wire,
     if (event == PopupV3Event.subscribe && channel != null) 'channel': channel,
+    if (stream != null && stream.isNotEmpty)
+      'stream': stream.length > maxStream
+          ? stream.substring(0, maxStream)
+          : stream,
   };
+
+  /// Сколько символов `stream` принимает сервер.
+  static const int maxStream = 64;
+
+  /// `stream` событий попапа: свой поток приложения из init, если он не общий
+  /// `flutter`, иначе платформа — `ios` / `android` (то, что сервер ждёт для фильтра
+  /// «Платформа»).
+  static String streamOf(String? configured, {TargetPlatform? platform}) {
+    final own = configured?.trim() ?? '';
+    if (own.isNotEmpty && own != SdkInitHandler.defaultStream) return own;
+    return (platform ?? defaultTargetPlatform) == TargetPlatform.iOS
+        ? 'ios'
+        : 'android';
+  }
 
   /// `GET https://{apiHost}/promo_codes/fetch?shop_id&did&sid&id`.
   static Uri promoUri(String apiHost, PopupsV3Identity id, String listId) =>
@@ -239,11 +262,14 @@ class PopupsV3Api {
     PopupsV3Identity id,
     PopupV3Event event, {
     String? channel,
+    String? stream,
   }) async {
     final pausedUntil = _eventsPausedUntil;
     if (pausedUntil != null && _now().isBefore(pausedUntil)) return null;
     final uri = eventsUri(appHost, popupId);
-    final body = jsonEncode(eventBody(id, event, channel: channel));
+    final body = jsonEncode(
+      eventBody(id, event, channel: channel, stream: stream),
+    );
     for (var attempt = 0; attempt < 2; attempt++) {
       int? status;
       try {

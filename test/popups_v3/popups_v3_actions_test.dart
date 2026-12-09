@@ -174,7 +174,10 @@ void main() {
     expect(shown.actions.openLink('javascript:alert(1)'), isFalse);
     expect(shown.actions.openLink('  '), isFalse);
     await pumpEventQueue();
-    expect(shown.harness.host.opened, <String>['https://demo.rees46.ru/']);
+    // The address the app gets carries the popup's order attribution (DEV-4945).
+    expect(shown.harness.host.opened, <String>[
+      'https://demo.rees46.ru/?recommended_by=popup&recommended_code=9103',
+    ]);
     final handled = <String>[];
     shown.harness.engine.onLink = (url) {
       handled.add(url);
@@ -182,7 +185,9 @@ void main() {
     };
     expect(shown.actions.openLink('rees46demo://sale'), isTrue);
     await pumpEventQueue();
-    expect(handled, <String>['rees46demo://sale']);
+    expect(handled, <String>[
+      'rees46demo://sale?recommended_by=popup&recommended_code=9103',
+    ]);
     expect(shown.harness.host.opened, hasLength(1));
   });
 
@@ -194,8 +199,8 @@ void main() {
     expect(shown.actions.openLink('https://demo.rees46.ru/b'), isFalse);
     await pumpEventQueue();
     expect(shown.harness.host.opened, <String>[
-      'https://demo.rees46.ru/a',
-      'https://demo.rees46.ru/b',
+      'https://demo.rees46.ru/a?recommended_by=popup&recommended_code=9103',
+      'https://demo.rees46.ru/b?recommended_by=popup&recommended_code=9103',
     ]);
     expect(shown.harness.engine.openIds, <int>[9103]);
   });
@@ -204,7 +209,9 @@ void main() {
     final shown = await _shown('element-recommendation.json');
     expect(shown.actions.openProduct(fakeProduct), isFalse);
     await pumpEventQueue();
-    expect(shown.harness.host.opened, <String>[fakeProduct.url!]);
+    expect(shown.harness.host.opened, <String>[
+      '${fakeProduct.url!}?recommended_by=popup&recommended_code=9110',
+    ]);
 
     final taken = <String>[];
     shown.harness.engine.onProductClick = (product) {
@@ -254,8 +261,9 @@ void main() {
     );
     await pumpEventQueue();
     expect(links, <String>[
-      'rees46demo://product/868',
-      'https://demo.rees46.ru/product/868',
+      'rees46demo://product/868?recommended_by=popup&recommended_code=9110',
+      'https://demo.rees46.ru/product/868'
+          '?recommended_by=popup&recommended_code=9110',
     ]);
     expect(shown.harness.host.opened, isEmpty);
   });

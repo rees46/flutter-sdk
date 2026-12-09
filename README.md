@@ -791,9 +791,23 @@ A per-call `source` wins over the stored one.
 | `webPushDigest` | `web_push_digest` | Web push digest |
 | `slider` | `slider` | A banner of a [slider](#sliders) |
 | `agentSearch` | `agent_search` | An answer of the AI search agent |
+| `popup` | `popup` | A link of an in-app popup v3 (the code is the popup's id) |
 
 `transactional` and `webPushDigest` name where a stored source came from: `setSource`
 takes them, an event's own `source` with either is `invalidArgument`.
+
+A tap on a link of an in-app popup v3 (a link button, a link of a text or an image,
+the apply link of a promo code, a product of the recommendations) stores the source
+`popup` with the popup's id for 48 hours, as `setSource` does: the next `productView`
+and `addToCart` without a source of their own carry it, until it ends or another
+`setSource` replaces it. The address the app gets (`sdk.popups.onLink`, the system)
+has `recommended_by=popup&recommended_code=<id>` added, unless it has its own
+`recommended_by`. The native SDKs have no `popup` type: the plugin keeps this source
+itself and sends such events through the native queue as they are. Every event of a
+popup v3 carries `stream` — the init's own `stream`, or `ios` / `android` when it is
+the default `flutter` — for the platform filter of the dashboard's popups report;
+init the SDK with `stream: 'ios'` / `'android'` for the orders to match that filter
+too.
 
 ## Namespaces
 

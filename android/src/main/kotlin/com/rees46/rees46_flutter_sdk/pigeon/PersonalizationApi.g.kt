@@ -4787,6 +4787,14 @@ interface PersonalizationHostApi {
    * report one either: Dart does, once it is on screen.
    */
   fun trackPopupShown(popupId: Long, shopId: String?, callback: (Result<Unit>) -> Unit)
+  /**
+   * An event of the shop's queue as the tracking methods send theirs — the native
+   * `queueEvent(path, body)` of the bridges: [path] `push`, `push/custom`, `track/…`,
+   * [bodyJson] the event's own fields as a JSON object; the queue adds the common
+   * fields. Products of a popup (`recommended_by=popup`, DEV-4970) go through it: the
+   * native source types do not have `popup`.
+   */
+  fun trackQueueEvent(path: String, bodyJson: String, shopId: String?, callback: (Result<Unit>) -> Unit)
   fun productsGetInfo(itemId: String, shopId: String?, callback: (Result<ProductWire?>) -> Unit)
   fun productsGetList(request: ProductsListRequestWire, shopId: String?, callback: (Result<ProductsListResponseWire>) -> Unit)
   fun productsGetCounters(itemId: String, shopId: String?, callback: (Result<ProductCountersResponseWire>) -> Unit)
@@ -5455,6 +5463,27 @@ interface PersonalizationHostApi {
             val popupIdArg = args[0] as Long
             val shopIdArg = args[1] as String?
             api.trackPopupShown(popupIdArg, shopIdArg) { result: Result<Unit> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(PersonalizationApiPigeonUtils.wrapError(error))
+              } else {
+                reply.reply(PersonalizationApiPigeonUtils.wrapResult(null))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.personalization_flutter_sdk.PersonalizationHostApi.trackQueueEvent$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val pathArg = args[0] as String
+            val bodyJsonArg = args[1] as String
+            val shopIdArg = args[2] as String?
+            api.trackQueueEvent(pathArg, bodyJsonArg, shopIdArg) { result: Result<Unit> ->
               val error = result.exceptionOrNull()
               if (error != null) {
                 reply.reply(PersonalizationApiPigeonUtils.wrapError(error))

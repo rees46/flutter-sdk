@@ -6640,6 +6640,42 @@ class PersonalizationHostApi {
     }
   }
 
+  /// An event of the shop's queue as the tracking methods send theirs — the native
+  /// `queueEvent(path, body)` of the bridges: [path] `push`, `push/custom`, `track/…`,
+  /// [bodyJson] the event's own fields as a JSON object; the queue adds the common
+  /// fields. Products of a popup (`recommended_by=popup`, DEV-4970) go through it: the
+  /// native source types do not have `popup`.
+  Future<void> trackQueueEvent(
+    String path,
+    String bodyJson,
+    String? shopId,
+  ) async {
+    final String pigeonVar_channelName =
+        'dev.flutter.pigeon.personalization_flutter_sdk.PersonalizationHostApi.trackQueueEvent$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel =
+        BasicMessageChannel<Object?>(
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[path, bodyJson, shopId],
+    );
+    final List<Object?>? pigeonVar_replyList =
+        await pigeonVar_sendFuture as List<Object?>?;
+    if (pigeonVar_replyList == null) {
+      throw _createConnectionError(pigeonVar_channelName);
+    } else if (pigeonVar_replyList.length > 1) {
+      throw PlatformException(
+        code: pigeonVar_replyList[0]! as String,
+        message: pigeonVar_replyList[1] as String?,
+        details: pigeonVar_replyList[2],
+      );
+    } else {
+      return;
+    }
+  }
+
   Future<ProductWire?> productsGetInfo(String itemId, String? shopId) async {
     final String pigeonVar_channelName =
         'dev.flutter.pigeon.personalization_flutter_sdk.PersonalizationHostApi.productsGetInfo$pigeonVar_messageChannelSuffix';

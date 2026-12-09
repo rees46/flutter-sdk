@@ -4618,6 +4618,12 @@ protocol PersonalizationHostApi {
   /// The native SDKs never show a popup themselves under the plugin, so they never
   /// report one either: Dart does, once it is on screen.
   func trackPopupShown(popupId: Int64, shopId: String?, completion: @escaping (Result<Void, Error>) -> Void)
+  /// An event of the shop's queue as the tracking methods send theirs — the native
+  /// `queueEvent(path, body)` of the bridges: [path] `push`, `push/custom`, `track/…`,
+  /// [bodyJson] the event's own fields as a JSON object; the queue adds the common
+  /// fields. Products of a popup (`recommended_by=popup`, DEV-4970) go through it: the
+  /// native source types do not have `popup`.
+  func trackQueueEvent(path: String, bodyJson: String, shopId: String?, completion: @escaping (Result<Void, Error>) -> Void)
   func productsGetInfo(itemId: String, shopId: String?, completion: @escaping (Result<ProductWire?, Error>) -> Void)
   func productsGetList(request: ProductsListRequestWire, shopId: String?, completion: @escaping (Result<ProductsListResponseWire, Error>) -> Void)
   func productsGetCounters(itemId: String, shopId: String?, completion: @escaping (Result<ProductCountersResponseWire, Error>) -> Void)
@@ -5239,6 +5245,30 @@ class PersonalizationHostApiSetup {
       }
     } else {
       trackPopupShownChannel.setMessageHandler(nil)
+    }
+    /// An event of the shop's queue as the tracking methods send theirs — the native
+    /// `queueEvent(path, body)` of the bridges: [path] `push`, `push/custom`, `track/…`,
+    /// [bodyJson] the event's own fields as a JSON object; the queue adds the common
+    /// fields. Products of a popup (`recommended_by=popup`, DEV-4970) go through it: the
+    /// native source types do not have `popup`.
+    let trackQueueEventChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.personalization_flutter_sdk.PersonalizationHostApi.trackQueueEvent\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      trackQueueEventChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let pathArg = args[0] as! String
+        let bodyJsonArg = args[1] as! String
+        let shopIdArg: String? = nilOrValue(args[2])
+        api.trackQueueEvent(path: pathArg, bodyJson: bodyJsonArg, shopId: shopIdArg) { result in
+          switch result {
+          case .success:
+            reply(wrapResult(nil))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      trackQueueEventChannel.setMessageHandler(nil)
     }
     let productsGetInfoChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.personalization_flutter_sdk.PersonalizationHostApi.productsGetInfo\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {

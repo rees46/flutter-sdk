@@ -958,14 +958,17 @@ void main() {
           await tester.pumpAndSettle();
           await tester.tap(find.text('Старый документ'));
           await tester.pumpAndSettle();
-          expect(handled, <String>['https://demo.rees46.ru']);
+          // With the popup's order attribution (DEV-4945).
+          const marked =
+              'https://demo.rees46.ru?recommended_by=popup&recommended_code=9103';
+          expect(handled, <String>[marked]);
           expect(harness.server.events, <String>['9103:show', '9103:click']);
           if (handler == 'opens') {
             expect(find.text('Старый документ'), findsNothing);
             expect(harness.host.opened, isEmpty);
           } else {
             expect(find.text('Старый документ'), findsOneWidget);
-            expect(harness.host.opened, <String>['https://demo.rees46.ru']);
+            expect(harness.host.opened, <String>[marked]);
             shown!.dismiss();
             await tester.pumpAndSettle();
           }

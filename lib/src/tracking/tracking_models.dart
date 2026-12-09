@@ -33,7 +33,12 @@ enum TrackingSourceType {
   slider('slider'),
 
   /// An answer of the AI search agent (`search.agent`).
-  agentSearch('agent_search');
+  agentSearch('agent_search'),
+
+  /// A link of an in-app popup v3, the code is the popup's id (DEV-4945). The SDK
+  /// stores it itself after a tap on a popup's link; `productView`, `addToCart` and
+  /// `addToFavorites` take it as their own source too, `purchase` does not.
+  popup('popup');
 
   const TrackingSourceType(this.wireValue);
 

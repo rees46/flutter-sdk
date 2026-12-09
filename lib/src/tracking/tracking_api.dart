@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show debugPrint;
 
 import '../errors/sdk_error.dart';
 import '../pigeon/personalization_api.g.dart' as pigeon;
+import '../popups_v3/popups_v3_attribution.dart';
 import '../popups_v3/popups_v3_hooks.dart';
 import 'tracking_models.dart';
 
@@ -32,9 +34,23 @@ class TrackingApi {
   final void Function(int popupId)? _onPopupShown;
 
   /// Product page opened (`view`).
-  Future<void> productView(String itemId, {TrackingSource? source}) => _send({
-    'itemId': itemId,
-  }, () => _api.trackProductView(itemId, source?._wire, _shopId));
+  ///
+  /// Without its own [source] the view takes the one a tap on a link of an in-app
+  /// popup left ([TrackingSourceType.popup], 48 hours).
+  Future<void> productView(String itemId, {TrackingSource? source}) => _sourced(
+    source,
+    (source) => _send({'itemId': itemId}, () {
+      if (source?.type == TrackingSourceType.popup) {
+        return _queuePush(<String, Object?>{
+          'event': 'view',
+          'items': <Object?>[
+            <String, Object?>{'id': itemId},
+          ],
+        }, source!);
+      }
+      return _api.trackProductView(itemId, source?._wire, _shopId);
+    }),
+  );
 
   /// Category listing opened (`category`).
   Future<void> categoryView(String categoryId) => _send({
@@ -48,9 +64,21 @@ class TrackingApi {
       _send({'query': query}, () => _api.trackSearch(query, results, _shopId));
 
   /// One product added to the cart (`cart`).
-  Future<void> addToCart(TrackingItem item, {TrackingSource? source}) => _send({
-    'item.id': item.id,
-  }, () => _api.trackAddToCart(item._wire, source?._wire, _shopId));
+  ///
+  /// Without its own [source] it takes the one a popup left, as [productView].
+  Future<void> addToCart(TrackingItem item, {TrackingSource? source}) =>
+      _sourced(
+        source,
+        (source) => _send({'item.id': item.id}, () {
+          if (source?.type == TrackingSourceType.popup) {
+            return _queuePush(<String, Object?>{
+              'event': 'cart',
+              'items': <Object?>[item._json],
+            }, source!);
+          }
+          return _api.trackAddToCart(item._wire, source?._wire, _shopId);
+        }),
+      );
 
   /// Full cart contents after a change (`cart` with `full_cart`).
   ///
@@ -70,7 +98,14 @@ class TrackingApi {
   /// One product added to favorites (`wish`).
   Future<void> addToFavorites(String itemId, {TrackingSource? source}) => _send(
     {'itemId': itemId},
-    () => _api.trackAddToFavorites(itemId, source?._wire, _shopId),
+    () => source?.type == TrackingSourceType.popup
+        ? _queuePush(<String, Object?>{
+            'event': 'wish',
+            'items': <Object?>[
+              <String, Object?>{'id': itemId},
+            ],
+          }, source!)
+        : _api.trackAddToFavorites(itemId, source?._wire, _shopId),
   );
 
   /// Full favorites contents after a change (`wish` with `full_wish`).
@@ -124,7 +159,20 @@ class TrackingApi {
   ///
   /// Use it when the source outlives a single call — a user entering the catalog from a
   /// recommender block. For a single event prefer the `source` parameter.
+  ///
+  /// [TrackingSourceType.popup] is kept by the plugin (the native SDKs have no such
+  /// type) and goes with the next [productView] and [addToCart] without a source of
+  /// their own; any other source replaces it.
   void setSource(TrackingSource source) {
+    if (source.type == TrackingSourceType.popup) {
+      if (source.code.trim().isEmpty) {
+        debugPrint('REES46: tracking.setSource: empty popup code');
+        return;
+      }
+      PopupsV3Attribution.remember(_popupShop, source.code.trim());
+      return;
+    }
+    PopupsV3Attribution.forget(_popupShop);
     unawaited(
       _api.trackSetSource(source._wire, _shopId).catchError((Object error) {
         debugPrint('REES46: tracking.setSource failed: $error');
@@ -206,6 +254,38 @@ class TrackingApi {
     );
   }
 
+  /// The key of the shop's popup source.
+  String get _popupShop => _shopId ?? '';
+
+  /// [call] with [own], else with the source of a popup ([PopupsV3Attribution]) —
+  /// at once, so the shop's events keep their order. The stored one of an earlier run
+  /// is read when the shop's popups start.
+  Future<void> _sourced(
+    TrackingSource? own,
+    Future<void> Function(TrackingSource? source) call,
+  ) {
+    if (own != null) return call(own);
+    final code = PopupsV3Attribution.known(_popupShop).code;
+    return call(
+      code == null
+          ? null
+          : TrackingSource(type: TrackingSourceType.popup, code: code),
+    );
+  }
+
+  /// A `/push` event with [source] through the native queue's raw entry: the native
+  /// source types have no `popup`.
+  Future<void> _queuePush(Map<String, Object?> body, TrackingSource source) =>
+      _api.trackQueueEvent(
+        'push',
+        jsonEncode(<String, Object?>{
+          ...body,
+          'recommended_by': source.type.wireValue,
+          'recommended_code': source.code,
+        }),
+        _shopId,
+      );
+
   /// [call] once each of [required] is non-empty; an empty one fails the call with
   /// `invalidArgument`, as the native SDKs do, and nothing is sent.
   Future<void> _send(
@@ -230,6 +310,16 @@ extension on TrackingItem {
     price: price,
     fashionSize: fashionSize,
   );
+}
+
+extension on TrackingItem {
+  /// The line of a `/push` cart event, as the native SDKs send it.
+  Map<String, Object?> get _json => <String, Object?>{
+    'id': id,
+    'amount': quantity,
+    'price': ?price,
+    'fashion_size': ?fashionSize,
+  };
 }
 
 extension on TrackingSource {

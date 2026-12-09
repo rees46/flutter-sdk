@@ -641,6 +641,35 @@ final class PersonalizationHostApiImpl: PersonalizationHostApi {
     }
   }
 
+  /// An event Dart built — a product of a popup (`recommended_by=popup`) — through the shop's
+  /// queue (`queueEvent(path:body:)` of the bridges), in the line of the shop's tracking events.
+  func trackQueueEvent(path: String, bodyJson: String, shopId: String?, completion: @escaping (Result<Void, Error>) -> Void) {
+    guard let data = bodyJson.data(using: .utf8),
+          let body = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+      onMain { completion(.failure(BridgeFailure.error(BridgeFailure.invalidArgument("the event's body is not a JSON object")))) }
+      return
+    }
+    let sdk: PersonalizationSDK
+    do {
+      sdk = try instance(shopId)
+    } catch {
+      let failure = BridgeFailure.error(error)
+      onMain { completion(.failure(failure)) }
+      return
+    }
+    trackingLine(sdk.shopId).send {
+      let failure: Rees46.SdkError? = await withCheckedContinuation { continuation in
+        sdk.queueEvent(path: path, body: body) { result in
+          switch result {
+          case .success: continuation.resume(returning: nil)
+          case .failure(let error): continuation.resume(returning: error)
+          }
+        }
+      }
+      onMain { completion(failure.map { .failure(BridgeFailure.error($0)) } ?? .success(())) }
+    }
+  }
+
   /// A source Dart sent: none, or one the native SDK knows; an unknown type is refused.
   private static func source(_ wire: TrackingSourceWire?) throws -> TrackingSource? {
     guard let wire = wire else { return nil }

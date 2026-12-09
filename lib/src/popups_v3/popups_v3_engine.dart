@@ -15,6 +15,7 @@ import '../subscriptions/manage_subscription_params.dart';
 import '../ui/components/personalization_product.dart';
 import 'popup_v3.dart';
 import 'popups_v3_api.dart';
+import 'popups_v3_attribution.dart';
 import 'popups_v3_frequency.dart';
 
 /// Часы и таймеры движка — тесты подменяют.
@@ -247,6 +248,11 @@ class PopupsV3Engine {
   /// Нажатие на товар рекомендаций в попапе: `true` — товар открыл хост, иначе
   /// открывается ссылка товара.
   bool Function(PersonalizationProduct product)? onProductClick;
+
+  /// `stream` событий попапов (DEV-4945): по умолчанию — платформа `ios` / `android`.
+  String Function() stream = _platformStream;
+
+  static String _platformStream() => PopupsV3Api.streamOf(null);
 
   /// Как открыть игру кнопки «Игра» попапа [popupId] (DEV-4968): по умолчанию
   /// `Games.open` над приложением; `null` — игр нет, кнопка — ссылка.
@@ -715,6 +721,7 @@ class PopupsV3Engine {
           identity,
           event,
           channel: channel,
+          stream: stream(),
         );
         _log(
           'event ${event.wire}${channel == null ? '' : ' ($channel)'} of popup '
@@ -789,10 +796,18 @@ class _EngineActions implements PopupV3Actions {
   void event(PopupV3Event event, {String? channel}) =>
       engine.sendEvent(popup, event, channel: channel);
 
+  /// Переход из попапа (DEV-4945): источник `popup` + id попапа на 48 ч для следующих
+  /// `view` / `cart`.
+  void _attribute() =>
+      PopupsV3Attribution.remember(engine.sdk.shopId ?? '', '${popup.id}');
+
   @override
   bool openLink(String url) {
-    final link = popupV3SafeLink(url);
-    if (link == null) return false;
+    final safe = popupV3SafeLink(url);
+    if (safe == null) return false;
+    _attribute();
+    // Адрес приложению — с метками попапа, если своего `recommended_by` в нём нет.
+    final link = PopupsV3Attribution.mark(safe, popup.id);
     final handler = engine.onLink;
     if (handler != null) {
       try {
@@ -833,6 +848,8 @@ class _EngineActions implements PopupV3Actions {
 
   @override
   bool openProduct(PersonalizationProduct product) {
+    // Товар, открытый хостом сам, — тоже переход из попапа: источник уйдёт в его `view`.
+    _attribute();
     final handler = engine.onProductClick;
     if (handler != null) {
       try {

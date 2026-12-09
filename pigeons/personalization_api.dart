@@ -1735,6 +1735,14 @@ abstract class PersonalizationHostApi {
   @async
   void trackPopupShown(int popupId, String? shopId);
 
+  /// An event of the shop's queue as the tracking methods send theirs — the native
+  /// `queueEvent(path, body)` of the bridges: [path] `push`, `push/custom`, `track/…`,
+  /// [bodyJson] the event's own fields as a JSON object; the queue adds the common
+  /// fields. Products of a popup (`recommended_by=popup`, DEV-4970) go through it: the
+  /// native source types do not have `popup`.
+  @async
+  void trackQueueEvent(String path, String bodyJson, String? shopId);
+
   // endregion
 
   // region products
