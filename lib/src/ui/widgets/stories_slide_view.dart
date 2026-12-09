@@ -15,6 +15,7 @@ import '../components/personalization_story_price.dart';
 import '../components/personalization_story_sound_button.dart';
 import '../components/personalization_story_used_products.dart';
 import '../components/personalization_toast.dart';
+import '../personalization_icons.dart';
 import '../personalization_theme.dart';
 import '../personalization_typography.dart';
 import 'personalization_story_viewer.dart';
@@ -23,6 +24,15 @@ import 'stories_poll.dart';
 import 'stories_polls_api.dart';
 import 'stories_share.dart';
 import 'stories_support.dart';
+
+/// Кнопка плеера сторис ([StorySlideView.actions]).
+enum StoryAction { like, dislike, save }
+
+/// Цвет кнопок плеера без `action_color` темы — как в вебе.
+const Color storyActionColor = Color(0xFFFFFFFF);
+
+/// Цвет нажатой кнопки плеера и закладки папки «Сохранённые» без `action_active_color`.
+const Color storyActionActiveColor = Color(0xFFFD7C50);
 
 /// Один слайд просмотра сторис: фон, затемнение, содержимое, касания.
 ///
@@ -54,6 +64,13 @@ import 'stories_support.dart';
 /// блок без `font_size` — кеглем основного текста кита; шапка `header` (иконка, заголовок,
 /// подзаголовок) под шапкой просмотра, нажатие — [onHeader]; кнопка звука — только у
 /// видео со звуком ([hasAudio]).
+///
+/// Кнопки плеера «Нравится», «Не нравится», «Сохранить» ([actions], тема блока API v3) —
+/// столбцом справа внизу, над кнопками и нижней строкой слайда, как в вебе: круг 40 на
+/// полупрозрачной подложке, значок 22 цветом `action_color` (по умолчанию белый), нажатая
+/// (стоит реакция, кампания сохранена) — залитый значок `action_active_color` (по умолчанию
+/// `#fd7c50`). Касание и удержание кнопки — не касание слайда: не листает и не ставит паузу,
+/// свайп с неё не начинается.
 ///
 /// Живой ([live]) — только текущий слайд осевшей страницы: у него часы, видео, касания и
 /// шторка. Соседние страницы показывают свой стартовый слайд неподвижно.
@@ -90,6 +107,8 @@ class StorySlideView extends StatelessWidget {
     this.v3 = false,
     this.hasAudio = true,
     this.onHeader,
+    this.actions,
+    this.onAction,
   });
 
   final Story story;
@@ -152,6 +171,12 @@ class StorySlideView extends StatelessWidget {
 
   /// Нажата шапка `header` слайда новой ленты.
   final ValueChanged<StoryHeaderElement>? onHeader;
+
+  /// Тема блока с кнопками плеера; `null` или кнопки выключены — их нет.
+  final StoriesSettings? actions;
+
+  /// Нажата кнопка плеера; у неживой страницы не вызывается.
+  final ValueChanged<StoryAction>? onAction;
 
   /// Удержание дольше этого — пауза, а не касание.
   static const Duration holdDelay = Duration(milliseconds: 200);
@@ -468,9 +493,115 @@ class StorySlideView extends StatelessWidget {
           child: _primaryButtons(buttons),
         ),
         ..._poll(context, slide, bottom: bottom),
+        ..._actionBar(bottom: bottom),
         ..._bottomRow(slide),
         _header(),
       ],
+    );
+  }
+
+  /// Кнопки плеера, которые включены в теме, по порядку веба.
+  List<StoryAction> get _enabledActions {
+    final settings = actions;
+    if (settings == null) return const <StoryAction>[];
+    return <StoryAction>[
+      if (settings.likeButton) StoryAction.like,
+      if (settings.dislikeButton) StoryAction.dislike,
+      if (settings.saveButton) StoryAction.save,
+    ];
+  }
+
+  /// Нажата ли кнопка [action] у этой сторис.
+  bool _actionActive(StoryAction action) => switch (action) {
+    StoryAction.like => story.reaction == StoryReaction.like,
+    StoryAction.dislike => story.reaction == StoryReaction.dislike,
+    StoryAction.save => story.favorite,
+  };
+
+  /// Столбец кнопок плеера справа, низ — на 8 выше места нижних кнопок [bottom].
+  List<Widget> _actionBar({required double bottom}) {
+    final enabled = _enabledActions;
+    if (enabled.isEmpty) return const <Widget>[];
+    final settings = actions!;
+    final color = parseStoryCssColor(settings.actionColor) ?? storyActionColor;
+    final active =
+        parseStoryCssColor(settings.actionActiveColor) ??
+        storyActionActiveColor;
+    return <Widget>[
+      Positioned(
+        right: 12,
+        bottom: bottom + 8,
+        child: _keyboardShield(
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              for (final (index, action) in enabled.indexed) ...<Widget>[
+                if (index > 0) const SizedBox(height: 10),
+                _actionButton(action, _actionActive(action) ? active : color),
+              ],
+            ],
+          ),
+        ),
+      ),
+    ];
+  }
+
+  Widget _actionButton(StoryAction action, Color color) {
+    final pressed = _actionActive(action);
+    final label = switch (action) {
+      StoryAction.like => config.likeLabel,
+      StoryAction.dislike => config.dislikeLabel,
+      StoryAction.save => config.saveLabel,
+    };
+    final asset = switch (action) {
+      StoryAction.like =>
+        pressed ? PersonalizationIcons.heartFill : PersonalizationIcons.heart,
+      StoryAction.dislike =>
+        pressed
+            ? PersonalizationIcons.thumbDownFill
+            : PersonalizationIcons.thumbDown,
+      StoryAction.save =>
+        pressed
+            ? PersonalizationIcons.bookmarkFill
+            : PersonalizationIcons.bookmark,
+    };
+    // Палец на кнопке — не палец слайда: ни касания по третям, ни удержания
+    // ([StoryPollPointers]), а свайпы забирает сама кнопка.
+    return Listener(
+      key: ValueKey<String>('story-action-${action.name}'),
+      onPointerDown: (event) => StoryPollPointers.claim(event.pointer),
+      onPointerUp: (event) => StoryPollPointers.release(event.pointer),
+      onPointerCancel: (event) => StoryPollPointers.release(event.pointer),
+      child: Semantics(
+        button: true,
+        toggled: pressed,
+        label: label,
+        excludeSemantics: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: live ? () => onAction?.call(action) : null,
+          onLongPress: () {},
+          onVerticalDragStart: (_) {},
+          onHorizontalDragStart: (_) {},
+          child: Container(
+            width: 40,
+            height: 40,
+            alignment: Alignment.center,
+            decoration: const BoxDecoration(
+              shape: BoxShape.circle,
+              color: Color(0x40000000),
+            ),
+            child: SizedBox.square(
+              dimension: 22,
+              child: Builder(
+                builder: (context) =>
+                    config.iconBuilder?.call(context, asset, 22, color) ??
+                    const SizedBox.shrink(),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -673,16 +804,19 @@ class StorySlideView extends StatelessWidget {
         ],
       ),
     );
-    final polls = _poll(
-      context,
-      slide,
-      bottom:
-          (_hasRow(slide) ? 64 : 16) +
-          (more ? 1 : buttons.length) * _buttonSpace(context),
-    );
+    final bottom =
+        (_hasRow(slide) ? 64 : 16) +
+        (more ? 1 : buttons.length) * _buttonSpace(context);
+    final polls = _poll(context, slide, bottom: bottom);
     return Stack(
       fit: StackFit.expand,
-      children: <Widget>[column, ...polls, ..._bottomRow(slide), _header()],
+      children: <Widget>[
+        column,
+        ...polls,
+        ..._actionBar(bottom: bottom),
+        ..._bottomRow(slide),
+        _header(),
+      ],
     );
   }
 

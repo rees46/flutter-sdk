@@ -4,7 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import '../personalization_colors.dart';
 import '../personalization_theme.dart';
-import 'personalization_favorites_badge.dart';
+import 'personalization_pinned_badge.dart';
 import 'personalization_story_shimmer.dart';
 
 /// Состояние обложки сторис.
@@ -23,7 +23,8 @@ enum PersonalizationStoryCoverState { unviewed, viewed, skeleton }
 /// Круг 88. Кольцо — обводка 4 внутрь; картинка — круг 76 с отступом 6, то есть между
 /// ними зазор 2. Цвет кольца: Button/Primary у непросмотренной, Semantic/Warning у
 /// закреплённой — всегда, и после просмотра, Semantic/Neutral Subtle у просмотренной
-/// незакреплённой. Закреплённой в правом нижнем углу (x62, y62) — метка Favorites 24:
+/// незакреплённой. Закреплённой в правом нижнем углу (x62, y62) — метка «Закреплена» 24
+/// ([PersonalizationPinnedBadge], в макете — Favorites):
 /// звезда на Semantic/Warning, тоже всегда. У заглушки кольцо и картинка переливаются
 /// градиентом (см. [PersonalizationStoryShimmer]).
 ///
@@ -159,7 +160,7 @@ class PersonalizationStoryCover extends StatelessWidget {
             Positioned(
               left: _badgeOffset,
               top: _badgeOffset,
-              child: PersonalizationFavoritesBadge(iconBuilder: iconBuilder),
+              child: PersonalizationPinnedBadge(iconBuilder: iconBuilder),
             ),
         ],
       ),

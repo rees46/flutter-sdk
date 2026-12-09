@@ -101,6 +101,11 @@ class PersonalizationStoryViewer extends StatefulWidget {
     this.soundOffLabel = 'Sound off',
     this.imageProvider,
     this.iconBuilder,
+    this.settings = const StoriesSettings(),
+    this.likeLabel = 'Like',
+    this.dislikeLabel = 'Dislike',
+    this.saveLabel = 'Save',
+    this.onFavoriteChanged,
   });
 
   /// Сторис блока; сторис без слайдов пропускаются.
@@ -180,6 +185,22 @@ class PersonalizationStoryViewer extends StatefulWidget {
     Color color,
   )?
   iconBuilder;
+
+  /// Тема блока API v3 ([StoriesBlock.settings]): кнопки плеера «Нравится», «Не
+  /// нравится», «Сохранить» и их цвета. Кнопки — только с лентой API v3 ([sdk], [code]
+  /// и хост API v3): нажатие меняет [Story.reaction] / [Story.favorite] сразу и шлёт
+  /// `like` / `dislike` / `unlike` (повторное нажатие снимает реакцию, другая —
+  /// переключает) или `favorite` / `unfavorite` со слайдом на экране.
+  final StoriesSettings settings;
+
+  /// Подписи кнопок плеера для скринридера.
+  final String likeLabel;
+  final String dislikeLabel;
+  final String saveLabel;
+
+  /// Кнопкой «Сохранить» сторис [story] сохранили ([favorite] `true`) или убрали из
+  /// сохранённых — лента пересчитывает папку «Сохранённые».
+  final void Function(Story story, bool favorite)? onFavoriteChanged;
 
   /// Маршрут просмотра: во весь экран, с появлением. Непрозрачен только сам просмотр —
   /// при свайпе вниз под ним виден экран хоста.
@@ -305,6 +326,7 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
       _soundRestored = StoriesSound.instance.restore(_shopId);
     }
     _sound.addListener(_onMuted);
+    storyStateChanges.addListener(_onStoryState);
     widget.paused?.addListener(_onHostPause);
     _onHostPause();
     _requests = widget.storyRequests?.listen(_onStoryRequest);
@@ -377,6 +399,7 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
     widget.paused?.removeListener(_onHostPause);
     _requests?.cancel();
     _sound.removeListener(_onMuted);
+    storyStateChanges.removeListener(_onStoryState);
     _timeout?.cancel();
     _autoRetry?.cancel();
     _ticker.dispose();
@@ -954,6 +977,43 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
     video.dispose();
   }
 
+  /// Реакцию или сохранение поменяли (кнопка, контроллер) — кнопки по новому состоянию.
+  void _onStoryState() {
+    if (mounted) setState(() {});
+  }
+
+  /// Кнопка плеера: реакция или сохранение сторис на экране — сразу, событие следом.
+  void _action(StoryAction action) {
+    if (_closing || _playback.isEmpty || !_playback.entered) return;
+    final story = _playback.story;
+    final slide = _playback.slide;
+    if (action == StoryAction.save) {
+      final favorite = !story.favorite;
+      setStoryFavorite(story, favorite);
+      _report(
+        favorite ? StoriesV3Event.favorite : StoriesV3Event.unfavorite,
+        story,
+        slide,
+      );
+      widget.onFavoriteChanged?.call(story, favorite);
+      return;
+    }
+    final tapped = action == StoryAction.like
+        ? StoryReaction.like
+        : StoryReaction.dislike;
+    final reaction = story.reaction == tapped ? null : tapped;
+    setStoryReaction(story, reaction);
+    _report(
+      switch (reaction) {
+        StoryReaction.like => StoriesV3Event.like,
+        StoryReaction.dislike => StoriesV3Event.dislike,
+        null => StoriesV3Event.unlike,
+      },
+      story,
+      slide,
+    );
+  }
+
   void _onMuted() {
     _video?.setVolume(_sound.value ? 0 : 1);
     if (mounted) setState(() {});
@@ -1271,6 +1331,9 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
       v3: _byType,
       hasAudio: live && _videoSound,
       onHeader: _header,
+      // Кнопки плеера — только с лентой API v3, как в вебе (`v3 && api`).
+      actions: _v3Code == null ? null : widget.settings,
+      onAction: _action,
     );
   }
 }

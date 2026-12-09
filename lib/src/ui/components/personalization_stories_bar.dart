@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import 'personalization_story_cover.dart';
 import 'personalization_story_preview.dart';
+import 'personalization_story_saved_folder.dart';
 
 /// Данные превью в ленте сторис.
 @immutable
@@ -49,6 +50,7 @@ class PersonalizationStoriesBar extends StatelessWidget {
     this.gap = 16,
     this.onItemTap,
     this.iconBuilder,
+    this.trailing,
   });
 
   final List<PersonalizationStoryItem> items;
@@ -59,6 +61,10 @@ class PersonalizationStoriesBar extends StatelessWidget {
   final EdgeInsetsGeometry padding;
   final double gap;
   final ValueChanged<PersonalizationStoryItem>? onItemTap;
+
+  /// После превью, тем же шагом [gap] — например папка «Сохранённые»
+  /// ([PersonalizationStorySavedFolder]); у заглушек не показывается.
+  final Widget? trailing;
 
   final Widget Function(
     BuildContext context,
@@ -91,6 +97,7 @@ class PersonalizationStoriesBar extends StatelessWidget {
             onTap: onItemTap == null ? null : () => onItemTap!(item),
             iconBuilder: iconBuilder,
           ),
+      if (!loading && trailing != null) trailing!,
     ];
 
     return SingleChildScrollView(

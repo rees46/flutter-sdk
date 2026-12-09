@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
@@ -8,6 +9,7 @@ import '../../multi_instance/sdk_exceptions.dart';
 import '../../personalization_sdk.dart';
 import '../../stories/stories_response.dart';
 import '../components/personalization_stories_bar.dart';
+import '../components/personalization_story_saved_folder.dart';
 import 'personalization_story_viewer.dart';
 import 'stories_api_v3.dart';
 import 'stories_playback.dart';
@@ -15,6 +17,7 @@ import 'stories_poll.dart';
 import 'stories_polls_api.dart';
 import 'stories_seen_store.dart';
 import 'stories_share.dart';
+import 'stories_slide_view.dart' show storyActionActiveColor;
 import 'stories_support.dart';
 import 'stories_v3_scope.dart';
 
@@ -112,7 +115,14 @@ class PersonalizationStoriesController {
     PersonalizationSdk? sdk,
     String? host,
     String code = '',
-  }) => _session = _StoriesSession(stories, sdk: sdk, host: host, code: code);
+    void Function(Story story, bool favorite)? onSaved,
+  }) => _session = _StoriesSession(
+    stories,
+    sdk: sdk,
+    host: host,
+    code: code,
+    onSaved: onSaved,
+  );
 
   void _end(_StoriesSession session) {
     session.end();
@@ -133,7 +143,13 @@ class _QueuedOpen {
 
 /// Открытый просмотр: его сторис, просьбы перелистнуть и конец.
 class _StoriesSession {
-  _StoriesSession(this.stories, {this.sdk, this.host, this.code = ''});
+  _StoriesSession(
+    this.stories, {
+    this.sdk,
+    this.host,
+    this.code = '',
+    this.onSaved,
+  });
 
   final List<Story> stories;
 
@@ -141,6 +157,9 @@ class _StoriesSession {
   final PersonalizationSdk? sdk;
   final String? host;
   final String code;
+
+  /// Сохранение сторис поменялось — лента пересчитывает папку «Сохранённые».
+  final void Function(Story story, bool favorite)? onSaved;
 
   /// Сторис и слайд на экране.
   ({Story story, StorySlide slide})? current;
@@ -162,7 +181,9 @@ class _StoriesSession {
   Future<void> save(bool favorite) {
     final shown = current;
     if (shown == null) return Future<void>.value();
+    final changed = shown.story.favorite != favorite;
     setStoryFavorite(shown.story, favorite);
+    if (changed) onSaved?.call(shown.story, favorite);
     return _report(
       favorite ? StoriesV3Event.favorite : StoriesV3Event.unfavorite,
       shown,
@@ -244,6 +265,10 @@ class PersonalizationStories extends StatefulWidget {
     this.closeLabel = 'Close',
     this.soundOnLabel = 'Sound on',
     this.soundOffLabel = 'Sound off',
+    this.likeLabel = 'Like',
+    this.dislikeLabel = 'Dislike',
+    this.saveLabel = 'Save',
+    this.savedText = 'Saved',
     this.padding = const EdgeInsets.all(16),
     this.imageProvider,
     this.iconBuilder,
@@ -279,6 +304,19 @@ class PersonalizationStories extends StatefulWidget {
   final String closeLabel;
   final String soundOnLabel;
   final String soundOffLabel;
+
+  /// Подписи кнопок плеера «Нравится», «Не нравится», «Сохранить» для скринридера —
+  /// см. [PersonalizationStoryViewer.settings].
+  final String likeLabel;
+  final String dislikeLabel;
+  final String saveLabel;
+
+  /// Подпись папки «Сохранённые» в конце ленты. Папка — только с лентой API v3: в теме
+  /// блока включена кнопка «Сохранить» и у посетителя есть сохранённые кампании блока
+  /// (`saved_count`). Нажатие открывает их (`GET .../saved`) в том же просмотре; кнопка
+  /// «Сохранить» в просмотре пересчитывает папку сразу, без перезапроса ленты, а
+  /// реакции, сохранения и просмотры из папки после её закрытия переходят в ленту.
+  final String savedText;
 
   /// Поля ленты.
   final EdgeInsetsGeometry padding;
@@ -327,6 +365,9 @@ class PersonalizationStories extends StatefulWidget {
     String closeLabel = 'Close',
     String soundOnLabel = 'Sound on',
     String soundOffLabel = 'Sound off',
+    String likeLabel = 'Like',
+    String dislikeLabel = 'Dislike',
+    String saveLabel = 'Save',
     PersonalizationStoryImageProvider? imageProvider,
     Widget Function(
       BuildContext context,
@@ -351,17 +392,20 @@ class PersonalizationStories extends StatefulWidget {
       closeLabel: closeLabel,
       soundOnLabel: soundOnLabel,
       soundOffLabel: soundOffLabel,
+      likeLabel: likeLabel,
+      dislikeLabel: dislikeLabel,
+      saveLabel: saveLabel,
       imageProvider: imageProvider,
       iconBuilder: iconBuilder,
     );
     // Режим v3 — как у блока: от PersonalizationStoriesV3 над контекстом.
     final v3 = StoriesV3Scope.peek(context);
     final PersonalizationSdk resolved;
-    final List<Story> stories;
+    final StoriesBlock block;
     try {
       resolved = await _resolve(sdk, shopId);
-      stories = await _fetch(resolved, code, apiV3Domain: v3?.apiV3Domain);
-      if (stories.isEmpty) {
+      block = await _fetch(resolved, code, apiV3Domain: v3?.apiV3Domain);
+      if (block.stories.isEmpty) {
         throw StateError('stories block "$code" has no stories');
       }
     } catch (error) {
@@ -370,6 +414,7 @@ class PersonalizationStories extends StatefulWidget {
       return;
     }
     if (!context.mounted) return;
+    final stories = block.stories;
     final index = stories.indexWhere((story) => story.id == startStoryId);
     await _present(
       context,
@@ -377,6 +422,7 @@ class PersonalizationStories extends StatefulWidget {
       v3: v3,
       sdk: resolved,
       stories: stories,
+      settings: block.settings,
       index: index < 0 ? 0 : index,
       controller: controller,
       previewClick: true,
@@ -431,6 +477,9 @@ class PersonalizationStories extends StatefulWidget {
     String shareLabel = 'Share',
     String soundOnLabel = 'Sound on',
     String soundOffLabel = 'Sound off',
+    String likeLabel = 'Like',
+    String dislikeLabel = 'Dislike',
+    String saveLabel = 'Save',
     PersonalizationStoryImageProvider? imageProvider,
     Widget Function(
       BuildContext context,
@@ -471,6 +520,9 @@ class PersonalizationStories extends StatefulWidget {
       closeLabel: closeLabel,
       soundOnLabel: soundOnLabel,
       soundOffLabel: soundOffLabel,
+      likeLabel: likeLabel,
+      dislikeLabel: dislikeLabel,
+      saveLabel: saveLabel,
       imageProvider: imageProvider,
       iconBuilder: iconBuilder,
     );
@@ -546,16 +598,16 @@ Future<void> _openLink(
   ValueChanged<Object>? onError,
 }) async {
   final PersonalizationSdk resolved;
-  final List<Story> stories;
+  final StoriesBlock block;
   try {
     resolved = await _resolve(sdk, shopId);
-    stories = await _fetch(
+    block = await _fetch(
       resolved,
       link.code,
       link: link,
       apiV3Domain: v3.apiV3Domain,
     );
-    if (stories.isEmpty) {
+    if (block.stories.isEmpty) {
       throw StateError('stories link ${link.key} has no stories');
     }
   } catch (error) {
@@ -564,6 +616,7 @@ Future<void> _openLink(
     return;
   }
   if (!context.mounted) return;
+  final stories = block.stories;
   final story = stories.first;
   // Слайд ссылки, если он есть в ответе, — слайд первого открытия: `start_position`
   // сервер ставит только по своим слайдам, виртуальные слайды товарных кампаний (`39_2`)
@@ -604,6 +657,7 @@ Future<void> _openLink(
     v3: v3,
     sdk: resolved,
     stories: stories,
+    settings: block.settings,
     index: 0,
     initialSlide: linked >= 0 ? linked : null,
     controller: controller,
@@ -628,10 +682,12 @@ Future<bool> _present(
   required StoriesV3Options? v3,
   required PersonalizationSdk? sdk,
   required List<Story> stories,
+  StoriesSettings settings = const StoriesSettings(),
   required int index,
   int? initialSlide,
   PersonalizationStoriesController? controller,
   void Function(Story story, int slideIndex)? onSlideShown,
+  void Function(Story story, bool favorite)? onSaved,
   ValueChanged<Route<void>>? onRoute,
   bool previewClick = false,
 }) async {
@@ -679,6 +735,7 @@ Future<bool> _present(
     sdk: sdk,
     host: host,
     code: config.code,
+    onSaved: onSaved,
   );
   Widget viewer = PersonalizationStoryViewer(
     stories: stories,
@@ -707,6 +764,11 @@ Future<bool> _present(
     soundOffLabel: config.soundOffLabel,
     imageProvider: config.imageProvider,
     iconBuilder: config.iconBuilder,
+    settings: settings,
+    likeLabel: config.likeLabel,
+    dislikeLabel: config.dislikeLabel,
+    saveLabel: config.saveLabel,
+    onFavoriteChanged: onSaved,
   );
   if (v3 != null) {
     // Режим v3 едет с просмотром: тот открывается вне поддерева хоста. Опросы только с
@@ -758,10 +820,11 @@ Future<PersonalizationSdk> _resolve(
   }
 }
 
-// Блок [code] со сторис, у которых есть слайды, и просмотренное магазина — не дольше
+// Блок [code] со сторис, у которых есть слайды (тема и `saved_count` — как пришли), и
+// просмотренное магазина — не дольше
 // [PersonalizationStories.loadTimeout]. С хостом API v3 ([apiV3Domain], без него —
 // глобальный) — лента v3, а с [link] — кампания ссылки; без хоста — лента через мост.
-Future<List<Story>> _fetch(
+Future<StoriesBlock> _fetch(
   PersonalizationSdk sdk,
   String code, {
   StoriesShareLink? link,
@@ -789,13 +852,28 @@ Future<List<Story>> _fetch(
     request,
     StoriesSeenStore.instance.load(sdk),
   ]).timeout(PersonalizationStories.loadTimeout);
-  final block = results.first as StoriesBlock;
-  return playableStories(block.stories);
+  return _playable(results.first as StoriesBlock);
 }
+
+/// [block] со сторис, которые есть что показать ([playableStories]).
+StoriesBlock _playable(StoriesBlock block) => StoriesBlock(
+  id: block.id,
+  stories: playableStories(block.stories),
+  settings: block.settings,
+  savedCount: block.savedCount,
+);
 
 class _PersonalizationStoriesState extends State<PersonalizationStories> {
   PersonalizationSdk? _sdk;
   List<Story> _stories = const <Story>[];
+
+  /// Тема блока и сохранённые кампании (`saved_count`, после «Сохранить» — ±1) ленты API
+  /// v3; у старой ленты — умолчания и 0.
+  StoriesSettings _settings = const StoriesSettings();
+  int _savedCount = 0;
+
+  /// Папка «Сохранённые» грузится: второе нажатие ничего не делает.
+  bool _openingSaved = false;
   bool _loading = true;
   int _seq = 0;
   bool _presenting = false;
@@ -862,7 +940,7 @@ class _PersonalizationStoriesState extends State<PersonalizationStories> {
         widget.shopId,
         alive: () => mounted && seq == _seq,
       );
-      final stories = await _fetch(
+      final block = await _fetch(
         sdk,
         widget.code,
         apiV3Domain: _v3?.apiV3Domain,
@@ -871,7 +949,9 @@ class _PersonalizationStoriesState extends State<PersonalizationStories> {
       setState(() {
         _sdk = sdk;
         _loading = false;
-        _stories = stories;
+        _stories = block.stories;
+        _settings = block.settings;
+        _savedCount = block.savedCount;
       });
       widget.controller?._flush();
     } catch (error) {
@@ -880,6 +960,8 @@ class _PersonalizationStoriesState extends State<PersonalizationStories> {
       setState(() {
         _loading = false;
         _stories = const <Story>[];
+        _settings = const StoriesSettings();
+        _savedCount = 0;
       });
       widget.controller?._flush();
       // После кадра: ошибка бывает и до первой сборки, а хост в ответ может, например,
@@ -908,18 +990,96 @@ class _PersonalizationStoriesState extends State<PersonalizationStories> {
         v3: _v3,
         sdk: sdk,
         stories: _stories,
+        settings: _settings,
         index: index,
         controller: widget.controller,
         previewClick: true,
         onSlideShown: (_, _) {
           if (mounted) setState(() {});
         },
+        onSaved: _saved,
       );
     } finally {
       _presenting = false;
       // Кольца — по тому, чем просмотр кончился (у новой ленты сторис просмотрена, когда
       // её досмотрели).
       if (mounted) setState(() {});
+    }
+  }
+
+  /// «Сохранить» нажали или сняли: папка появляется или пропадает без перезапроса ленты.
+  void _saved(Story story, bool favorite) {
+    if (!mounted) return;
+    setState(
+      () => _savedCount = math.max(0, _savedCount + (favorite ? 1 : -1)),
+    );
+  }
+
+  /// Папка «Сохранённые»: сохранённые кампании блока (`GET .../saved`) в том же
+  /// просмотре, с первой. Пришла пустой — папка пропадает. После закрытия реакции,
+  /// сохранения и просмотры из папки переходят в те же кампании ленты.
+  Future<void> _openSaved() async {
+    final sdk = _sdk;
+    final host = StoriesApiV3.host(_v3?.apiV3Domain);
+    if (sdk == null || host == null || _presenting || _openingSaved) return;
+    _openingSaved = true;
+    final StoriesBlock folder;
+    try {
+      folder = _playable(
+        await StoriesApiV3.saved(
+          sdk,
+          host,
+          widget.code,
+        ).timeout(PersonalizationStories.loadTimeout),
+      );
+    } catch (error) {
+      debugPrint('PersonalizationStories: saved ${widget.code} — $error');
+      return;
+    } finally {
+      _openingSaved = false;
+    }
+    if (!mounted) return;
+    if (folder.stories.isEmpty) {
+      setState(() => _savedCount = 0);
+      return;
+    }
+    _presenting = true;
+    try {
+      await _present(
+        context,
+        config: widget,
+        v3: _v3,
+        sdk: sdk,
+        stories: folder.stories,
+        settings: _settings,
+        index: 0,
+        controller: widget.controller,
+        previewClick: true,
+        onSaved: _saved,
+      );
+    } finally {
+      _presenting = false;
+      _takeFromFolder(folder.stories);
+      if (mounted) setState(() {});
+    }
+  }
+
+  /// Реакция, сохранение и просмотр кампаний папки — в те же кампании ленты.
+  void _takeFromFolder(List<Story> folder) {
+    for (final story in _stories) {
+      for (final saved in folder) {
+        if (saved.id != story.id) continue;
+        if (saved.reaction != story.reaction) {
+          setStoryReaction(story, saved.reaction);
+        }
+        if (saved.favorite != story.favorite) {
+          setStoryFavorite(story, saved.favorite);
+        }
+        if (StoriesServerProgress.viewedOf(saved) &&
+            !StoriesServerProgress.viewedOf(story)) {
+          StoriesServerProgress.leftForward(story);
+        }
+      }
     }
   }
 
@@ -944,6 +1104,17 @@ class _PersonalizationStoriesState extends State<PersonalizationStories> {
       onItemTap: (item) =>
           _open(stories.indexWhere((story) => story.id == item.id)),
       iconBuilder: widget.iconBuilder,
+      trailing: server && _settings.savedFolderShown(_savedCount)
+          ? PersonalizationStorySavedFolder(
+              key: const ValueKey<String>('stories-saved-folder'),
+              label: widget.savedText,
+              color:
+                  parseStoryCssColor(_settings.actionActiveColor) ??
+                  storyActionActiveColor,
+              onTap: _openSaved,
+              iconBuilder: widget.iconBuilder,
+            )
+          : null,
     );
   }
 

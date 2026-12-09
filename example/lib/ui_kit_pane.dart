@@ -436,11 +436,11 @@ final List<_Exhibit> _componentExhibits = [
       ],
     );
   }),
-  _Exhibit('Loader, Favorites Badge', (context) {
+  _Exhibit('Loader, Pinned Badge', (context) {
     return _Row(
       children: [
         const PersonalizationLoader(),
-        PersonalizationFavoritesBadge(iconBuilder: _icon),
+        PersonalizationPinnedBadge(iconBuilder: _icon),
       ],
     );
   }),

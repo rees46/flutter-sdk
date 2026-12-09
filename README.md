@@ -407,6 +407,16 @@ block (or of `show` / `handleLink`) sets the visitor's reaction and favorite of 
 campaign: `controller.setReaction(StoryReaction.like)` (`null` removes it),
 `controller.setFavorite(true)`; `Story.reaction` and `Story.favorite` hold the state.
 
+The theme of the block in the dashboard turns on the player's "Like", "Dislike" and
+"Save" buttons (`like_button`, `dislike_button`, `save_button`, colours
+`action_color` / `action_active_color`); the buttons draw the icons
+`PersonalizationIcons.heart`, `thumbDown`, `bookmark` and their `…Fill` variants through
+`iconBuilder`. With "Save" on, the feed ends with the "Saved" folder while the visitor
+has saved campaigns of the block; its label is `savedText`, the buttons' screen reader
+labels are `likeLabel`, `dislikeLabel`, `saveLabel`. The star on a cover marks a
+*pinned* campaign (`PersonalizationPinnedBadge`, formerly `PersonalizationFavoritesBadge`),
+not a saved one.
+
 ## SDK events for analytics
 
 The SDK hands every event of stories and popups to the app's listeners — to forward

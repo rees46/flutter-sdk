@@ -122,6 +122,10 @@ class StoriesSettings {
 
   /// Where the viewed campaigns stand in the feed.
   final StoriesViewedOrder viewedOrder;
+
+  /// The "Saved" folder stands at the end of the feed: the "Save" button is on and the
+  /// visitor has [savedCount] saved campaigns of the block.
+  bool savedFolderShown(int savedCount) => saveButton && savedCount > 0;
 }
 
 /// The state of the visitor set in this process over the one of the feed: the object of
@@ -132,8 +136,17 @@ final Expando<bool> _localFavorites = Expando<bool>('storyFavorite');
 
 /// The reaction and the favorite of a campaign set by the SDK (`PersonalizationStoriesController`
 /// `.setReaction` / `.setFavorite`): [Story.reaction] and [Story.favorite] read them first.
-void setStoryReaction(Story story, StoryReaction? reaction) =>
-    _localReactions[story] = (value: reaction);
+/// Each change bumps [storyStateChanges]: the open player redraws its buttons.
+void setStoryReaction(Story story, StoryReaction? reaction) {
+  _localReactions[story] = (value: reaction);
+  storyStateChanges.value++;
+}
 
-void setStoryFavorite(Story story, bool favorite) =>
-    _localFavorites[story] = favorite;
+void setStoryFavorite(Story story, bool favorite) {
+  _localFavorites[story] = favorite;
+  storyStateChanges.value++;
+}
+
+/// Grows on every [setStoryReaction] and [setStoryFavorite]: the player's buttons follow
+/// the state set from anywhere (the controller, the "Saved" folder).
+final ValueNotifier<int> storyStateChanges = ValueNotifier<int>(0);

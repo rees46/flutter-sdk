@@ -317,6 +317,23 @@ abstract final class StoriesApiV3 {
     return parseResponse(response);
   }
 
+  /// Папка «Сохранённые» блока [code] (`GET /api/v3/storefront/stories/{code}/saved`):
+  /// сохранённые посетителем кампании в формате ленты, последние сохранённые первыми; те
+  /// же параметры, что у ленты.
+  static Future<StoriesBlock> saved(
+    PersonalizationSdk sdk,
+    String host,
+    String code,
+  ) async {
+    final id = await identity(sdk);
+    final response = await send(
+      'GET',
+      uri(host, <String>[code, 'saved'], identityQuery(id)),
+      null,
+    );
+    return parseResponse(response);
+  }
+
   /// Кампания ссылки [link] в формате ленты (обычно одна); `start_position` — слайд
   /// ссылки. Нет кампании, она выключена или ей нельзя делиться — 404, ошибка.
   static Future<StoriesBlock> story(
