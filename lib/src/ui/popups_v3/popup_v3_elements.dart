@@ -6,6 +6,7 @@ import '../components/personalization_products_list.dart';
 import '../components/personalization_toast.dart';
 import '../widgets/personalization_recommender_block.dart';
 import 'popup_v3_carousel.dart';
+import 'popup_v3_countdown_view.dart';
 import 'popup_v3_design.dart';
 import 'popup_v3_forms.dart';
 import 'popup_v3_view.dart';
@@ -25,6 +26,7 @@ final Map<String, PopupV3ElementBuilder> popupV3ElementBuilders =
       'close': (context, element) => PopupV3Button(element: element),
       'image': _image,
       'slide': _carousel,
+      'countdown': (context, element) => PopupV3Countdown(element: element),
       'emailCollector': (context, element) =>
           PopupV3EmailCollector(element: element),
       'form': (context, element) => PopupV3ProfileForm(element: element),

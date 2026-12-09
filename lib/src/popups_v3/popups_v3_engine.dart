@@ -14,6 +14,7 @@ import '../profile/profile_params.dart';
 import '../subscriptions/manage_subscription_params.dart';
 import '../ui/components/personalization_product.dart';
 import 'popup_v3.dart';
+import 'popup_v3_countdown.dart';
 import 'popups_v3_api.dart';
 import 'popups_v3_attribution.dart';
 import 'popups_v3_frequency.dart';
@@ -524,7 +525,9 @@ class PopupsV3Engine {
     ];
     final banners = <PopupV3>[];
     for (final popup in candidates) {
-      final reason = await frequency.check(popup, now: clock.now(), sid: _sid);
+      final reason = popupV3CountdownExpired(popup.design, clock.now())
+          ? 'the countdown has ended'
+          : await frequency.check(popup, now: clock.now(), sid: _sid);
       if (reason == null) {
         banners.add(popup);
       } else {
@@ -753,6 +756,7 @@ class PopupsV3Engine {
           return;
         }
       }
+      if (_countdownEnded(popup)) return;
       final slot = PopupsV3Slots.of(popup);
       if (!PopupsV3Slots.isFree(slot)) {
         _postpone(popup, manual, slot);
@@ -770,7 +774,8 @@ class PopupsV3Engine {
         variables['promo_code'] = code;
       }
       await images;
-      // Пока ждали промокод, слот мог занять другой попап.
+      // Пока ждали промокод и картинки, отсчёт мог кончиться, а слот — заняться.
+      if (_countdownEnded(popup)) return;
       if (!PopupsV3Slots.isFree(slot)) {
         _postpone(popup, manual, slot);
         return;
@@ -814,6 +819,14 @@ class PopupsV3Engine {
     } finally {
       _showing.remove(id);
     }
+  }
+
+  /// Отсчёт попапа закончился до показа (DEV-4954): попап не показывается, `show` не
+  /// уходит.
+  bool _countdownEnded(PopupV3 popup) {
+    if (!popupV3CountdownExpired(popup.design, clock.now())) return false;
+    _log('popup ${popup.id} skipped: the countdown has ended', always: true);
+    return true;
   }
 
   void _postpone(PopupV3 popup, bool manual, String slot) {

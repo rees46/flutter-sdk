@@ -243,6 +243,14 @@ const Map<String, Map<String, Object>> popupV3ElementDefaults =
         'buttonTextColor': '#ffffff',
       },
       'recommendation': <String, Object>{'bgColor': 'transparent'},
+      'countdown': <String, Object>{
+        'countdownFormat': 'dhms',
+        'countdownCloseOnEnd': true,
+        'countdownShowLabels': false,
+        'fontSize': 24,
+        'messageAlign': 'center',
+        'bgColor': 'transparent',
+      },
       'slide': <String, Object>{
         'slideHeight': 220,
         'slideAutoplay': true,
@@ -270,7 +278,12 @@ const Set<String> popupV3StretchTypes = <String>{
 };
 
 /// Типы со ссылкой на всём элементе (`LINKABLE`).
-const Set<String> popupV3LinkableTypes = <String>{'text', 'box', 'image'};
+const Set<String> popupV3LinkableTypes = <String>{
+  'text',
+  'box',
+  'image',
+  'countdown',
+};
 
 /// Флаги подписки на email.
 const List<String> popupV3ConsentFields = <String>[

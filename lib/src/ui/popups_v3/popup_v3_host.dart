@@ -113,6 +113,7 @@ class PopupV3Host implements PopupsV3Presenter {
       texts: texts,
       onClose: shown.close,
       onDismiss: shown.dismiss,
+      clock: clock ?? PopupsV3Clock.system,
       child: Material(type: MaterialType.transparency, child: child),
     );
     final overlay = navigator.overlay;

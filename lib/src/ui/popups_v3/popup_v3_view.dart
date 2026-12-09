@@ -22,6 +22,7 @@ class PopupV3Scope extends InheritedWidget {
     required this.texts,
     required this.onClose,
     required this.onDismiss,
+    this.clock = PopupsV3Clock.system,
     required super.child,
   });
 
@@ -34,6 +35,9 @@ class PopupV3Scope extends InheritedWidget {
 
   /// Убрать попап без события (ссылку или товар забрал хост).
   final VoidCallback onDismiss;
+
+  /// Часы обратного отсчёта (тесты подменяют).
+  final PopupsV3Clock clock;
 
   PopupV3Variables get variables => design.variables;
 
@@ -59,7 +63,8 @@ class PopupV3Scope extends InheritedWidget {
   bool updateShouldNotify(PopupV3Scope oldWidget) =>
       design != oldWidget.design ||
       actions != oldWidget.actions ||
-      texts != oldWidget.texts;
+      texts != oldWidget.texts ||
+      clock != oldWidget.clock;
 }
 
 /// Фон попапа под элементом [element]: его фон, если он не прозрачный, иначе фон
@@ -316,8 +321,8 @@ class PopupV3RowView extends StatelessWidget {
   }
 }
 
-/// Элемент: содержимое по типу из реестра в «коробке» общих стилей; у `text`, `box` и
-/// `image` — ссылка на всём элементе.
+/// Элемент: содержимое по типу из реестра в «коробке» общих стилей; у `text`, `box`,
+/// `image` и `countdown` — ссылка на всём элементе.
 class PopupV3ElementView extends StatelessWidget {
   const PopupV3ElementView({super.key, required this.element});
 

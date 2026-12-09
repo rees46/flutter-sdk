@@ -289,6 +289,7 @@ class _PersonalizationBannerGroupState extends State<PersonalizationBannerGroup>
         onClose: () => _close(popup),
         // Ссылку открыл хост: баннер — часть экрана и остаётся.
         onDismiss: () {},
+        clock: engine.clock,
         child: Material(
           type: MaterialType.transparency,
           child: PopupV3FrameView(

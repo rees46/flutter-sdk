@@ -601,7 +601,7 @@ void main() {
       );
       expect(design.dropped.keys.toSet(), <String>{
         'wheel',
-        'countdown',
+        'shipping',
         'no-type',
       });
       expect(design.element('bad-style')!.style, isEmpty);
