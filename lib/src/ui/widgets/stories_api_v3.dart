@@ -311,11 +311,21 @@ abstract final class StoriesApiV3 {
     final id = await identity(sdk);
     final response = await send(
       'GET',
-      uri(host, <String>[code], identityQuery(id)),
+      uri(
+        host,
+        <String>[code],
+        <String, String>{...identityQuery(id), ...linkCampaignsQuery},
+      ),
       null,
     );
     return parseResponse(response);
   }
+
+  /// Параметр ленты: SDK умеет кампании-ссылки (`type: link`, без слайдов); без него
+  /// сервер их не отдаёт.
+  static const Map<String, String> linkCampaignsQuery = <String, String>{
+    'campaign_types': 'link',
+  };
 
   /// Папка «Сохранённые» блока [code] (`GET /api/v3/storefront/stories/{code}/saved`):
   /// сохранённые посетителем кампании в формате ленты, последние сохранённые первыми; те

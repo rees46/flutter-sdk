@@ -33,6 +33,7 @@ export '../stories/stories_response.dart'
         StoryHeaderElement,
         StoryTextBlockV3,
         StoryReaction,
+        StoryCampaignType,
         StoriesSettings,
         StoriesCloseSwipe,
         StoriesSlowNetworkVideo,

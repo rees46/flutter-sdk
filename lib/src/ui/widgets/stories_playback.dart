@@ -103,6 +103,8 @@ abstract final class StoriesServerProgress {
   /// конца ленты — `null`, просмотр закрывается (или не открывается).
   static int? open(List<Story> stories, int index) {
     for (var i = index < 0 ? 0 : index; i < stories.length; i++) {
+      // Кампания без слайдов (ссылка) плеером не открывается и не досматривается.
+      if (stories[i].slides.isEmpty) continue;
       if (openingSlideOf(stories[i]) != null) return i;
       leftForward(stories[i], finished: true);
     }

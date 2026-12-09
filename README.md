@@ -417,6 +417,13 @@ labels are `likeLabel`, `dislikeLabel`, `saveLabel`. The star on a cover marks a
 *pinned* campaign (`PersonalizationPinnedBadge`, formerly `PersonalizationFavoritesBadge`),
 not a saved one.
 
+The feed asks for *link campaigns* (`campaign_types=link`): a campaign of `type: link`
+has no slides — a tap on its preview follows the deep link of the platform
+(`Story.linkAndroid` / `Story.linkIos`, without it the website `Story.link`) through
+`onLinkClick` (or the system), the player does not open; listeners of SDK events get
+`link_open` with the `url`. A link campaign without a link for the platform is not shown,
+and the player skips link campaigns.
+
 ## SDK events for analytics
 
 The SDK hands every event of stories and popups to the app's listeners — to forward

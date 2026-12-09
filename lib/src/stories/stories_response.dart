@@ -57,6 +57,28 @@ class StoriesBlock {
   }
 }
 
+/// Type of a campaign of the feed of API v3 (`story.type`).
+enum StoryCampaignType {
+  /// Slides of the dashboard (also the old feed and an unknown type).
+  regular('default'),
+
+  /// Slides the SDK builds from a recommendation block.
+  product('product'),
+
+  /// No slides: a tap on the preview follows its link, the player is not opened
+  /// ([Story.link], [Story.linkIos], [Story.linkAndroid]).
+  link('link');
+
+  const StoryCampaignType(this.wire);
+
+  final String wire;
+
+  static StoryCampaignType fromWire(Object? value) => values.firstWhere(
+    (type) => type.wire == value,
+    orElse: () => StoryCampaignType.regular,
+  );
+}
+
 /// One story: a cover in the bar and the slides the viewer plays.
 class Story {
   final String id;
@@ -75,6 +97,15 @@ class Story {
   final int startPosition;
   final List<StorySlide> slides;
 
+  /// Type of the campaign (`type` of API v3); the old feed — [StoryCampaignType.regular].
+  final StoryCampaignType type;
+
+  /// Links of a link campaign ([StoryCampaignType.link]): the website (`link`) and the
+  /// deep links of the apps (`link_ios`, `link_android`); empty — none.
+  final String link;
+  final String linkIos;
+  final String linkAndroid;
+
   // Sharing of API v3: behind the v3 gate, read through [StoryShareV3].
   final bool _shareable;
   final String _shareUrl;
@@ -91,6 +122,10 @@ class Story {
     this.pinned = false,
     this.startPosition = 0,
     required this.slides,
+    this.type = StoryCampaignType.regular,
+    this.link = '',
+    this.linkIos = '',
+    this.linkAndroid = '',
   }) : _shareable = true,
        _shareUrl = '',
        _reaction = null,
@@ -108,6 +143,10 @@ class Story {
     required this.pinned,
     required this.startPosition,
     required this.slides,
+    required this.type,
+    required this.link,
+    required this.linkIos,
+    required this.linkAndroid,
   });
 
   /// Reaction of the visitor to the campaign (`reaction` of API v3): the one set in this
@@ -140,6 +179,12 @@ class Story {
       slides: _maps(
         json['slides'],
       ).map((slide) => StorySlide._parse(slide, v3: v3)).toList(),
+      type: v3
+          ? StoryCampaignType.fromWire(json['type'])
+          : StoryCampaignType.regular,
+      link: v3 ? _text(json['link']).trim() : '',
+      linkIos: v3 ? _text(json['link_ios']).trim() : '',
+      linkAndroid: v3 ? _text(json['link_android']).trim() : '',
     );
   }
 }

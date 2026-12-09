@@ -395,10 +395,34 @@ Color? _newFeedBackground(StoryTextBlockElement element) {
 
 /// Сторис, которые можно показать: со слайдами (C16) и без повторов id — сервер иногда
 /// отдаёт одну сторис дважды; остаётся первая, иначе просмотренность по id склеивается.
+/// Кампания-ссылка ([StoryCampaignType.link]) слайдов не имеет: остаётся, только если у
+/// неё есть ссылка для этой платформы ([storyCampaignLink]).
 List<Story> playableStories(Iterable<Story> stories) {
   final ids = <String>{};
   return <Story>[
     for (final story in stories)
-      if (story.slides.isNotEmpty && ids.add(story.id)) story,
+      if ((isLinkCampaign(story)
+              ? storyCampaignLink(story).isNotEmpty
+              : story.slides.isNotEmpty) &&
+          ids.add(story.id))
+        story,
   ];
 }
+
+/// Кампания-ссылка: тап на превью ведёт по ссылке, плеер её не показывает.
+bool isLinkCampaign(Story story) => story.type == StoryCampaignType.link;
+
+/// Ссылка кампании-ссылки для текущей платформы: диплинк платформы (`link_android` /
+/// `link_ios`), без него — `link` сайта; не кампания-ссылка или ссылки нет — пусто.
+String storyCampaignLink(Story story) {
+  if (!isLinkCampaign(story)) return '';
+  final own = switch (defaultTargetPlatform) {
+    TargetPlatform.android => story.linkAndroid,
+    TargetPlatform.iOS => story.linkIos,
+    _ => '',
+  };
+  return own.isNotEmpty ? own : story.link;
+}
+
+/// Виртуальный слайд кампании-ссылки в событиях: `{story_id}_0`, как в вебе.
+String storyLinkSlideId(Story story) => '${story.id}_0';

@@ -252,7 +252,7 @@ void main() {
   ) async {
     await bar(tester);
     expect(server.gets, <String>[
-      '/api/v3/storefront/stories/$_code?shop_id=shop&did=did-1&sid=sid-1&segment=&stream=flutter',
+      '/api/v3/storefront/stories/$_code?shop_id=shop&did=did-1&sid=sid-1&segment=&stream=flutter&campaign_types=link',
     ]);
     await open(tester, 'Products');
     expect(find.text('Product 39_0'), findsOneWidget);
@@ -275,7 +275,8 @@ void main() {
     await bar(tester);
     expect(server.gets, <String>[
       '/api/v3/storefront/stories/$_code'
-          '?shop_id=shop&did=did-1&sid=sid-1&segment=B&stream=qa&testmode=true',
+          '?shop_id=shop&did=did-1&sid=sid-1&segment=B&stream=qa&testmode=true'
+          '&campaign_types=link',
     ]);
     await open(tester, 'Media');
     expect(server.bodies.single, <String, dynamic>{

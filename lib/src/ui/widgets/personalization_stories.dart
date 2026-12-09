@@ -414,7 +414,15 @@ class PersonalizationStories extends StatefulWidget {
       return;
     }
     if (!context.mounted) return;
-    final stories = block.stories;
+    // Кампании-ссылки открываются только тапом на превью ленты.
+    final stories = <Story>[
+      for (final story in block.stories)
+        if (!isLinkCampaign(story)) story,
+    ];
+    if (stories.isEmpty) {
+      onError?.call(StateError('stories block "$code" has no stories'));
+      return;
+    }
     final index = stories.indexWhere((story) => story.id == startStoryId);
     await _present(
       context,
@@ -982,6 +990,7 @@ class _PersonalizationStoriesState extends State<PersonalizationStories> {
   Future<void> _open(int index) async {
     final sdk = _sdk;
     if (_presenting || index < 0 || index >= _stories.length) return;
+    if (isLinkCampaign(_stories[index])) return _followLink(_stories[index]);
     _presenting = true;
     try {
       await _present(
@@ -1004,6 +1013,59 @@ class _PersonalizationStoriesState extends State<PersonalizationStories> {
       // Кольца — по тому, чем просмотр кончился (у новой ленты сторис просмотрена, когда
       // её досмотрели).
       if (mounted) setState(() {});
+    }
+  }
+
+  /// Сколько тап на кампанию-ссылку ждёт отправки своих событий перед переходом.
+  static const Duration _linkEventsWait = Duration(seconds: 2);
+
+  /// Тап на превью кампании-ссылки, как в вебе: плеер не открывается; `preview_click`,
+  /// `view` и `click` с виртуальным слайдом `{id}_0` на сервер (слушателям SDK — одно
+  /// `link_open` со ссылкой), кампания сразу просмотрена, затем переход по ссылке
+  /// платформы — [PersonalizationStories.onLinkClick], без него — системой.
+  Future<void> _followLink(Story story) async {
+    final link = storyCampaignLink(story);
+    final sdk = _sdk;
+    if (link.isEmpty || sdk == null) return;
+    final slideId = storyLinkSlideId(story);
+    StoriesServerProgress.leftForward(story);
+    setState(() {});
+    emitSdkEvent(
+      source: SdkEventSource.stories,
+      type: 'link_open',
+      blockId: widget.code,
+      campaignId: story.id,
+      slideId: slideId,
+      params: <String, Object?>{'url': link},
+    );
+    final host = StoriesApiV3.host(_v3?.apiV3Domain);
+    if (host != null) {
+      try {
+        await Future.wait(<Future<void>>[
+          for (final event in <StoriesV3Event>[
+            StoriesV3Event.previewClick,
+            StoriesV3Event.view,
+            StoriesV3Event.click,
+          ])
+            StoriesApiV3.track(
+              sdk,
+              host,
+              code: widget.code,
+              event: event,
+              storyId: story.id,
+              slideId: slideId,
+            ),
+        ]).timeout(_linkEventsWait);
+      } on TimeoutException {
+        // Сеть не ответила — переход не ждёт дольше.
+      }
+    }
+    final onLink = widget.onLinkClick;
+    if (onLink != null) return onLink(link);
+    try {
+      await sdk.openUrl(link);
+    } catch (error) {
+      debugPrint('PersonalizationStories: cannot open $link — $error');
     }
   }
 
