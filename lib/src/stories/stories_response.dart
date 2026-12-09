@@ -6,6 +6,7 @@ part 'stories_poll.dart';
 part 'stories_share_v3.dart';
 part 'stories_header_v3.dart';
 part 'stories_settings_v3.dart';
+part 'stories_appearance_v3.dart';
 
 // The `payload` of API v3 (`/api/v3/storefront/stories/{code}`) has the same keys and
 // is parsed here too.
@@ -228,6 +229,9 @@ class StorySlide {
   final Duration duration;
   final List<StoryElement> elements;
 
+  /// The overlay of the background (`overlay`); `null` — none.
+  final StorySlideOverlay? overlay;
+
   // Sharing of API v3: behind the v3 gate, read through [StorySlideShareV3].
   final String _shareUrl;
 
@@ -243,6 +247,7 @@ class StorySlide {
     this.preview = '',
     this.duration = const Duration(seconds: defaultDurationSeconds),
     this.elements = const [],
+    this.overlay,
   }) : _shareUrl = '';
 
   const StorySlide._json(
@@ -254,6 +259,7 @@ class StorySlide {
     required this.preview,
     required this.duration,
     required this.elements,
+    required this.overlay,
   });
 
   factory StorySlide.fromJson(Map<String, dynamic> json) =>
@@ -281,6 +287,7 @@ class StorySlide {
           .map((element) => StoryElement._parse(element, v3: v3))
           .whereType<StoryElement>()
           .toList(),
+      overlay: StorySlideOverlay.tryParse(json['overlay']),
     );
   }
 
@@ -328,6 +335,18 @@ class StoryButtonElement extends StoryElement {
   final String color;
   final bool textBold;
 
+  /// Corner radius (`border_radius`, 0–28); `null` — the kit's.
+  final double? borderRadius;
+
+  /// Border width (`border_width`, 0–4); 0 — no border.
+  final double borderWidth;
+
+  /// Border colour (`border_color`, `#RGB` / `#RRGGBB`); empty — no border.
+  final String borderColor;
+
+  /// How the button appears on its slide; `null` — at once.
+  final StoryElementAnimation? animation;
+
   const StoryButtonElement({
     required this.title,
     this.link = '',
@@ -336,7 +355,14 @@ class StoryButtonElement extends StoryElement {
     this.background = '',
     this.color = '',
     this.textBold = false,
+    this.borderRadius,
+    this.borderWidth = 0,
+    this.borderColor = '',
+    this.animation,
   });
+
+  /// The button has a border: a width above 0 and a colour.
+  bool get hasBorder => borderWidth > 0 && borderColor.isNotEmpty;
 
   factory StoryButtonElement.fromJson(Map<String, dynamic> json) {
     return StoryButtonElement(
@@ -347,6 +373,22 @@ class StoryButtonElement extends StoryElement {
       background: json['background'] as String? ?? '',
       color: json['color'] as String? ?? '',
       textBold: json['text_bold'] == true || json['bold'] == true,
+      borderRadius: toDoubleOrNull(json['border_radius']) == null
+          ? null
+          : _bounded(
+              json['border_radius'],
+              0,
+              StoryButtonBorder.maxRadius.toInt(),
+              0,
+            ).toDouble(),
+      borderWidth: _bounded(
+        json['border_width'],
+        0,
+        StoryButtonBorder.maxWidth,
+        0,
+      ).toDouble(),
+      borderColor: _hex(json['border_color']),
+      animation: StoryElementAnimation.fromJson(json),
     );
   }
 }
@@ -435,6 +477,9 @@ class StoryTextBlockElement extends StoryElement {
   /// A code the block copies on tap; `null` when it has none.
   final String? promocode;
 
+  /// How the block appears on its slide; `null` — at once.
+  final StoryElementAnimation? animation;
+
   static const double defaultFontSize = 14;
 
   // The server sent `font_size`: behind the v3 gate, read through [StoryTextBlockV3].
@@ -457,6 +502,7 @@ class StoryTextBlockElement extends StoryElement {
     this.lineSpacing = 0,
     this.yOffset = 0,
     this.promocode,
+    this.animation,
   }) : _hasFontSize = true,
        _hasOpacity = false;
 
@@ -476,6 +522,7 @@ class StoryTextBlockElement extends StoryElement {
     required this.lineSpacing,
     required this.yOffset,
     required this.promocode,
+    required this.animation,
   });
 
   factory StoryTextBlockElement.fromJson(Map<String, dynamic> json) =>
@@ -514,6 +561,7 @@ class StoryTextBlockElement extends StoryElement {
       lineSpacing: toDoubleOrNull(json['text_line_spacing']) ?? 0,
       yOffset: toDoubleOrNull(json['y_offset']) ?? 0,
       promocode: promocode is String && promocode.isNotEmpty ? promocode : null,
+      animation: StoryElementAnimation.fromJson(json),
     );
   }
 }

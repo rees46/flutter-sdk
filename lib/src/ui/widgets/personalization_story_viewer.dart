@@ -259,6 +259,15 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
   /// Доля прошедшего времени слайда — для прогресса; перестраивает только шапку.
   final ValueNotifier<double> _progress = ValueNotifier<double>(0);
 
+  /// Время слайда для анимаций появления элементов: идёт вместе с [_progress].
+  final ValueNotifier<Duration> _clock = ValueNotifier<Duration>(Duration.zero);
+
+  /// Показать прогресс и время слайда машины.
+  void _showProgress() {
+    _progress.value = _playback.progress;
+    _clock.value = _playback.elapsed;
+  }
+
   /// Насколько просмотр стянут вниз; перестраивает только сдвиг, не страницы.
   final ValueNotifier<double> _drag = ValueNotifier<double>(0);
 
@@ -409,6 +418,7 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
     StoriesSound.instance.detach(v3: _playback.serverStart);
     _pages.dispose();
     _progress.dispose();
+    _clock.dispose();
     _drag.dispose();
     super.dispose();
   }
@@ -471,7 +481,7 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
       delta > StoriesPlayback.maxTick ? StoriesPlayback.maxTick : delta,
     );
     final ended = _playback.tick(delta);
-    _progress.value = _playback.progress;
+    _showProgress();
     if (ended) _step(_forward());
   }
 
@@ -504,7 +514,7 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
       case StoriesStep.restart:
         // Тот же заход: медиа не перезагружается, `view` не повторяется. Только у старой
         // ленты: новая, как веб, здесь закрывает просмотр.
-        _progress.value = 0;
+        _showProgress();
         if (_videoReady) _video?.seekTo(Duration.zero);
         _gif?.restart();
       case StoriesStep.turn:
@@ -576,7 +586,7 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
     _viewTime.start(story, slide, () => _progress.value);
     final index = _playback.slideIndex;
     final generation = _playback.generation;
-    _progress.value = 0;
+    _showProgress();
     _load(generation);
     final sdk = widget.sdk;
     if (sdk != null) {
@@ -1039,7 +1049,7 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
       StoriesImageBytes.instance.evict(slide.background);
     }
     final generation = _playback.retry();
-    _progress.value = 0;
+    _showProgress();
     _load(generation);
     setState(() {});
   }
@@ -1053,7 +1063,7 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
       return _failed(_playback.generation);
     }
     _playback.syncVideoPosition(value.position);
-    _progress.value = _playback.progress;
+    _showProgress();
     final ended =
         value.isCompleted ||
         (value.duration > Duration.zero && value.position >= value.duration);
@@ -1405,6 +1415,7 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
       live: live,
       generation: live ? _playback.generation : 0,
       progress: live ? _progress : null,
+      clock: live ? _clock : null,
       video: live && _videoReady ? _video : null,
       gif: live ? _gif : null,
       muted: _sound.value,

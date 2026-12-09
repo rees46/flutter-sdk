@@ -31,6 +31,8 @@ class PersonalizationButton extends StatefulWidget {
     this.iconBuilder,
     this.onDark = false,
     this.rounded = false,
+    this.borderRadius,
+    this.border,
   });
 
   final String? label;
@@ -49,6 +51,12 @@ class PersonalizationButton extends StatefulWidget {
   /// Так в макете устроен крестик Close (секция Button) — кнопка MD Secondary,
   /// у которой радиус переопределён на Rounded.
   final bool rounded;
+
+  /// Своё скругление вместо радиуса размера и [rounded]; `null` — по макету.
+  final double? borderRadius;
+
+  /// Рамка внутри кнопки: размеры кнопки не меняются; `null` — без рамки.
+  final BorderSide? border;
 
   /// Ассет иконки перед текстом. Без текста кнопка становится кнопкой-иконкой.
   final String? iconStart;
@@ -83,6 +91,14 @@ class _PersonalizationButtonState extends State<PersonalizationButton> {
     final colors = theme.colors;
     final metrics = _metrics[widget.size]!;
     final foreground = _foreground(colors);
+    final radius = BorderRadius.circular(
+      widget.borderRadius ??
+          theme.radius.resolve(
+            widget.rounded
+                ? PersonalizationRadiusToken.rounded
+                : metrics.radius,
+          ),
+    );
 
     final children = <Widget>[
       if (widget.iconStart != null)
@@ -116,14 +132,15 @@ class _PersonalizationButtonState extends State<PersonalizationButton> {
         padding: _padding(metrics),
         decoration: BoxDecoration(
           color: _background(colors),
-          borderRadius: BorderRadius.circular(
-            theme.radius.resolve(
-              widget.rounded
-                  ? PersonalizationRadiusToken.rounded
-                  : metrics.radius,
-            ),
-          ),
+          borderRadius: radius,
         ),
+        // Рамка поверх, внутрь: высота и поля кнопки те же, что без неё.
+        foregroundDecoration: widget.border == null
+            ? null
+            : BoxDecoration(
+                border: Border.fromBorderSide(widget.border!),
+                borderRadius: radius,
+              ),
         // Кнопка с одной подписью кладёт её прямо в контейнер: в тесноте (узкая колонка,
         // крупный шрифт) подпись укорачивается многоточием, а не вылезает за кнопку.
         // Flexible в Row для этого не годится — в Row без Expanded или в горизонтальном

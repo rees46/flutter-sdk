@@ -19,6 +19,7 @@ import '../personalization_icons.dart';
 import '../personalization_theme.dart';
 import '../personalization_typography.dart';
 import 'personalization_story_viewer.dart';
+import 'stories_appearance.dart';
 import 'stories_gif_player.dart';
 import 'stories_poll.dart';
 import 'stories_polls_api.dart';
@@ -72,6 +73,11 @@ const Color storyActionActiveColor = Color(0xFFFD7C50);
 /// `#fd7c50`). Касание и удержание кнопки — не касание слайда: не листает и не ставит паузу,
 /// свайп с неё не начинается.
 ///
+/// Оформление новой ленты ([StorySlide.overlay], анимации появления, рамка кнопки): слой
+/// затемнения над фоном и под всем остальным, касания пропускает; текстовые блоки, кнопки
+/// и карточки опросов появляются по [clock] ([StoryAppear]); кнопка — со своим
+/// скруглением и рамкой внутрь.
+///
 /// Живой ([live]) — только текущий слайд осевшей страницы: у него часы, видео, касания и
 /// шторка. Соседние страницы показывают свой стартовый слайд неподвижно.
 class StorySlideView extends StatelessWidget {
@@ -83,6 +89,7 @@ class StorySlideView extends StatelessWidget {
     this.live = false,
     this.generation = 0,
     this.progress,
+    this.clock,
     this.video,
     this.gif,
     this.muted = true,
@@ -121,6 +128,11 @@ class StorySlideView extends StatelessWidget {
   /// Номер захода: картинка фона пересоздаётся на каждый — без кадра прошлого слайда.
   final int generation;
   final ValueListenable<double>? progress;
+
+  /// Время живого слайда: со старта (после загрузки фона), стоит на паузе — часы
+  /// анимаций появления элементов ([StoryAppear]); `null` — элементы с анимацией в
+  /// начальном состоянии.
+  final ValueListenable<Duration>? clock;
 
   /// Готовое видео живого слайда; `null` — постер.
   final VideoPlayerController? video;
@@ -234,6 +246,7 @@ class StorySlideView extends StatelessWidget {
               fit: StackFit.expand,
               children: <Widget>[
                 if (media) _background(slide),
+                ?_overlay(slide),
                 _scrim(slide),
                 content,
                 if (failed) Center(child: _retryButton()),
@@ -307,6 +320,20 @@ class StorySlideView extends StatelessWidget {
       errorBuilder: (context, error, stackTrace) => const SizedBox.shrink(),
     );
   }
+
+  /// Затемнение слайда (`overlay`): цвет на весь кадр над фоном и под элементами,
+  /// касания не перехватывает; нет его — `null`.
+  Widget? _overlay(StorySlide slide) {
+    final color = storySlideOverlayColor(slide);
+    if (color == null) return null;
+    return IgnorePointer(
+      key: const ValueKey<String>('story-slide-overlay'),
+      child: ColoredBox(color: color),
+    );
+  }
+
+  /// Часы анимаций появления: только у живого слайда.
+  ValueListenable<Duration>? get _clock => live ? clock : null;
 
   Widget _scrim(StorySlide slide) {
     final shade = const Color(
@@ -390,14 +417,28 @@ class StorySlideView extends StatelessWidget {
       for (final button in buttons)
         Padding(
           padding: const EdgeInsets.only(top: 16),
-          child: PersonalizationButton(
-            label: button.title,
-            iconBuilder: config.iconBuilder,
-            onPressed: live ? () => onButton?.call(button) : null,
+          child: StoryAppear(
+            animation: button.animation,
+            clock: _clock,
+            child: PersonalizationButton(
+              label: button.title,
+              iconBuilder: config.iconBuilder,
+              onPressed: live ? () => onButton?.call(button) : null,
+              borderRadius: button.borderRadius,
+              border: _buttonBorder(button),
+            ),
           ),
         ),
     ],
   );
+
+  /// Рамка кнопки слайда (`border_width`, `border_color`); нет — `null`.
+  static BorderSide? _buttonBorder(StoryButtonElement button) {
+    if (!button.hasBorder) return null;
+    final color = parseStoryColor(button.borderColor);
+    if (color == null) return null;
+    return BorderSide(color: color, width: button.borderWidth);
+  }
 
   /// Нижняя строка: «Используемые товары» со звуком в начале или только звук. Под
   /// раскрытой шторкой — подложка: тап мимо шторки её закрывает и никуда не листает;
@@ -480,7 +521,14 @@ class StorySlideView extends StatelessWidget {
             ]),
             children: <Widget>[
               for (final (index, text) in texts.indexed)
-                LayoutId(id: index, child: _textBlock(context, text)),
+                LayoutId(
+                  id: index,
+                  child: StoryAppear(
+                    animation: text.animation,
+                    clock: _clock,
+                    child: _textBlock(context, text),
+                  ),
+                ),
               if (header != null)
                 LayoutId(id: _BodyLayout.header, child: header),
             ],
@@ -903,17 +951,21 @@ class StorySlideView extends StatelessWidget {
               ),
               child: IgnorePointer(
                 ignoring: !live,
-                child: PersonalizationStoryPoll(
-                  key: ValueKey<String>(key),
-                  poll: poll,
-                  storyId: story.id,
-                  slideId: slide.id,
-                  transport: transport,
-                  shopId: pollShopId,
-                  did: pollDid,
-                  texts: pollTexts,
-                  live: live,
-                  onHold: (held) => onPollHold?.call(key, held),
+                child: StoryAppear(
+                  animation: poll.animation,
+                  clock: _clock,
+                  child: PersonalizationStoryPoll(
+                    key: ValueKey<String>(key),
+                    poll: poll,
+                    storyId: story.id,
+                    slideId: slide.id,
+                    transport: transport,
+                    shopId: pollShopId,
+                    did: pollDid,
+                    texts: pollTexts,
+                    live: live,
+                    onHold: (held) => onPollHold?.call(key, held),
+                  ),
                 ),
               ),
             );

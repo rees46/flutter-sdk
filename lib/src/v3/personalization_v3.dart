@@ -37,7 +37,11 @@ export '../stories/stories_response.dart'
         StoriesSettings,
         StoriesCloseSwipe,
         StoriesSlowNetworkVideo,
-        StoriesViewedOrder;
+        StoriesViewedOrder,
+        StoryElementAnimation,
+        StoryAnimationType,
+        StorySlideOverlay,
+        StoryButtonBorder;
 // Опросы слайдов: шов транспорта ответов (тесты, офлайн-демо). Карточка и её логика —
 // внутренности просмотра.
 export '../ui/widgets/stories_polls_api.dart'

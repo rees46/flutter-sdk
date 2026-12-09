@@ -438,6 +438,12 @@ screen and paused in the background. On a slow network (as above), with reduced 
 (iOS Reduce Motion, Android "Remove animations") or a screen reader on, the feed shows
 `avatar`. The player and the "Saved" folder always show `avatar`.
 
+Slides of API v3 also take the appearance set in the slide editor: the overlay of the
+background (`overlay`, a colour layer over the picture or video and under the elements),
+appearance animations of text blocks, buttons and polls (`fade`, `slide_*`, `zoom` with
+a delay and a duration; they run on the clock of the slide, stand while it is paused and
+are skipped with reduced motion on) and the corner radius and the border of a button.
+
 ### Project fonts in text blocks
 
 A text block may use a font of the project (`font_family`, the list of fonts in the
