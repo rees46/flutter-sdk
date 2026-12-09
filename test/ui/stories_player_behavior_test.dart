@@ -1,7 +1,6 @@
 // The behaviour of the player set in the theme of the block (DEV-4951): the swipe that
 // closes it, video slides on a slow network, the order of the viewed campaigns.
 
-import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -15,92 +14,8 @@ import 'package:rees46_sdk/src/ui/widgets/stories_player_behavior.dart';
 import 'package:rees46_sdk/src/ui/widgets/stories_sound.dart';
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
 
+import 'fake_videos.dart';
 import 'stories_v3_harness.dart';
-
-/// Players the viewer creates; their events come when a test sends them.
-class _FakeVideos extends VideoPlayerPlatform {
-  final List<String> created = <String>[];
-  final List<int> disposed = <int>[];
-  final Map<int, StreamController<VideoEvent>> _events =
-      <int, StreamController<VideoEvent>>{};
-
-  @override
-  Future<void> init() async {}
-
-  @override
-  Future<int?> create(DataSource dataSource) async => createWithOptions(
-    VideoCreationOptions(
-      dataSource: dataSource,
-      viewType: VideoViewType.textureView,
-    ),
-  );
-
-  @override
-  Future<int?> createWithOptions(VideoCreationOptions options) async {
-    final id = created.length;
-    created.add(options.dataSource.uri ?? '');
-    _events[id] = StreamController<VideoEvent>();
-    return id;
-  }
-
-  @override
-  Stream<VideoEvent> videoEventsFor(int playerId) => _events[playerId]!.stream;
-
-  /// Data of player [id] came: buffered up to [seconds].
-  void buffer(int id, int seconds) => _events[id]!.add(
-    VideoEvent(
-      eventType: VideoEventType.bufferingUpdate,
-      buffered: <DurationRange>[
-        DurationRange(Duration.zero, Duration(seconds: seconds)),
-      ],
-    ),
-  );
-
-  /// Player [id] is ready to play.
-  void ready(int id) => _events[id]!.add(
-    VideoEvent(
-      eventType: VideoEventType.initialized,
-      duration: const Duration(seconds: 30),
-      size: const Size(100, 100),
-    ),
-  );
-
-  @override
-  Future<void> dispose(int playerId) async => disposed.add(playerId);
-
-  @override
-  Future<void> setLooping(int playerId, bool looping) async {}
-
-  @override
-  Future<void> play(int playerId) async {}
-
-  @override
-  Future<void> pause(int playerId) async {}
-
-  @override
-  Future<void> setVolume(int playerId, double volume) async {}
-
-  @override
-  Future<void> seekTo(int playerId, Duration position) async {}
-
-  @override
-  Future<void> setPlaybackSpeed(int playerId, double speed) async {}
-
-  @override
-  Future<Duration> getPosition(int playerId) async => Duration.zero;
-
-  @override
-  Widget buildView(int playerId) => const SizedBox();
-
-  @override
-  Future<void> setMixWithOthers(bool mixWithOthers) async {}
-
-  @override
-  Future<void> setPreventsDisplaySleepDuringVideoPlayback(
-    int playerId,
-    bool preventsDisplaySleepDuringVideoPlayback,
-  ) async {}
-}
 
 /// No disk: videos play from the network, the cache fill only reports its bytes.
 class _NoCache extends StoriesMediaCache {
@@ -222,7 +137,7 @@ void main() {
 
   group('the player', () {
     final h = StoriesV3Harness();
-    late _FakeVideos videos;
+    late FakeVideos videos;
     late _NoCache cache;
     late VideoPlayerPlatform platform;
     late StoriesMediaCache previousCache;
@@ -230,7 +145,7 @@ void main() {
     setUp(() {
       h.setUp();
       platform = VideoPlayerPlatform.instance;
-      videos = _FakeVideos();
+      videos = FakeVideos();
       VideoPlayerPlatform.instance = videos;
       previousCache = StoriesMediaCache.instance;
       cache = _NoCache();

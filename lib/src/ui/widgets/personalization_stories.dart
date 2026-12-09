@@ -12,6 +12,7 @@ import '../components/personalization_stories_bar.dart';
 import '../components/personalization_story_saved_folder.dart';
 import 'personalization_story_viewer.dart';
 import 'stories_api_v3.dart';
+import 'stories_avatar_video.dart';
 import 'stories_playback.dart';
 import 'stories_player_behavior.dart';
 import 'stories_poll.dart';
@@ -903,6 +904,18 @@ class _PersonalizationStoriesState extends State<PersonalizationStories> {
     _stories = ordered;
   }
 
+  /// Видео-превью кампаний (`avatar_video`) можно играть: платформа ответила, что сеть не
+  /// медленная и экономии трафика нет ([StoriesNetwork]). До ответа — картинки.
+  bool _avatarVideos = false;
+
+  /// Спросить сеть для видео-превью загрузки [seq], если в ленте [stories] они есть.
+  Future<void> _checkAvatarVideos(int seq, List<Story> stories) async {
+    if (!stories.any((story) => story.avatarVideo.isNotEmpty)) return;
+    final slow = await StoriesNetwork.isSlow();
+    if (!mounted || seq != _seq || _avatarVideos == !slow) return;
+    setState(() => _avatarVideos = !slow);
+  }
+
   /// Папка «Сохранённые» грузится: второе нажатие ничего не делает.
   bool _openingSaved = false;
   bool _loading = true;
@@ -992,6 +1005,7 @@ class _PersonalizationStoriesState extends State<PersonalizationStories> {
         _savedCount = block.savedCount;
       });
       widget.controller?._flush();
+      unawaited(_checkAvatarVideos(seq, stories));
     } catch (error) {
       if (!mounted || seq != _seq) return;
       debugPrint('PersonalizationStories: ${widget.code} — $error');
@@ -1212,13 +1226,21 @@ class _PersonalizationStoriesState extends State<PersonalizationStories> {
 
   /// Сторис новой ленты: просмотрена, как в вебе, по `viewed` сервера или когда с неё
   /// ушли вперёд. Дуги горят все у просмотренной, иначе ни одна: `start_position` — с
-  /// чего её открыть, а не что видели.
+  /// чего её открыть, а не что видели. Есть `avatar_video` и сеть позволяет — видео-превью
+  /// поверх картинки ([StoriesAvatarVideo]).
   PersonalizationStoryItem _serverItem(Story story) {
     final viewed = StoriesServerProgress.viewedOf(story);
+    final video = story.avatarVideo;
     return PersonalizationStoryItem(
       id: story.id,
       label: story.name,
       image: storyImage(story.avatar, widget.imageProvider),
+      video: _avatarVideos && video.isNotEmpty
+          ? StoriesAvatarVideo(
+              key: ValueKey<String>('avatar-video-${story.id}'),
+              url: video,
+            )
+          : null,
       pinned: story.pinned,
       viewed: viewed,
       segments: story.slides.length,

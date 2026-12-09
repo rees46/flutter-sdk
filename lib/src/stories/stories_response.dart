@@ -84,8 +84,13 @@ class Story {
   final String id;
   final String name;
 
-  /// Cover image URL.
+  /// Cover image URL; the poster of [avatarVideo] too.
   final String avatar;
+
+  /// Video preview of the campaign in the feed (`avatar_video` of API v3): an http(s)
+  /// link to a short mp4 the feed plays muted and looped instead of [avatar]; empty —
+  /// none (also the old feed).
+  final String avatarVideo;
 
   /// Seen by this device, as the server remembers it.
   final bool viewed;
@@ -118,6 +123,7 @@ class Story {
     required this.id,
     required this.name,
     required this.avatar,
+    this.avatarVideo = '',
     this.viewed = false,
     this.pinned = false,
     this.startPosition = 0,
@@ -139,6 +145,7 @@ class Story {
     required this.id,
     required this.name,
     required this.avatar,
+    required this.avatarVideo,
     required this.viewed,
     required this.pinned,
     required this.startPosition,
@@ -173,6 +180,7 @@ class Story {
       id: json['id']?.toString() ?? '',
       name: json['name'] as String? ?? '',
       avatar: json['avatar'] as String? ?? '',
+      avatarVideo: v3 ? _httpLink(json['avatar_video']) : '',
       viewed: json['viewed'] == true,
       pinned: json['pinned'] == true,
       startPosition: toIntOrNull(json['start_position']) ?? 0,
@@ -624,6 +632,14 @@ double? _cssOpacity(Object? value) {
     return null;
   }
   return percent / 100;
+}
+
+final RegExp _http = RegExp(r'^https?://', caseSensitive: false);
+
+// An http(s) link, as `avatarVideo` of the web reads it; anything else is empty.
+String _httpLink(Object? value) {
+  final link = _text(value).trim();
+  return _http.hasMatch(link) ? link : '';
 }
 
 // A string field; JSON `null` (API v3 sends it for empty fields) and other types are empty.

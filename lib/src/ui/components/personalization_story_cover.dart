@@ -38,6 +38,7 @@ class PersonalizationStoryCover extends StatelessWidget {
   const PersonalizationStoryCover({
     super.key,
     this.image,
+    this.video,
     this.state = PersonalizationStoryCoverState.unviewed,
     this.pinned = false,
     this.segments = 0,
@@ -47,6 +48,11 @@ class PersonalizationStoryCover extends StatelessWidget {
 
   /// Картинку даёт хост — кит не тянет сеть.
   final ImageProvider? image;
+
+  /// Видео-превью поверх [image], в том же круге 76 (вписано cover): кольцо, метка и
+  /// «просмотрено» — как у картинки. Видео даёт хост; пока оно не готово, пусть рисует
+  /// пустое место — видна картинка-постер.
+  final Widget? video;
   final PersonalizationStoryCoverState state;
 
   /// Закреплена магазином: кольцо Semantic/Warning и звезда — и после просмотра.
@@ -94,6 +100,9 @@ class PersonalizationStoryCover extends StatelessWidget {
   }
 
   static const double _imageInset = 6;
+
+  Widget? _image() =>
+      image == null ? null : Image(image: image!, fit: BoxFit.cover);
   static const double _badgeOffset = 62;
 
   @override
@@ -149,9 +158,12 @@ class PersonalizationStoryCover extends StatelessWidget {
                 child: ColoredBox(
                   // Заглушка до загрузки — Neutral 50, как у картинки товара.
                   color: colors.neutral50,
-                  child: image == null
-                      ? null
-                      : Image(image: image!, fit: BoxFit.cover),
+                  child: video == null
+                      ? _image()
+                      : Stack(
+                          fit: StackFit.expand,
+                          children: <Widget>[?_image(), video!],
+                        ),
                 ),
               ),
             ),

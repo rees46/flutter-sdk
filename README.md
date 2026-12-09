@@ -432,6 +432,12 @@ the slide's duration when the platform reports a slow network (Android Data Save
 a metered network or 2G, iOS Low Data Mode or 2G), when no video data comes for 3 s
 (then the next videos of this opening too) or when the video has not started in 10 s.
 
+A campaign with a video preview (`avatar_video`, `Story.avatarVideo`) plays it in its
+feed cell muted and looped over the `avatar` poster, only while the cell is on the
+screen and paused in the background. On a slow network (as above), with reduced motion
+(iOS Reduce Motion, Android "Remove animations") or a screen reader on, the feed shows
+`avatar`. The player and the "Saved" folder always show `avatar`.
+
 ## SDK events for analytics
 
 The SDK hands every event of stories and popups to the app's listeners — to forward

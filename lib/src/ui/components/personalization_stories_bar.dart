@@ -11,6 +11,7 @@ class PersonalizationStoryItem {
     required this.id,
     required this.label,
     this.image,
+    this.video,
     this.pinned = false,
     this.viewed = false,
     this.segments = 0,
@@ -22,6 +23,9 @@ class PersonalizationStoryItem {
 
   /// Картинку даёт хост — кит не тянет сеть.
   final ImageProvider? image;
+
+  /// Видео-превью поверх [image] — см. [PersonalizationStoryCover.video].
+  final Widget? video;
   final bool pinned;
   final bool viewed;
 
@@ -88,6 +92,7 @@ class PersonalizationStoriesBar extends StatelessWidget {
             key: ValueKey<String>(item.id),
             label: item.label,
             image: item.image,
+            video: item.video,
             state: item.viewed
                 ? PersonalizationStoryCoverState.viewed
                 : PersonalizationStoryCoverState.unviewed,
