@@ -67,6 +67,45 @@ class PopupV3Scope extends InheritedWidget {
       clock != oldWidget.clock;
 }
 
+/// [PopupV3Scope] показа, который перерисовывается с витринными переменными, пришедшими
+/// после показа ([PopupV3Actions.runtime]: приз колеса и его промокод во всём попапе).
+class PopupV3LiveScope extends StatelessWidget {
+  const PopupV3LiveScope({
+    super.key,
+    required this.design,
+    required this.actions,
+    required this.texts,
+    required this.onClose,
+    required this.onDismiss,
+    this.clock = PopupsV3Clock.system,
+    required this.child,
+  });
+
+  final PopupV3Design design;
+  final PopupV3Actions actions;
+  final PopupV3Texts texts;
+  final VoidCallback onClose;
+  final VoidCallback onDismiss;
+  final PopupsV3Clock clock;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      ValueListenableBuilder<Map<String, String>>(
+        valueListenable: actions.runtime,
+        child: child,
+        builder: (context, runtime, child) => PopupV3Scope(
+          design: design.withRuntime(runtime),
+          actions: actions,
+          texts: texts,
+          onClose: onClose,
+          onDismiss: onDismiss,
+          clock: clock,
+          child: child!,
+        ),
+      );
+}
+
 /// Фон попапа под элементом [element]: его фон, если он не прозрачный, иначе фон
 /// рамки, иначе белый, как рамка по умолчанию; полупрозрачные — друг поверх друга.
 Color popupV3BackgroundUnder(PopupV3Design design, PopupV3Element element) =>

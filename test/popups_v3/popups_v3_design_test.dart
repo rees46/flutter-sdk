@@ -600,7 +600,7 @@ void main() {
         expectations['rendered'],
       );
       expect(design.dropped.keys.toSet(), <String>{
-        'wheel',
+        'quiz',
         'shipping',
         'no-type',
       });

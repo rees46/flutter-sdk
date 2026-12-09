@@ -251,6 +251,16 @@ const Map<String, Map<String, Object>> popupV3ElementDefaults =
         'messageAlign': 'center',
         'bgColor': 'transparent',
       },
+      'wheel': <String, Object>{
+        'wheelSize': 280,
+        'wheelSpinDurationMs': 4000,
+        'wheelRequireForm': false,
+        'wheelOncePerVisitor': true,
+        'wheelBorderColor': '#ffffff',
+        'wheelPointerColor': '#111827',
+        'buttonBgColor': '#111827',
+        'buttonTextColor': '#ffffff',
+      },
       'slide': <String, Object>{
         'slideHeight': 220,
         'slideAutoplay': true,
@@ -275,6 +285,7 @@ const Set<String> popupV3StretchTypes = <String>{
   'survey',
   'recommendation',
   'slide',
+  'wheel',
 };
 
 /// Типы со ссылкой на всём элементе (`LINKABLE`).
@@ -1011,6 +1022,21 @@ class PopupV3Design {
 
   /// Не попавшие в рендер элементы: id → причина (лог).
   final Map<String, String> dropped;
+
+  /// Тот же документ с витринными переменными, пришедшими после показа (колесо:
+  /// `wheel_prize`, `promo_code`), поверх прежних. Строки и элементы — те же.
+  PopupV3Design withRuntime(Map<String, String> runtime) => runtime.isEmpty
+      ? this
+      : PopupV3Design._(
+          frame: frame,
+          rows: rows,
+          variables: PopupV3Variables(
+            statics: variables.statics,
+            runtime: <String, String>{...variables.runtime, ...runtime},
+            platform: variables.platform,
+          ),
+          dropped: dropped,
+        );
 
   /// Нечего показывать.
   bool get isEmpty =>

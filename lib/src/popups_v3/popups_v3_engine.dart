@@ -19,6 +19,7 @@ import 'popups_v3_api.dart';
 import 'popups_v3_attribution.dart';
 import 'popups_v3_frequency.dart';
 import 'popups_v3_preload.dart';
+import 'popup_v3_wheel.dart';
 
 /// Часы и таймеры движка — тесты подменяют.
 abstract interface class PopupsV3Clock {
@@ -148,6 +149,17 @@ abstract interface class PopupV3Actions {
     required int rate,
     String? comment,
   });
+
+  /// Витринные переменные, пришедшие после показа (колесо: `wheel_prize`,
+  /// `promo_code`): рендер перерисовывает попап с ними.
+  ValueListenable<Map<String, String>> get runtime;
+
+  /// Колесо фортуны элемента [elementId] этого показа (DEV-4955): одно на показ,
+  /// переживает перерисовку; [config] — с первого вызова.
+  PopupV3Wheel wheel(String elementId, PopupV3WheelConfig config);
+
+  /// Показ кончился: колёса снимаются, поздние ответы ничего не делают.
+  void dispose();
 }
 
 /// Слоты экрана, общие на процесс: окно одно (вместе со старыми попапами и
@@ -781,18 +793,17 @@ class PopupsV3Engine {
         return;
       }
       PopupsV3Slots.take(slot, this);
+      final actions = _EngineActions(this, popup);
       final PopupsV3Shown? shown;
       try {
-        shown = await presenter.present(
-          popup,
-          variables,
-          _EngineActions(this, popup),
-        );
+        shown = await presenter.present(popup, variables, actions);
       } catch (error) {
+        actions.dispose();
         PopupsV3Slots.release(slot, this);
         rethrow;
       }
       if (shown == null) {
+        actions.dispose();
         PopupsV3Slots.release(slot, this);
         _log('popup $id not shown: nothing to show it on', always: true);
         return;
@@ -811,6 +822,7 @@ class PopupsV3Engine {
       unawaited(
         shown.closed.whenComplete(() {
           _open.remove(id);
+          actions.dispose();
           PopupsV3Slots.release(slot, this);
         }),
       );
@@ -855,8 +867,9 @@ class PopupsV3Engine {
     }
   }
 
-  /// Событие [event] попапа [popup] — «выстрелил и забыл».
-  void sendEvent(PopupV3 popup, PopupV3Event event, {String? channel}) {
+  /// Событие [event] попапа [popup] — «выстрелил и забыл». Завершается, когда запрос
+  /// кончился (никогда не падает).
+  Future<void> sendEvent(PopupV3 popup, PopupV3Event event, {String? channel}) {
     // Слушателям событий SDK — сразу, как в вебе: событие о посетителе, не о сервере.
     emitSdkEvent(
       source: SdkEventSource.popup,
@@ -864,7 +877,7 @@ class PopupsV3Engine {
       campaignId: popup.id,
       params: <String, Object?>{'channel': channel},
     );
-    unawaited(() async {
+    return () async {
       try {
         final identity = await platform.identity();
         final status = await api.event(
@@ -882,7 +895,7 @@ class PopupsV3Engine {
       } catch (error) {
         _log('event ${event.wire} of popup ${popup.id} — $error', always: true);
       }
-    }());
+    }();
   }
 
   /// Закрыть все показанные попапы этого движка без событий.
@@ -941,12 +954,96 @@ class _EngineActions implements PopupV3Actions {
   final PopupsV3Engine engine;
   final PopupV3 popup;
 
+  final ValueNotifier<Map<String, String>> _runtime =
+      ValueNotifier<Map<String, String>>(const <String, String>{});
+
+  /// «Сначала форма»: в этом показе ушло событие `submit` / `subscribe` (форма, подписка,
+  /// опрос — как отметку ставит сервер).
+  bool _formSubmitted = false;
+  final Map<String, PopupV3Wheel> _wheels = <String, PopupV3Wheel>{};
+  bool _disposed = false;
+
   @override
   PersonalizationSdk get sdk => engine.sdk;
 
   @override
-  void event(PopupV3Event event, {String? channel}) =>
-      engine.sendEvent(popup, event, channel: channel);
+  void event(PopupV3Event event, {String? channel}) {
+    unawaited(engine.sendEvent(popup, event, channel: channel));
+    if (event == PopupV3Event.submit || event == PopupV3Event.subscribe) {
+      _formSubmitted = true;
+    }
+  }
+
+  @override
+  ValueListenable<Map<String, String>> get runtime => _runtime;
+
+  @override
+  PopupV3Wheel wheel(String elementId, PopupV3WheelConfig config) {
+    final existing = _wheels[elementId];
+    if (existing != null) return existing;
+    final wheel = PopupV3Wheel(
+      config: config,
+      spin: () => _spin(elementId),
+      formSubmitted: () => _formSubmitted,
+      onPrize: _prize,
+      log: (message) => engine.log('popup ${popup.id}: $message'),
+      timer: engine.clock.timer,
+    );
+    if (_disposed) {
+      wheel.dispose();
+    } else {
+      _wheels[elementId] = wheel;
+    }
+    return wheel;
+  }
+
+  Future<PopupV3WheelReply> _spin(String elementId) async {
+    try {
+      final identity = await engine.platform.identity();
+      final reply = await engine.api.wheelSpin(
+        engine.appHost,
+        popup.id,
+        identity,
+        elementId,
+        testMode: engine.testMode,
+      );
+      final spin = reply.spin;
+      engine.log(
+        spin == null
+            ? 'wheel spin of popup ${popup.id} failed: '
+                  '${reply.failure?.name} (HTTP ${reply.status})'
+            : 'wheel spin of popup ${popup.id}: sector ${spin.sectorIndex}'
+                  '${spin.repeat ? ' (repeat)' : ''}',
+        always: spin == null,
+      );
+      return reply;
+    } catch (error) {
+      engine.log('wheel spin of popup ${popup.id} — $error', always: true);
+      return const PopupV3WheelReply.failed(PopupV3WheelFailure.error);
+    }
+  }
+
+  /// Приз колеса: `{{wheel_prize}}`, у промокода ещё `{{promo_code}}` во всём попапе, затем
+  /// событие `prize`.
+  void _prize(PopupV3WheelPrize prize) {
+    if (_disposed) return;
+    _runtime.value = <String, String>{
+      ..._runtime.value,
+      'wheel_prize': prize.prize,
+      if (prize.promo && prize.prize.isNotEmpty) 'promo_code': prize.prize,
+    };
+    event(PopupV3Event.prize);
+  }
+
+  @override
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    for (final wheel in _wheels.values) {
+      wheel.dispose();
+    }
+    _wheels.clear();
+  }
 
   /// Переход из попапа (DEV-4945): источник `popup` + id попапа на 48 ч для следующих
   /// `view` / `cart`.

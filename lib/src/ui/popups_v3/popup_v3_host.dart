@@ -107,7 +107,7 @@ class PopupV3Host implements PopupsV3Presenter {
     }
     final shown = PopupV3Shown._(actions);
     final texts = _texts ?? PopupV3Texts.device;
-    Widget content(Widget child) => PopupV3Scope(
+    Widget content(Widget child) => PopupV3LiveScope(
       design: design,
       actions: actions,
       texts: texts,

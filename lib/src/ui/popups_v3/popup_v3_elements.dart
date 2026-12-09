@@ -10,6 +10,7 @@ import 'popup_v3_countdown_view.dart';
 import 'popup_v3_design.dart';
 import 'popup_v3_forms.dart';
 import 'popup_v3_view.dart';
+import 'popup_v3_wheel_view.dart';
 
 /// Рисует содержимое элемента внутри его «коробки»; `null` — элемент не рисуется.
 typedef PopupV3ElementBuilder =
@@ -27,6 +28,7 @@ final Map<String, PopupV3ElementBuilder> popupV3ElementBuilders =
       'image': _image,
       'slide': _carousel,
       'countdown': (context, element) => PopupV3Countdown(element: element),
+      'wheel': (context, element) => PopupV3WheelView(element: element),
       'emailCollector': (context, element) =>
           PopupV3EmailCollector(element: element),
       'form': (context, element) => PopupV3ProfileForm(element: element),

@@ -7,6 +7,7 @@ import '../init/sdk_init_handler.dart';
 import '../ui/widgets/stories_api_v3.dart';
 import 'popup_v3.dart';
 import 'popup_v3_values.dart';
+import 'popup_v3_wheel.dart';
 
 /// `shop_id`, `did` и `sid`, с которыми идут запросы попапов.
 typedef PopupsV3Identity = ({String shopId, String did, String sid});
@@ -19,7 +20,7 @@ enum PopupV3Event {
   submit('submit'),
   subscribe('subscribe'),
 
-  /// Зарезервировано под колесо фортуны, на mobile не отправляется.
+  /// Приз колеса фортуны (DEV-4955): после результата попытки.
   prize('prize');
 
   const PopupV3Event(this.wire);
@@ -117,6 +118,12 @@ class PopupsV3Api {
   static Uri eventsUri(String appHost, int popupId) => StoriesApiV3.apiUri(
     appHost,
     <String>['storefront', 'popups', '$popupId', 'events'],
+  );
+
+  /// `POST https://{appHost}/api/v3/storefront/popups/:id/wheel_spins`.
+  static Uri wheelSpinsUri(String appHost, int popupId) => StoriesApiV3.apiUri(
+    appHost,
+    <String>['storefront', 'popups', '$popupId', 'wheel_spins'],
   );
 
   /// Тело события: `channel` — только у `subscribe`; `stream` — платформа приложения
@@ -288,6 +295,48 @@ class PopupsV3Api {
       if (status != null && status < 500) return status;
     }
     return null;
+  }
+
+  /// Попытка колеса фортуны [elementId] попапа [popupId] (DEV-4955): `shop_id, did,
+  /// sid, element_id`, в тестовом режиме — `testmode: true` (попап в статусе `test` без
+  /// него отвечает 404). Без повторов: попытку записывает сервер. 409 `no_prizes` —
+  /// своя причина, остальное (429, 404, сеть, не тот ответ) — [PopupV3WheelFailure.error].
+  Future<PopupV3WheelReply> wheelSpin(
+    String appHost,
+    int popupId,
+    PopupsV3Identity id,
+    String elementId, {
+    bool testMode = false,
+  }) async {
+    final StoriesV3Response response;
+    try {
+      response = await _send(
+        'POST',
+        wheelSpinsUri(appHost, popupId),
+        jsonEncode(<String, Object>{
+          'shop_id': id.shopId,
+          'did': id.did,
+          'sid': id.sid,
+          'element_id': elementId,
+          if (testMode) 'testmode': true,
+        }),
+      ).timeout(requestTimeout);
+    } catch (_) {
+      return const PopupV3WheelReply.failed(PopupV3WheelFailure.error);
+    }
+    final json = _json(response.body);
+    final payload = json?['payload'];
+    if (response.status >= 200 &&
+        response.status < 300 &&
+        json?['status'] == 'success' &&
+        payload is Map) {
+      return PopupV3WheelReply.success(PopupV3WheelSpin.parse(payload));
+    }
+    final message = json?['message'];
+    final failure = response.status == 409 && message == 'no_prizes'
+        ? PopupV3WheelFailure.noPrizes
+        : PopupV3WheelFailure.error;
+    return PopupV3WheelReply.failed(failure, status: response.status);
   }
 
   /// Персональный промокод из списка [listId]; нет кода, ошибка или нет ответа за

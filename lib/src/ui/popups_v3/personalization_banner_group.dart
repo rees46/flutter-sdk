@@ -78,6 +78,9 @@ class _PersonalizationBannerGroupState extends State<PersonalizationBannerGroup>
   final Set<int> _shown = <int>{};
   final Set<int> _closed = <int>{};
   final Map<int, GlobalKey> _keys = <int, GlobalKey>{};
+
+  /// Действия баннеров этой отрисовки: колесо фортуны и приз переживают перерисовку.
+  final Map<int, PopupV3Actions> _actions = <int, PopupV3Actions>{};
   ScrollPosition? _scroll;
 
   @override
@@ -99,6 +102,7 @@ class _PersonalizationBannerGroupState extends State<PersonalizationBannerGroup>
       _chosen = null;
       _shown.clear();
       _closed.clear();
+      _disposeActions();
       _attach();
     }
   }
@@ -213,7 +217,15 @@ class _PersonalizationBannerGroupState extends State<PersonalizationBannerGroup>
     _afterFrame();
   }
 
+  void _disposeActions() {
+    for (final actions in _actions.values) {
+      actions.dispose();
+    }
+    _actions.clear();
+  }
+
   void _close(PopupV3 popup) {
+    _actions.remove(popup.id)?.dispose();
     _engine?.sendEvent(popup, PopupV3Event.close);
     setState(() {
       _closed.add(popup.id);
@@ -274,6 +286,7 @@ class _PersonalizationBannerGroupState extends State<PersonalizationBannerGroup>
     _engine?.changes.removeListener(_reload);
     _scroll?.removeListener(_checkVisible);
     _rotate?.cancel();
+    _disposeActions();
     super.dispose();
   }
 
@@ -282,9 +295,9 @@ class _PersonalizationBannerGroupState extends State<PersonalizationBannerGroup>
     final popup = banner.popup;
     return KeyedSubtree(
       key: _keys.putIfAbsent(popup.id, GlobalKey.new),
-      child: PopupV3Scope(
+      child: PopupV3LiveScope(
         design: banner.design,
-        actions: engine.actionsOf(popup),
+        actions: _actions.putIfAbsent(popup.id, () => engine.actionsOf(popup)),
         texts: PopupV3Texts.device,
         onClose: () => _close(popup),
         // Ссылку открыл хост: баннер — часть экрана и остаётся.

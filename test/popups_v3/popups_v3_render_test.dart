@@ -9,6 +9,7 @@ import 'package:rees46_sdk/src/personalization_sdk.dart';
 import 'package:rees46_sdk/src/pigeon/personalization_api.g.dart' as pigeon;
 import 'package:rees46_sdk/src/popups_v3/popup_v3.dart';
 import 'package:rees46_sdk/src/popups_v3/popups_v3_api.dart';
+import 'package:rees46_sdk/src/popups_v3/popup_v3_wheel.dart';
 import 'package:rees46_sdk/src/popups_v3/popups_v3_engine.dart';
 import 'package:rees46_sdk/src/ui/components/personalization_checkbox.dart';
 import 'package:rees46_sdk/src/ui/components/personalization_product.dart';
@@ -97,6 +98,21 @@ class RecordingActions implements PopupV3Actions {
     required int rate,
     String? comment,
   }) => _call('review $kind "$code" $rate "${comment ?? ''}"');
+
+  @override
+  final ValueNotifier<Map<String, String>> runtime =
+      ValueNotifier<Map<String, String>>(const <String, String>{});
+
+  @override
+  PopupV3Wheel wheel(String elementId, PopupV3WheelConfig config) =>
+      PopupV3Wheel(
+        config: config,
+        spin: () async =>
+            const PopupV3WheelReply.failed(PopupV3WheelFailure.error),
+      );
+
+  @override
+  void dispose() => calls.add('dispose');
 }
 
 /// Мост, который отвечает на рекомендации живым ответом из test/fixtures без картинок

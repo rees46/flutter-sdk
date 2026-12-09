@@ -207,6 +207,24 @@ class FakeServer {
   /// Промокод; `null` — 404.
   String? promoCode;
 
+  /// Ответ на попытку колеса (`wheel_spins`); `null` — успех с [wheelPayload].
+  StoriesV3Response? wheelReply;
+
+  /// `payload` успешной попытки колеса.
+  Map<String, Object?> wheelPayload = <String, Object?>{
+    'sector_id': 'sector-2',
+    'sector_index': 2,
+    'prize_type': 'text',
+    'prize': 'Скидка 10%',
+    'repeat': false,
+  };
+
+  /// Пока не завершён, ответ на попытку колеса не приходит.
+  Completer<void>? wheelGate;
+
+  /// Пока не завершён, ответы на события не приходят.
+  Completer<void>? eventsGate;
+
   Future<StoriesV3Response> send(String method, Uri uri, String? body) async {
     requests.add((
       method: method,
@@ -225,7 +243,21 @@ class FakeServer {
           );
     }
     if (path.endsWith('/events')) {
+      final gate = eventsGate;
+      if (gate != null) await gate.future;
       return (status: eventsStatus, body: '{"status":"success"}');
+    }
+    if (path.endsWith('/wheel_spins')) {
+      final gate = wheelGate;
+      if (gate != null) await gate.future;
+      return wheelReply ??
+          (
+            status: 200,
+            body: jsonEncode(<String, Object?>{
+              'status': 'success',
+              'payload': wheelPayload,
+            }),
+          );
     }
     final one = RegExp(r'^/api/v3/storefront/popups/(\d+)$').firstMatch(path);
     if (one != null) {
@@ -267,6 +299,10 @@ class FakeServer {
 
   List<FakeRequest> get lists =>
       where((request) => request.uri.path == '/api/v3/storefront/popups');
+
+  /// Попытки колеса.
+  List<FakeRequest> get wheelSpins =>
+      where((request) => request.uri.path.endsWith('/wheel_spins'));
 
   /// События: `(id, event)`.
   List<String> get events => <String>[
