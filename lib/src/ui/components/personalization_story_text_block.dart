@@ -61,8 +61,11 @@ class PersonalizationStoryTextBlock extends StatelessWidget {
   final bool bold;
   final bool italic;
 
-  /// Семейство шрифта элемента (serif, monospace); `null` — шрифт темы.
+  /// Семейство шрифта элемента (serif, monospace, шрифт проекта); `null` — шрифт темы.
   final String? fontFamily;
+
+  /// Запасные семейства для [fontFamily]; `null` при заданном [fontFamily] — шрифт темы
+  /// (нет его — системный).
   final List<String>? fontFamilyFallback;
 
   /// Блок со сплошным фоном: у фона есть непрозрачность.
@@ -95,6 +98,8 @@ class PersonalizationStoryTextBlock extends StatelessWidget {
     };
     final effectiveSize = fontSize ?? presetSize;
     final weight = bold ? FontWeight.w600 : FontWeight.w400;
+    final themeFamily = theme.fontFamily.familyFor(weight);
+    final package = theme.fontFamily.package;
 
     final label = Text(
       text,
@@ -109,9 +114,17 @@ class PersonalizationStoryTextBlock extends StatelessWidget {
         fontWeight: weight,
         fontStyle: italic ? FontStyle.italic : FontStyle.normal,
         letterSpacing: 0,
-        fontFamily: fontFamily ?? theme.fontFamily.familyFor(weight),
-        fontFamilyFallback: fontFamilyFallback,
-        package: fontFamily == null ? theme.fontFamily.package : null,
+        fontFamily: fontFamily ?? themeFamily,
+        fontFamilyFallback:
+            fontFamilyFallback ??
+            (fontFamily != null && themeFamily != null
+                ? <String>[
+                    package == null
+                        ? themeFamily
+                        : 'packages/$package/$themeFamily',
+                  ]
+                : null),
+        package: fontFamily == null ? package : null,
         color: color ?? (solid ? colors.textLightPrimary : colors.textPrimary),
       ),
     );

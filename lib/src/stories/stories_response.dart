@@ -400,11 +400,17 @@ class StoryProductsElement extends StoryElement {
 class StoryTextBlockElement extends StoryElement {
   final String text;
 
-  /// Font size in logical pixels; 14 when not set, as in the native SDKs.
+  /// Font size in logical pixels; 14 when not set, as in the native SDKs. Any number
+  /// the server sends (API v3: 8–96), not only the old list 11…36.
   final double fontSize;
 
-  /// `serif`, `sans-serif`, `monospaced` or empty.
+  /// `serif`, `sans-serif`, `monospaced` or empty. The fallback of [fontFamily].
   final String fontType;
+
+  /// Font of the project (`font_family`, API v3): the family name the font is built into
+  /// the app under; empty — none, the text uses [fontType]. A name other than letters,
+  /// digits, space, `.`, `-`, `_` up to 64 characters is not taken.
+  final String fontFamily;
   final bool bold;
   final bool italic;
 
@@ -441,6 +447,7 @@ class StoryTextBlockElement extends StoryElement {
     required this.text,
     this.fontSize = defaultFontSize,
     this.fontType = '',
+    this.fontFamily = '',
     this.bold = false,
     this.italic = false,
     this.textAlign = '',
@@ -459,6 +466,7 @@ class StoryTextBlockElement extends StoryElement {
     required this.text,
     required this.fontSize,
     required this.fontType,
+    required this.fontFamily,
     required this.bold,
     required this.italic,
     required this.textAlign,
@@ -490,6 +498,7 @@ class StoryTextBlockElement extends StoryElement {
       text: json['text_input'] as String? ?? '',
       fontSize: fontSize ?? defaultFontSize,
       fontType: json['font_type'] as String? ?? '',
+      fontFamily: v3 ? _fontFamily(json['font_family']) : '',
       bold: v3
           ? _firstFlag(json, 'bold', 'text_bold')
           : json['bold'] == true || json['text_bold'] == true,
@@ -632,6 +641,14 @@ double? _cssOpacity(Object? value) {
     return null;
   }
   return percent / 100;
+}
+
+final RegExp _fontName = RegExp(r'^[\p{L}\p{N} ._-]{1,64}$', unicode: true);
+
+// The name of a project font as the dashboard takes it; anything else is empty.
+String _fontFamily(Object? value) {
+  final name = _text(value).trim();
+  return _fontName.hasMatch(name) ? name : '';
 }
 
 final RegExp _http = RegExp(r'^https?://', caseSensitive: false);

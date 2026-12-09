@@ -438,6 +438,32 @@ screen and paused in the background. On a slow network (as above), with reduced 
 (iOS Reduce Motion, Android "Remove animations") or a screen reader on, the feed shows
 `avatar`. The player and the "Saved" folder always show `avatar`.
 
+### Project fonts in text blocks
+
+A text block may use a font of the project (`font_family`, the list of fonts in the
+stories settings of the dashboard). The SDK does not download fonts: it draws the text
+with the Flutter font family of exactly that name, so declare the font in the app's
+`pubspec.yaml` under the name the dashboard shows (case and spaces matter):
+
+```yaml
+flutter:
+  fonts:
+    - family: Tele2 Sans          # the name in the dashboard
+      fonts:
+        - asset: assets/fonts/Tele2Sans-Regular.ttf
+        - asset: assets/fonts/Tele2Sans-Bold.ttf
+          weight: 700             # bold text (asks for 600, takes the nearest heavier face)
+        - asset: assets/fonts/Tele2Sans-Italic.ttf
+          style: italic
+```
+
+Bold and italic text take these faces when the family has them. Declare the font in
+the app itself, not in a package (a package font is `packages/<name>/<family>` in
+Flutter and does not match). Without the font the text keeps its size and is drawn with
+the base family of the block (`font_type`: the font of the UI theme for `sans-serif`,
+the system serif or monospace), and the SDK logs one warning per name (code
+`stories_v3`). Any `font_size` from 8 to 96 is drawn as it is.
+
 ## SDK events for analytics
 
 The SDK hands every event of stories and popups to the app's listeners — to forward
