@@ -444,6 +444,13 @@ appearance animations of text blocks, buttons and polls (`fade`, `slide_*`, `zoo
 a delay and a duration; they run on the clock of the slide, stand while it is paused and
 are skipped with reduced motion on) and the corner radius and the border of a button.
 
+A slide in the free layout (`layout: 2`) lays its elements on a 9:16 canvas: the canvas of
+400×711 is fitted into the player and centred (the background, the colour and the overlay
+still fill the whole screen), every size of the elements scales with its width, each
+element with a `frame` stands by it in % of the canvas, in the order of the layers, and
+`image` elements (`StoryImageElement`) lie over the background and let touches through.
+Elements without a frame are drawn as before.
+
 ### Project fonts in text blocks
 
 A text block may use a font of the project (`font_family`, the list of fonts in the

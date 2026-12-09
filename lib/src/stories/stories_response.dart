@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+import 'dart:ui' show Rect, Size;
+
 import 'package:flutter/foundation.dart' show ValueNotifier, debugPrint;
 
 import '../json_number.dart';
@@ -7,6 +10,7 @@ part 'stories_share_v3.dart';
 part 'stories_header_v3.dart';
 part 'stories_settings_v3.dart';
 part 'stories_appearance_v3.dart';
+part 'stories_layout_v3.dart';
 
 // The `payload` of API v3 (`/api/v3/storefront/stories/{code}`) has the same keys and
 // is parsed here too.
@@ -232,6 +236,14 @@ class StorySlide {
   /// The overlay of the background (`overlay`); `null` — none.
   final StorySlideOverlay? overlay;
 
+  /// Layout of the slide (`layout` of API v3): 1 — the vertical one, as before;
+  /// [StoryCanvas.freeLayout] — the free one ([isFreeLayout]).
+  final int layout;
+
+  /// The slide is in the free layout: its elements with a [StoryElement.frame] lie on the
+  /// 9:16 canvas, in the order of [elements] (the first one at the bottom).
+  bool get isFreeLayout => layout == StoryCanvas.freeLayout;
+
   // Sharing of API v3: behind the v3 gate, read through [StorySlideShareV3].
   final String _shareUrl;
 
@@ -248,6 +260,7 @@ class StorySlide {
     this.duration = const Duration(seconds: defaultDurationSeconds),
     this.elements = const [],
     this.overlay,
+    this.layout = 1,
   }) : _shareUrl = '';
 
   const StorySlide._json(
@@ -260,6 +273,7 @@ class StorySlide {
     required this.duration,
     required this.elements,
     required this.overlay,
+    required this.layout,
   });
 
   factory StorySlide.fromJson(Map<String, dynamic> json) =>
@@ -267,6 +281,9 @@ class StorySlide {
 
   factory StorySlide._parse(Map<String, dynamic> json, {required bool v3}) {
     final seconds = toIntOrNull(json['duration']);
+    // The free layout exists only in API v3; the old feed never sends it.
+    final free =
+        v3 && toIntOrNull(json['layout']) == StoryCanvas.freeLayout;
     return StorySlide._json(
       _text(json['share_url']),
       id: json['id']?.toString() ?? '',
@@ -284,10 +301,11 @@ class StorySlide {
             : seconds,
       ),
       elements: _maps(json['elements'])
-          .map((element) => StoryElement._parse(element, v3: v3))
+          .map((element) => StoryElement._parse(element, v3: v3, free: free))
           .whereType<StoryElement>()
           .toList(),
       overlay: StorySlideOverlay.tryParse(json['overlay']),
+      layout: free ? StoryCanvas.freeLayout : 1,
     );
   }
 
@@ -305,21 +323,41 @@ class StorySlide {
 sealed class StoryElement {
   const StoryElement();
 
+  /// Place of the element on the canvas of a free layout slide (`frame`); `null` — none
+  /// (the vertical layout, the old feed): the element is drawn where it was before.
+  StoryElementFrame? get frame => _frames[this];
+
   /// The element for [json], or `null` for a type the kit does not draw.
   static StoryElement? fromJson(Map<String, dynamic> json) =>
       _parse(json, v3: false);
 
-  // [v3] adds `header` and the text block rules of API v3.
-  static StoryElement? _parse(Map<String, dynamic> json, {required bool v3}) {
-    return switch (json['type']) {
+  // [v3] adds `header` and the text block rules of API v3; [free] — a slide of the free
+  // layout: frames and `image`.
+  static StoryElement? _parse(
+    Map<String, dynamic> json, {
+    required bool v3,
+    bool free = false,
+  }) {
+    final type = json['type'];
+    final frame = free
+        ? StoryElementFrame.tryParse(
+            json['frame'],
+            auto: type == 'text_block' || type == 'poll' || type == 'widget',
+          )
+        : null;
+    final element = switch (type) {
       'button' => StoryButtonElement.fromJson(json),
       'product' => StoryProductElement.fromJson(json),
       'products' => StoryProductsElement.fromJson(json),
       'text_block' => StoryTextBlockElement._parse(json, v3: v3),
       'poll' => StoryPollElement.tryParse(json),
       'header' when v3 => StoryHeaderElement.fromJson(json),
+      // Images exist only in the free layout and only on the canvas.
+      'image' when frame != null => StoryImageElement.tryParse(json),
       _ => null,
     };
+    if (element != null && frame != null) _frames[element] = frame;
+    return element;
   }
 }
 

@@ -41,7 +41,11 @@ export '../stories/stories_response.dart'
         StoryElementAnimation,
         StoryAnimationType,
         StorySlideOverlay,
-        StoryButtonBorder;
+        StoryButtonBorder,
+        StoryCanvas,
+        StoryElementFrame,
+        StoryImageElement,
+        StoryImageFit;
 // Опросы слайдов: шов транспорта ответов (тесты, офлайн-демо). Карточка и её логика —
 // внутренности просмотра.
 export '../ui/widgets/stories_polls_api.dart'

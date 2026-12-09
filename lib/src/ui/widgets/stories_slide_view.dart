@@ -78,6 +78,15 @@ const Color storyActionActiveColor = Color(0xFFFD7C50);
 /// и карточки опросов появляются по [clock] ([StoryAppear]); кнопка — со своим
 /// скруглением и рамкой внутрь.
 ///
+/// Свободная раскладка новой ленты ([StorySlide.isFreeLayout], `free_layout.md`): холст
+/// 400×711 вписан в весь слайд (contain) по центру и масштабирован целиком — все px
+/// элементов от ширины холста 400; фон, подложка и затемнение — на всё окно. Элементы с
+/// рамкой ([StoryElement.frame]) лежат на холсте в порядке [StorySlide.elements] (первый
+/// снизу): текст — шириной рамки, кнопка и «Товары» — размером с рамку, картинка
+/// [StoryImageElement] — касания пропускает, опрос — шириной рамки, верх по `frame.y`, не
+/// влезает — поднимается в координатах холста. Элементы без рамки — как раньше. Товарный
+/// слайд холста не имеет.
+///
 /// Живой ([live]) — только текущий слайд осевшей страницы: у него часы, видео, касания и
 /// шторка. Соседние страницы показывают свой стартовый слайд неподвижно.
 class StorySlideView extends StatelessWidget {
@@ -248,6 +257,7 @@ class StorySlideView extends StatelessWidget {
                 if (media) _background(slide),
                 ?_overlay(slide),
                 _scrim(slide),
+                if (_free(slide)) _canvas(context, slide),
                 content,
                 if (failed) Center(child: _retryButton()),
               ],
@@ -444,7 +454,7 @@ class StorySlideView extends StatelessWidget {
   /// раскрытой шторкой — подложка: тап мимо шторки её закрывает и никуда не листает;
   /// крестик шапки над ней и закрывает просмотр.
   List<Widget> _bottomRow(StorySlide slide) {
-    final products = storyProducts(slide);
+    final products = _rowProducts(slide);
     final sound = _sound(slide);
     if (products == null && sound == null) return const <Widget>[];
     final Widget row;
@@ -500,11 +510,28 @@ class StorySlideView extends StatelessWidget {
   }
 
   bool _hasRow(StorySlide slide) =>
-      storyProducts(slide) != null || _sound(slide) != null;
+      _rowProducts(slide) != null || _sound(slide) != null;
+
+  /// «Используемые товары» нижней строки. Кнопка «Товары» на холсте свободной раскладки
+  /// — своя, а нижняя строка показывает только раскрытую шторку.
+  StoryProductsElement? _rowProducts(StorySlide slide) {
+    final products = storyProducts(slide);
+    if (products == null || !_onCanvas(slide, products) || sheetOpen) {
+      return products;
+    }
+    return null;
+  }
 
   Widget _mediaContent(BuildContext context, StorySlide slide) {
-    final texts = storyTextBlocks(slide);
-    final buttons = storyButtons(slide);
+    // Элементы холста свободной раскладки рисует [_canvas].
+    final texts = <StoryTextBlockElement>[
+      for (final text in storyTextBlocks(slide))
+        if (!_onCanvas(slide, text)) text,
+    ];
+    final buttons = <StoryButtonElement>[
+      for (final button in storyButtons(slide))
+        if (!_onCanvas(slide, button)) button,
+    ];
     final bottom =
         (_hasRow(slide) ? 64 : 16) + buttons.length * _buttonSpace(context);
     final header = _storyHeader(context, slide);
@@ -868,6 +895,202 @@ class StorySlideView extends StatelessWidget {
     );
   }
 
+  // --- Свободная раскладка ------------------------------------------------------------
+
+  /// Слайд рисует холст свободной раскладки: новая лента, `layout: 2`, не товарный.
+  bool _free(StorySlide slide) =>
+      v3 && slide.isFreeLayout && storyProductElement(slide) == null;
+
+  /// Элемент [element] лежит на холсте слайда: у него есть рамка.
+  bool _onCanvas(StorySlide slide, StoryElement element) =>
+      element.frame != null && _free(slide);
+
+  /// Холст 400×711, вписанный во весь слайд (contain) по центру и масштабированный
+  /// целиком; слои — элементы с рамкой по порядку [StorySlide.elements].
+  Widget _canvas(BuildContext context, StorySlide slide) {
+    final layers = <Widget>[
+      for (final (index, element) in slide.elements.indexed)
+        ?_layer(context, slide, index, element),
+    ];
+    if (layers.isEmpty) return const SizedBox.shrink();
+    return Positioned.fill(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final (rect, scale) = StoryCanvas.fit(constraints.biggest);
+          if (scale <= 0) return const SizedBox.shrink();
+          return Stack(
+            children: <Widget>[
+              Positioned.fromRect(
+                key: const ValueKey<String>('story-canvas'),
+                rect: rect,
+                child: FittedBox(
+                  fit: BoxFit.fill,
+                  alignment: Alignment.topLeft,
+                  child: SizedBox(
+                    width: StoryCanvas.width,
+                    height: StoryCanvas.height,
+                    child: _CanvasScope(
+                      rect: rect,
+                      scale: scale,
+                      slideHeight: constraints.maxHeight,
+                      child: Stack(clipBehavior: Clip.none, children: layers),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  /// Слой холста элемента [element] (номер [index] в слайде); без рамки или нечего
+  /// рисовать — `null`.
+  Widget? _layer(
+    BuildContext context,
+    StorySlide slide,
+    int index,
+    StoryElement element,
+  ) {
+    final frame = element.frame;
+    if (frame == null) return null;
+    const size = Size(StoryCanvas.width, StoryCanvas.height);
+    final rect = frame.rectIn(size);
+    final key = ValueKey<String>('story-layer-$index');
+    switch (element) {
+      case StoryTextBlockElement() when element.text.trim().isNotEmpty:
+        return Positioned(
+          key: key,
+          left: rect.left,
+          top: rect.top,
+          width: rect.width,
+          child: StoryAppear(
+            animation: element.animation,
+            clock: _clock,
+            child: _textBlock(context, element),
+          ),
+        );
+      case StoryButtonElement() when element.title.trim().isNotEmpty:
+        return Positioned.fromRect(
+          key: key,
+          rect: rect,
+          child: StoryAppear(
+            animation: element.animation,
+            clock: _clock,
+            child: PersonalizationButton(
+              label: element.title,
+              iconBuilder: config.iconBuilder,
+              onPressed: live ? () => onButton?.call(element) : null,
+              borderRadius: element.borderRadius,
+              border: _buttonBorder(element),
+            ),
+          ),
+        );
+      case StoryImageElement():
+        final image = storyImage(element.src, config.imageProvider);
+        if (image == null) return null;
+        return Positioned.fromRect(
+          key: key,
+          rect: rect,
+          // Картинка не ссылка: касания идут слайду, как по фону.
+          child: IgnorePointer(
+            child: StoryAppear(
+              animation: element.animation,
+              clock: _clock,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(element.borderRadius),
+                child: Image(
+                  image: image,
+                  fit: element.fit == StoryImageFit.cover
+                      ? BoxFit.cover
+                      : BoxFit.contain,
+                  width: rect.width,
+                  height: rect.height,
+                  errorBuilder: (context, error, stackTrace) =>
+                      const SizedBox.shrink(),
+                ),
+              ),
+            ),
+          ),
+        );
+      case StoryProductsElement() when element.products.isNotEmpty:
+        return Positioned.fromRect(
+          key: key,
+          rect: rect,
+          child: PersonalizationButton(
+            label: sheetOpen
+                ? (element.hideLabel.isNotEmpty
+                      ? element.hideLabel
+                      : config.hideProductsText)
+                : (element.showLabel.isNotEmpty
+                      ? element.showLabel
+                      : config.showProductsText),
+            size: PersonalizationButtonSize.sm,
+            view: PersonalizationButtonView.secondary,
+            rounded: true,
+            iconEnd: sheetOpen
+                ? PersonalizationIcons.angleDown
+                : PersonalizationIcons.angleUp,
+            iconBuilder: config.iconBuilder,
+            onPressed: live ? () => onSheet?.call(!sheetOpen) : null,
+          ),
+        );
+      case StoryPollElement():
+        final polls = _pollsOf(slide);
+        final transport = pollsTransport;
+        final number = polls.indexOf(element);
+        if (transport == null || number < 0) return null;
+        final cardKey = 'poll-${slide.id}-$number';
+        return Positioned.fill(
+          key: key,
+          child: _canvasCard(
+            frame,
+            IgnorePointer(
+              ignoring: !live,
+              child: StoryAppear(
+                animation: element.animation,
+                clock: _clock,
+                child: PersonalizationStoryPoll(
+                  key: ValueKey<String>(cardKey),
+                  poll: element,
+                  storyId: story.id,
+                  slideId: slide.id,
+                  transport: transport,
+                  shopId: pollShopId,
+                  did: pollDid,
+                  texts: pollTexts,
+                  live: live,
+                  onHold: (held) => onPollHold?.call(cardKey, held),
+                ),
+              ),
+            ),
+          ),
+        );
+      default:
+        return null;
+    }
+  }
+
+  /// Карточка (опрос, виджет) на холсте: шириной рамки, верх по `frame.y`; не влезает —
+  /// поднимается, чтобы низ был на 16 выше низа холста или открытой клавиатуры.
+  Widget _canvasCard(StoryElementFrame frame, Widget child) => Builder(
+    builder: (context) {
+      final scope = _CanvasScope.of(context);
+      final keyboard = live && scope != null
+          ? MediaQuery.viewInsetsOf(context).bottom
+          : 0.0;
+      // Низ видимой части слайда над клавиатурой — в координатах холста.
+      final visible = keyboard > 0 && scope != null
+          ? (scope.slideHeight - keyboard - scope.rect.top) / scope.scale
+          : double.infinity;
+      return CustomSingleChildLayout(
+        delegate: _CanvasCardLayout(frame: frame, visibleBottom: visible),
+        child: child,
+      );
+    },
+  );
+
   // --- Опрос и место блоков ------------------------------------------------------------
 
   /// Иконка шапки `header` и зазор от неё до текста.
@@ -983,7 +1206,8 @@ class StorySlideView extends StatelessWidget {
           ),
         ),
       ),
-      for (var i = 0; i < polls.length; i++) card(i, polls[i]),
+      for (var i = 0; i < polls.length; i++)
+        if (!_onCanvas(slide, polls[i])) card(i, polls[i]),
     ];
   }
 
@@ -1116,6 +1340,67 @@ class _SlideBlockLayout extends SingleChildLayoutDelegate {
       oldDelegate.keyboard != keyboard ||
       oldDelegate.poll != poll ||
       oldDelegate.row != row;
+}
+
+/// Холст свободной раскладки для карточек на нём: место холста в слайде [rect], масштаб
+/// [scale] и высота слайда [slideHeight] — чтобы пересчитать клавиатуру в px холста.
+class _CanvasScope extends InheritedWidget {
+  const _CanvasScope({
+    required this.rect,
+    required this.scale,
+    required this.slideHeight,
+    required super.child,
+  });
+
+  final Rect rect;
+  final double scale;
+  final double slideHeight;
+
+  static _CanvasScope? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_CanvasScope>();
+
+  @override
+  bool updateShouldNotify(_CanvasScope oldWidget) =>
+      oldWidget.rect != rect ||
+      oldWidget.scale != scale ||
+      oldWidget.slideHeight != slideHeight;
+}
+
+/// Карточка на холсте ([StorySlideView._canvasCard]): ширина и левый край — рамки, верх —
+/// `frame.y`, но низ не ниже низа холста и [visibleBottom] (верх клавиатуры в px холста)
+/// с зазором 16; выше верха холста не поднимается — тогда ниже высотой, прокрутка внутри.
+class _CanvasCardLayout extends SingleChildLayoutDelegate {
+  const _CanvasCardLayout({required this.frame, required this.visibleBottom});
+
+  final StoryElementFrame frame;
+  final double visibleBottom;
+
+  static const double _margin = 16;
+
+  double _limit(Size size) =>
+      math.max(0, math.min(size.height, visibleBottom) - _margin);
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
+    final size = constraints.biggest;
+    final width = size.width * frame.w / 100;
+    return BoxConstraints(
+      minWidth: width,
+      maxWidth: width,
+      maxHeight: _limit(size),
+    );
+  }
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    final top = size.height * frame.y / 100;
+    final y = math.max(0.0, math.min(top, _limit(size) - childSize.height));
+    return Offset(size.width * frame.x / 100, y);
+  }
+
+  @override
+  bool shouldRelayout(_CanvasCardLayout oldDelegate) =>
+      oldDelegate.frame != frame || oldDelegate.visibleBottom != visibleBottom;
 }
 
 /// Шапка `header` и текстовые блоки медиа-слайда: шапка — под строкой крестика
