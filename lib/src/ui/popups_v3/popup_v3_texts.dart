@@ -19,6 +19,9 @@ class PopupV3Texts {
     required this.genderMale,
     required this.genderFemale,
     required this.sendError,
+    required this.previous,
+    required this.next,
+    required this.slide,
   });
 
   /// Подпись кнопки закрытия для скринридера.
@@ -46,6 +49,11 @@ class PopupV3Texts {
   /// Отправка формы или опроса не удалась (сеть, сервер).
   final String sendError;
 
+  /// Стрелки и точки карусели для скринридера («Слайд 2»).
+  final String previous;
+  final String next;
+  final String slide;
+
   static const PopupV3Texts ru = PopupV3Texts._(
     close: 'Закрыть',
     detail: 'Подробнее',
@@ -62,6 +70,9 @@ class PopupV3Texts {
     genderMale: 'Мужской',
     genderFemale: 'Женский',
     sendError: 'Не удалось отправить. Попробуйте ещё раз',
+    previous: 'Предыдущий слайд',
+    next: 'Следующий слайд',
+    slide: 'Слайд',
   );
 
   static const PopupV3Texts en = PopupV3Texts._(
@@ -80,6 +91,9 @@ class PopupV3Texts {
     genderMale: 'Male',
     genderFemale: 'Female',
     sendError: 'Could not send. Please try again',
+    previous: 'Previous slide',
+    next: 'Next slide',
+    slide: 'Slide',
   );
 
   /// По языку устройства: русский — для `ru`, остальные — английский.

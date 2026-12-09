@@ -243,6 +243,19 @@ const Map<String, Map<String, Object>> popupV3ElementDefaults =
         'buttonTextColor': '#ffffff',
       },
       'recommendation': <String, Object>{'bgColor': 'transparent'},
+      'slide': <String, Object>{
+        'slideHeight': 220,
+        'slideAutoplay': true,
+        'slideIntervalMs': 4000,
+        'slideShowArrows': true,
+        'slideShowDots': true,
+        'imageObjectFit': 'cover',
+        'bgColor': '#0f172a',
+        'textColor': '#ffffff',
+        'slideButtonBgColor': '#ffffff',
+        'slideButtonTextColor': '#0f172a',
+        'slideButtonRadius': 10,
+      },
     };
 
 /// Типы, которые тянутся на всю ширину ячейки (`STRETCH`).
@@ -253,6 +266,7 @@ const Set<String> popupV3StretchTypes = <String>{
   'promoCode',
   'survey',
   'recommendation',
+  'slide',
 };
 
 /// Типы со ссылкой на всём элементе (`LINKABLE`).
@@ -341,6 +355,8 @@ class PopupV3Element {
         paddingX = number('paddingX', 12);
         paddingY = number('paddingY', 12);
       case 'recommendation':
+      // Карусель рисует фон, рамку и радиус сама (`Slide#box_declarations`).
+      case 'slide':
         background = const Color(0x00000000);
         borderWidth = 0;
         paddingX = 0;
