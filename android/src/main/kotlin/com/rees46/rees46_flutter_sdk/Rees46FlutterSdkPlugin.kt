@@ -1022,6 +1022,9 @@ class Rees46FlutterSdkPlugin :
     override fun storiesVideoHasAudio(source: String, callback: (Result<Boolean?>) -> Unit) =
         storiesVideoAudio.hasAudio(source, callback)
 
+    override fun storiesSlowNetwork(callback: (Result<Boolean>) -> Unit) =
+        callback(Result.success(StoriesNetwork.isSlow(applicationContext)))
+
     // endregion
 
     // endregion

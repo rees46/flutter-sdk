@@ -2240,6 +2240,13 @@ abstract class PersonalizationHostApi {
   @async
   bool? storiesVideoHasAudio(String source);
 
+  /// The platform knows the network is slow for stories video: data saver (Android Data
+  /// Saver on a metered network, iOS Low Data Mode) or a 2G radio network of the active
+  /// connection (Android GPRS/EDGE/CDMA/1xRTT/iDEN/GSM, iOS GPRS/EDGE/CDMA1x); 3G is not
+  /// slow. The stories viewer then shows video slides by their posters.
+  @async
+  bool storiesSlowNetwork();
+
   /// Opens the system settings where the user turns notifications on for the app: the
   /// app's notification settings on Android, the app's page in Settings on iOS. What the
   /// native popups do for their push-subscription button.

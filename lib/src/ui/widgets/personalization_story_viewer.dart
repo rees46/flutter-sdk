@@ -15,6 +15,7 @@ import 'stories_gif_player.dart';
 import 'stories_image.dart';
 import 'stories_media_cache.dart';
 import 'stories_playback.dart';
+import 'stories_player_behavior.dart';
 import 'stories_poll.dart';
 import 'stories_polls_api.dart';
 import 'stories_seen_store.dart';
@@ -434,6 +435,8 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
       if (timer == null) continue;
       _hidden ? timer.freeze() : timer.resume();
     }
+    final watch = _watch;
+    if (watch != null) _hidden ? watch.freeze() : watch.resume();
   }
 
   StoriesTimer _timer(Duration duration, void Function() onFire) =>
@@ -804,9 +807,57 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
         _timeout = _timer(_readyTimeout, () => _failed(generation));
         _loadImage(slide.background, generation);
       case StoryMedia.video:
-        _timeout = _timer(_readyTimeout, () => _failed(generation));
+        if (_usePoster(slide)) return _showPoster(generation);
+        // Видео, которое можно заменить постером, сторожит наблюдение за стартом: его
+        // 10 с вместо таймаута готовности.
+        if (!_posterAllowed(slide)) {
+          _timeout = _timer(_readyTimeout, () => _failed(generation));
+        }
         _loadVideo(slide.background, generation);
     }
+  }
+
+  // --- Медленная сеть (тема `slow_network_video`) -------------------------------------
+
+  /// Сеть медленная в этом открытии плеера: платформа так сказала или данные видео не
+  /// пришли 3 с. Видео-слайды дальше — сразу постером; закрыли плеер — забыто.
+  bool _slowNetwork = false;
+
+  /// Ответ платформы о медленной сети — один раз на открытие плеера.
+  Future<bool>? _knownSlow;
+
+  /// Слайды, которые в этом открытии уже показаны постером (видео не стартовало за 10 с).
+  final Set<StorySlide> _posterSlides = Set<StorySlide>.identity();
+
+  /// Наблюдение за стартом видео текущего захода.
+  StoriesVideoWatch? _watch;
+
+  /// Видео-слайд новой ленты, который тема разрешает показать постером.
+  bool _posterAllowed(StorySlide slide) =>
+      _byType && storiesPosterAllowed(widget.settings, slide);
+
+  /// Видео-слайд показывается постером сразу.
+  bool _usePoster(StorySlide slide) =>
+      _posterAllowed(slide) && (_slowNetwork || _posterSlides.contains(slide));
+
+  /// Постер вместо видео: картинка `preview`, время слайда — из админки.
+  void _showPoster(int generation) {
+    if (!_current(generation)) return;
+    _timeout?.cancel();
+    _timeout = _timer(_readyTimeout, () => _failed(generation));
+    _loadImage(_playback.slide.preview, generation);
+    setState(() {});
+  }
+
+  /// Видео захода [generation] не стартовало: постер. [noData] — данные не шли вовсе,
+  /// сеть медленная: следующие видео — сразу постером.
+  void _giveUpVideo(int generation, String url, bool noData) {
+    if (!_current(generation)) return;
+    if (noData) _slowNetwork = true;
+    _posterSlides.add(_playback.slide);
+    StoriesMediaCache.instance.cancel(url);
+    _disposeVideo();
+    _showPoster(generation);
   }
 
   /// Картинка хоста — как есть, время слайда из админки. Своя — байты один раз: GIF
@@ -877,22 +928,61 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
   }
 
   Future<void> _loadVideo(String url, int generation) async {
+    VideoPlayerController? video;
+    VoidCallback? unlisten;
     try {
+      final slide = _playback.slide;
+      final watched = _posterAllowed(slide);
+      if (watched) {
+        // Платформа знает, что сеть медленная (экономия трафика, 2G): видео не грузится.
+        if (await (_knownSlow ??= StoriesNetwork.isSlow())) _slowNetwork = true;
+        if (!_current(generation)) return;
+        if (_slowNetwork) return _showPoster(generation);
+      }
       await StoriesSound.instance.beforeVideo();
       final cache = StoriesMediaCache.instance;
       final file = await cache.cached(url);
       if (!_current(generation)) return;
-      if (file == null) cache.fill(url);
       final options = VideoPlayerOptions(mixWithOthers: true);
-      final video = file != null
+      video = file != null
           ? VideoPlayerController.file(file, videoPlayerOptions: options)
           : VideoPlayerController.networkUrl(
               Uri.parse(url),
               videoPlayerOptions: options,
             );
       _video = video;
+      if (watched) {
+        final watch = _watch = StoriesVideoWatch(
+          (noData) => _giveUpVideo(generation, url, noData),
+          timer: _timer,
+        );
+        // Данные видео: байты загрузки в кэш и буфер плеера.
+        unlisten = cache.onData(url, watch.data);
+        var buffered = Duration.zero;
+        final player = video;
+        void onBuffer() {
+          final ranges = player.value.buffered;
+          final end = ranges.isEmpty ? Duration.zero : ranges.last.end;
+          if (end > buffered) {
+            buffered = end;
+            watch.data();
+          }
+        }
+
+        player.addListener(onBuffer);
+        final remove = unlisten;
+        unlisten = () {
+          remove();
+          player.removeListener(onBuffer);
+        };
+      }
+      if (file == null) cache.fill(url);
       await video.initialize();
+      unlisten?.call();
+      unlisten = null;
       if (!_current(generation) || _video != video) return;
+      // Видео готово играть — наблюдение кончилось.
+      _watch?.stop();
       await video.setLooping(false);
       await _soundRestored;
       if (!_current(generation) || _video != video) return;
@@ -906,7 +996,11 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
       if (_byType) unawaited(_probeSound(url, file?.path, generation));
       _ready(generation);
     } catch (error) {
+      unlisten?.call();
+      // Видео уже заменили постером (или другим заходом) — его ошибка не наша.
+      if (video != null && _video != video) return;
       debugPrint('PersonalizationStoryViewer: video $url — $error');
+      _watch?.stop();
       _failed(generation);
     }
   }
@@ -967,6 +1061,8 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
   }
 
   void _disposeVideo() {
+    _watch?.stop();
+    _watch = null;
     final video = _video;
     _video = null;
     _videoReady = false;
@@ -1046,7 +1142,10 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
         final image = storyImage(next.background, widget.imageProvider);
         if (image != null) precacheImage(image, context, onError: (_, _) {});
       case StoryMedia.video:
-        StoriesMediaCache.instance.preload(next.background);
+        // Постером его покажут и так — видео не качается.
+        if (!_usePoster(next)) {
+          StoriesMediaCache.instance.preload(next.background);
+        }
         final poster = storyImage(next.preview, widget.imageProvider);
         if (poster != null) precacheImage(poster, context, onError: (_, _) {});
     }
@@ -1217,12 +1316,13 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
   }
 
   /// Конец вертикального свайпа: у новой ленты, как в вебе, путь пальца дальше
-  /// [_swipe] вверх или вниз (вертикальнее, чем вбок) закрывает просмотр; у старой —
-  /// вниз дальше 120 или быстрее 800 в секунду.
+  /// [_swipe] (вертикальнее, чем вбок) в направлении темы (`close_swipe`: вверх или вниз,
+  /// только вниз, только вверх) закрывает просмотр; у старой — вниз дальше 120 или
+  /// быстрее 800 в секунду.
   void _dragEnd(double velocity) {
     final swiped = _swiped;
     final close = _playback.serverStart
-        ? swiped.dy.abs() > _swipe && swiped.dy.abs() > swiped.dx.abs()
+        ? storiesClosesBySwipe(widget.settings, swiped.dx, swiped.dy)
         : _drag.value > _closeDistance || velocity > _closeVelocity;
     if (close) {
       _close();

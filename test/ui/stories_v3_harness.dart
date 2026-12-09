@@ -44,6 +44,21 @@ class HarnessHostApi extends pigeon.PersonalizationHostApi {
   ) async {}
 
   @override
+  Future<bool> storiesSlowNetwork() async => slowNetwork;
+
+  @override
+  Future<void> beginStoriesAudio() async {}
+
+  @override
+  Future<void> updateStoriesAudio(bool muted) async {}
+
+  @override
+  Future<void> endStoriesAudio() async {}
+
+  @override
+  Future<bool?> storiesVideoHasAudio(String source) async => false;
+
+  @override
   Future<bool> openUrl(String url) async {
     opened.add(url);
     return true;
@@ -185,6 +200,7 @@ class StoriesV3Harness {
   Future<void> bar(
     WidgetTester tester, {
     ValueChanged<String>? onLinkClick,
+    PersonalizationStoryImageProvider? imageProvider,
   }) async {
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(
@@ -200,6 +216,7 @@ class StoriesV3Harness {
                 controller: controller,
                 iconBuilder: harnessIcon,
                 onLinkClick: onLinkClick,
+                imageProvider: imageProvider,
               ),
             ),
           ),

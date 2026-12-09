@@ -33,6 +33,40 @@ class StoriesMediaCache {
   /// Адреса, которые в кэш не помещаются: второй раз их не качаем.
   final Set<String> _oversized = <String>{};
 
+  /// Кто ждёт байтов загрузки адреса ([onData]).
+  final Map<String, Set<VoidCallback>> _listeners =
+      <String, Set<VoidCallback>>{};
+
+  /// Загрузки, которые бросили ([cancel]).
+  final Set<String> _cancelled = <String>{};
+
+  /// Пока [url] качается в кэш, каждый пришедший кусок — [listener]: так плеер видит, что
+  /// данные видео идут (наблюдение за стартом видео на медленной сети). Возвращает отписку.
+  VoidCallback onData(String url, VoidCallback listener) {
+    (_listeners[url] ??= <VoidCallback>{}).add(listener);
+    return () {
+      final listeners = _listeners[url];
+      listeners?.remove(listener);
+      if (listeners != null && listeners.isEmpty) _listeners.remove(url);
+    };
+  }
+
+  void _data(String url) {
+    for (final listener in <VoidCallback>[...?_listeners[url]]) {
+      listener();
+    }
+  }
+
+  /// Пришёл кусок загрузки [url] — для тестов.
+  @visibleForTesting
+  void debugData(String url) => _data(url);
+
+  /// Бросить загрузку [url], если она идёт: видео заменили постером, сеть не тратится.
+  /// Недокачанный файл в кэш не попадает.
+  void cancel(String url) {
+    if (_downloads.containsKey(url)) _cancelled.add(url);
+  }
+
   /// Когда файл открывали в этом процессе. Время изменения файла — отметка для
   /// следующих запусков, но система пишет его с точностью до секунды.
   final Map<String, DateTime> _opened = <String, DateTime>{};
@@ -81,6 +115,7 @@ class StoriesMediaCache {
     // же — вечно.
     return _downloads[url] ??= _fetch(url).whenComplete(() {
       _downloads.remove(url);
+      _cancelled.remove(url);
     });
   }
 
@@ -138,12 +173,18 @@ class StoriesMediaCache {
       try {
         // Длина бывает не известна заранее: считаем байты по ходу.
         await for (final chunk in response) {
+          if (_cancelled.contains(url)) break;
           bytes += chunk.length;
           if (bytes > maxBytes) break;
           sink.add(chunk);
+          _data(url);
         }
       } finally {
         await sink.close();
+      }
+      if (_cancelled.contains(url)) {
+        await part.delete();
+        return false;
       }
       if (bytes <= maxBytes) return true;
       _oversized.add(url);

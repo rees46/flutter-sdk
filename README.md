@@ -424,6 +424,14 @@ has no slides — a tap on its preview follows the deep link of the platform
 `link_open` with the `url`. A link campaign without a link for the platform is not shown,
 and the player skips link campaigns.
 
+The theme also sets the behaviour of the player: `close_swipe` (`any`, `down`, `up` —
+which vertical swipe longer than 100 closes it), `viewed_order: end` (viewed campaigns
+go after the pinned and the unviewed ones, at load and after the player closes) and
+`slow_network_video: poster` (the default): a video slide is shown by its poster for
+the slide's duration when the platform reports a slow network (Android Data Saver on
+a metered network or 2G, iOS Low Data Mode or 2G), when no video data comes for 3 s
+(then the next videos of this opening too) or when the video has not started in 10 s.
+
 ## SDK events for analytics
 
 The SDK hands every event of stories and popups to the app's listeners — to forward

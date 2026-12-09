@@ -1152,6 +1152,10 @@ final class PersonalizationHostApiImpl: PersonalizationHostApi {
     StoriesVideoAudio.hasAudio(source: source) { completion(.success($0)) }
   }
 
+  func storiesSlowNetwork(completion: @escaping (Result<Bool, Error>) -> Void) {
+    StoriesNetwork.shared.isSlow { completion(.success($0)) }
+  }
+
   func endStoriesAudio() throws {
     StoriesAudio.shared.end()
   }

@@ -13,6 +13,7 @@ import '../components/personalization_story_saved_folder.dart';
 import 'personalization_story_viewer.dart';
 import 'stories_api_v3.dart';
 import 'stories_playback.dart';
+import 'stories_player_behavior.dart';
 import 'stories_poll.dart';
 import 'stories_polls_api.dart';
 import 'stories_seen_store.dart';
@@ -880,6 +881,28 @@ class _PersonalizationStoriesState extends State<PersonalizationStories> {
   StoriesSettings _settings = const StoriesSettings();
   int _savedCount = 0;
 
+  /// Кампании, просмотренные при прошлой перестановке ленты (`viewed_order: end`):
+  /// просмотренные после неё уходят в самый конец.
+  Set<String> _viewedBefore = const <String>{};
+
+  static Set<String> _viewedIds(List<Story> stories) => <String>{
+    for (final story in stories)
+      if (StoriesServerProgress.viewedOf(story)) story.id,
+  };
+
+  /// Плеер закрыли: при `viewed_order: end` просмотренные уходят в конец ленты. Пока он
+  /// открыт, порядок не меняется.
+  void _reorderViewed() {
+    final ordered = storiesOrderViewed(
+      _settings,
+      _stories,
+      viewed: StoriesServerProgress.viewedOf,
+      viewedBefore: _viewedBefore,
+    );
+    _viewedBefore = _viewedIds(ordered);
+    _stories = ordered;
+  }
+
   /// Папка «Сохранённые» грузится: второе нажатие ничего не делает.
   bool _openingSaved = false;
   bool _loading = true;
@@ -954,10 +977,17 @@ class _PersonalizationStoriesState extends State<PersonalizationStories> {
         apiV3Domain: _v3?.apiV3Domain,
       );
       if (!mounted || seq != _seq) return;
+      // `viewed_order: end` — просмотренные в конец уже при загрузке.
+      final stories = storiesOrderViewed(
+        block.settings,
+        block.stories,
+        viewed: StoriesServerProgress.viewedOf,
+      );
+      _viewedBefore = _viewedIds(stories);
       setState(() {
         _sdk = sdk;
         _loading = false;
-        _stories = block.stories;
+        _stories = stories;
         _settings = block.settings;
         _savedCount = block.savedCount;
       });
@@ -1011,8 +1041,8 @@ class _PersonalizationStoriesState extends State<PersonalizationStories> {
     } finally {
       _presenting = false;
       // Кольца — по тому, чем просмотр кончился (у новой ленты сторис просмотрена, когда
-      // её досмотрели).
-      if (mounted) setState(() {});
+      // её досмотрели), порядок — по теме.
+      if (mounted) setState(_reorderViewed);
     }
   }
 
@@ -1122,7 +1152,7 @@ class _PersonalizationStoriesState extends State<PersonalizationStories> {
     } finally {
       _presenting = false;
       _takeFromFolder(folder.stories);
-      if (mounted) setState(() {});
+      if (mounted) setState(_reorderViewed);
     }
   }
 

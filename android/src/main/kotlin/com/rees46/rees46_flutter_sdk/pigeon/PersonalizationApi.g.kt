@@ -4922,6 +4922,13 @@ interface PersonalizationHostApi {
    */
   fun storiesVideoHasAudio(source: String, callback: (Result<Boolean?>) -> Unit)
   /**
+   * The platform knows the network is slow for stories video: data saver (Android Data
+   * Saver on a metered network, iOS Low Data Mode) or a 2G radio network of the active
+   * connection (Android GPRS/EDGE/CDMA/1xRTT/iDEN/GSM, iOS GPRS/EDGE/CDMA1x); 3G is not
+   * slow. The stories viewer then shows video slides by their posters.
+   */
+  fun storiesSlowNetwork(callback: (Result<Boolean>) -> Unit)
+  /**
    * Opens the system settings where the user turns notifications on for the app: the
    * app's notification settings on Android, the app's page in Settings on iOS. What the
    * native popups do for their push-subscription button.
@@ -7078,6 +7085,24 @@ interface PersonalizationHostApi {
             val args = message as List<Any?>
             val sourceArg = args[0] as String
             api.storiesVideoHasAudio(sourceArg) { result: Result<Boolean?> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(PersonalizationApiPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(PersonalizationApiPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.personalization_flutter_sdk.PersonalizationHostApi.storiesSlowNetwork$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            api.storiesSlowNetwork{ result: Result<Boolean> ->
               val error = result.exceptionOrNull()
               if (error != null) {
                 reply.reply(PersonalizationApiPigeonUtils.wrapError(error))
