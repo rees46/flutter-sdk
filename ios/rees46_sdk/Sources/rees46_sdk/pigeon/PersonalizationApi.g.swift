@@ -4739,6 +4739,11 @@ protocol PersonalizationHostApi {
   /// connection (Android GPRS/EDGE/CDMA/1xRTT/iDEN/GSM, iOS GPRS/EDGE/CDMA1x); 3G is not
   /// slow. The stories viewer then shows video slides by their posters.
   func storiesSlowNetwork(completion: @escaping (Result<Bool, Error>) -> Void)
+  /// The network is slow for the video previews of the feed (`avatar_video`): what
+  /// [storiesSlowNetwork] says or a 3G radio network of the active connection (Android
+  /// UMTS/HSPA/EV-DO/eHRPD/TD-SCDMA, iOS WCDMA/HSDPA/HSUPA/EV-DO/eHRPD), as
+  /// `effectiveType: 3g` of the web. The feed then shows the avatar pictures.
+  func storiesSlowNetworkForPreview(completion: @escaping (Result<Bool, Error>) -> Void)
   /// Opens the system settings where the user turns notifications on for the app: the
   /// app's notification settings on Android, the app's page in Settings on iOS. What the
   /// native popups do for their push-subscription button.
@@ -6727,6 +6732,25 @@ class PersonalizationHostApiSetup {
       }
     } else {
       storiesSlowNetworkChannel.setMessageHandler(nil)
+    }
+    /// The network is slow for the video previews of the feed (`avatar_video`): what
+    /// [storiesSlowNetwork] says or a 3G radio network of the active connection (Android
+    /// UMTS/HSPA/EV-DO/eHRPD/TD-SCDMA, iOS WCDMA/HSDPA/HSUPA/EV-DO/eHRPD), as
+    /// `effectiveType: 3g` of the web. The feed then shows the avatar pictures.
+    let storiesSlowNetworkForPreviewChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.personalization_flutter_sdk.PersonalizationHostApi.storiesSlowNetworkForPreview\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      storiesSlowNetworkForPreviewChannel.setMessageHandler { _, reply in
+        api.storiesSlowNetworkForPreview { result in
+          switch result {
+          case .success(let res):
+            reply(wrapResult(res))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      storiesSlowNetworkForPreviewChannel.setMessageHandler(nil)
     }
     /// Opens the system settings where the user turns notifications on for the app: the
     /// app's notification settings on Android, the app's page in Settings on iOS. What the

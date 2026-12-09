@@ -1025,6 +1025,9 @@ class Rees46FlutterSdkPlugin :
     override fun storiesSlowNetwork(callback: (Result<Boolean>) -> Unit) =
         callback(Result.success(StoriesNetwork.isSlow(applicationContext)))
 
+    override fun storiesSlowNetworkForPreview(callback: (Result<Boolean>) -> Unit) =
+        callback(Result.success(StoriesNetwork.isSlowForPreview(applicationContext)))
+
     // endregion
 
     // endregion

@@ -434,7 +434,7 @@ a metered network or 2G, iOS Low Data Mode or 2G), when no video data comes for 
 
 A campaign with a video preview (`avatar_video`, `Story.avatarVideo`) plays it in its
 feed cell muted and looped over the `avatar` poster, only while the cell is on the
-screen and paused in the background. On a slow network (as above), with reduced motion
+screen and paused in the background. On a slow network (as above, and 3G as well), with reduced motion
 (iOS Reduce Motion, Android "Remove animations") or a screen reader on, the feed shows
 `avatar`. The player and the "Saved" folder always show `avatar`.
 

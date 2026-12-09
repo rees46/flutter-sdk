@@ -57,9 +57,10 @@ bool storiesPosterAllowed(StoriesSettings settings, StorySlide slide) =>
     slide.preview.trim().isNotEmpty &&
     settings.slowNetworkVideo == StoriesSlowNetworkVideo.poster;
 
-/// Медленная сеть, о которой платформа знает заранее: экономия трафика или 2G (3G — нет).
-/// Спрашивает плагин; не ответил за [timeout] или ошибка — сеть не медленная: ложная
-/// тревога отключила бы видео у всех.
+/// Медленная сеть, о которой платформа знает заранее: для видео-слайдов ([isSlow]) —
+/// экономия трафика или 2G (3G — нет), для видео-превью ленты ([isSlowForPreview]) — ещё и
+/// 3G, как `effectiveType: 3g` веба. Спрашивает плагин; не ответил за [timeout] или
+/// ошибка — сеть не медленная: ложная тревога отключила бы видео у всех.
 abstract final class StoriesNetwork {
   /// Хост-API плагина. Тесты подменяют его.
   @visibleForTesting
@@ -67,9 +68,16 @@ abstract final class StoriesNetwork {
 
   static const Duration timeout = Duration(seconds: 1);
 
-  static Future<bool> isSlow() async {
+  /// Для видео-слайдов (`slow_network_video`): экономия трафика или 2G.
+  static Future<bool> isSlow() => _ask(api.storiesSlowNetwork);
+
+  /// Для видео-превью ленты (`avatar_video`): экономия трафика, 2G или 3G.
+  static Future<bool> isSlowForPreview() =>
+      _ask(api.storiesSlowNetworkForPreview);
+
+  static Future<bool> _ask(Future<bool> Function() question) async {
     try {
-      return await api.storiesSlowNetwork().timeout(timeout);
+      return await question().timeout(timeout);
     } catch (error) {
       debugPrint('PersonalizationStories: network type — $error');
       return false;

@@ -316,6 +316,15 @@ void main() {
       await h.tapCross(tester);
     });
 
+    testWidgets('3G is not slow for the video slides', (tester) async {
+      h.api.slowPreviewNetwork = true;
+      h.stories.add(harnessStory(5, <Map<String, dynamic>>[_video('101')]));
+      await bar(tester);
+      await h.open(tester, 'Story 5');
+      expect(videos.created, <String>['https://cdn.example/101.mp4']);
+      await h.tapCross(tester);
+    });
+
     testWidgets('slow_network_video: video plays the video anyway', (
       tester,
     ) async {

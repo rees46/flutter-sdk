@@ -2247,6 +2247,13 @@ abstract class PersonalizationHostApi {
   @async
   bool storiesSlowNetwork();
 
+  /// The network is slow for the video previews of the feed (`avatar_video`): what
+  /// [storiesSlowNetwork] says or a 3G radio network of the active connection (Android
+  /// UMTS/HSPA/EV-DO/eHRPD/TD-SCDMA, iOS WCDMA/HSDPA/HSUPA/EV-DO/eHRPD), as
+  /// `effectiveType: 3g` of the web. The feed then shows the avatar pictures.
+  @async
+  bool storiesSlowNetworkForPreview();
+
   /// Opens the system settings where the user turns notifications on for the app: the
   /// app's notification settings on Android, the app's page in Settings on iOS. What the
   /// native popups do for their push-subscription button.

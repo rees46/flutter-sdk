@@ -20,6 +20,10 @@ class HarnessHostApi extends pigeon.PersonalizationHostApi {
   /// What the plugin says about the network (`storiesSlowNetwork`).
   bool slowNetwork = false;
 
+  /// What the plugin says about the network for the feed previews
+  /// (`storiesSlowNetworkForPreview`): 3G counts; null — as [slowNetwork].
+  bool? slowPreviewNetwork;
+
   @override
   Future<String?> getDid(String? shopId) async => 'did-1';
 
@@ -45,6 +49,10 @@ class HarnessHostApi extends pigeon.PersonalizationHostApi {
 
   @override
   Future<bool> storiesSlowNetwork() async => slowNetwork;
+
+  @override
+  Future<bool> storiesSlowNetworkForPreview() async =>
+      slowPreviewNetwork ?? slowNetwork;
 
   @override
   Future<void> beginStoriesAudio() async {}

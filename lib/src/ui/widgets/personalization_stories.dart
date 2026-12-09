@@ -905,13 +905,13 @@ class _PersonalizationStoriesState extends State<PersonalizationStories> {
   }
 
   /// Видео-превью кампаний (`avatar_video`) можно играть: платформа ответила, что сеть не
-  /// медленная и экономии трафика нет ([StoriesNetwork]). До ответа — картинки.
+  /// 2G/3G и экономии трафика нет ([StoriesNetwork.isSlowForPreview]). До ответа — картинки.
   bool _avatarVideos = false;
 
   /// Спросить сеть для видео-превью загрузки [seq], если в ленте [stories] они есть.
   Future<void> _checkAvatarVideos(int seq, List<Story> stories) async {
     if (!stories.any((story) => story.avatarVideo.isNotEmpty)) return;
-    final slow = await StoriesNetwork.isSlow();
+    final slow = await StoriesNetwork.isSlowForPreview();
     if (!mounted || seq != _seq || _avatarVideos == !slow) return;
     setState(() => _avatarVideos = !slow);
   }

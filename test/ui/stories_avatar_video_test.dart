@@ -228,6 +228,28 @@ void main() {
       expect(poster(tester, 1).image, isA<_ReadyImage>());
     });
 
+    testWidgets('3G — the poster, no player; the slides ask for 2G only', (
+      tester,
+    ) async {
+      h.api.slowPreviewNetwork = true;
+      h.stories = <Map<String, dynamic>>[_campaign(1)];
+      await bar(tester);
+      expect(videos.created, isEmpty);
+      expect(cache.fetched, isEmpty, reason: 'nothing is loaded');
+      expect(find.byType(StoriesAvatarVideo), findsNothing);
+      expect(poster(tester, 1).image, isA<_ReadyImage>());
+    });
+
+    testWidgets('a fast network for the previews — the video', (tester) async {
+      h.api.slowNetwork = true;
+      h.api.slowPreviewNetwork = false;
+      h.stories = <Map<String, dynamic>>[_campaign(1)];
+      await bar(tester);
+      expect(videos.created, <String>[
+        _mp4(1),
+      ], reason: 'asks the preview question');
+    });
+
     testWidgets('reduced motion or a screen reader — the poster, no player', (
       tester,
     ) async {

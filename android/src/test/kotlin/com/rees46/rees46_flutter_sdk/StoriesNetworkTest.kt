@@ -37,4 +37,24 @@ internal class StoriesNetworkTest {
         )
         assertFalse(StoriesNetwork.isSlow(metered = false, dataSaver = false, mobileSubtype = null))
     }
+
+    @Test
+    fun `3G is slow for the feed previews only`() {
+        for (type in listOf(
+            TelephonyManager.NETWORK_TYPE_UMTS,
+            TelephonyManager.NETWORK_TYPE_HSDPA,
+            TelephonyManager.NETWORK_TYPE_HSPA,
+            TelephonyManager.NETWORK_TYPE_HSPAP,
+            TelephonyManager.NETWORK_TYPE_EVDO_A,
+            TelephonyManager.NETWORK_TYPE_TD_SCDMA,
+        )) {
+            assertTrue(StoriesNetwork.isSlow(true, false, type, preview = true))
+            assertFalse(StoriesNetwork.isSlow(true, false, type, preview = false))
+        }
+        assertTrue(StoriesNetwork.isSlow(true, false, TelephonyManager.NETWORK_TYPE_EDGE, preview = true))
+        assertTrue(StoriesNetwork.isSlow(metered = true, dataSaver = true, mobileSubtype = null, preview = true))
+        assertFalse(StoriesNetwork.isSlow(true, false, TelephonyManager.NETWORK_TYPE_LTE, preview = true))
+        assertFalse(StoriesNetwork.isSlow(true, false, TelephonyManager.NETWORK_TYPE_NR, preview = true))
+        assertFalse(StoriesNetwork.isSlow(metered = false, dataSaver = false, mobileSubtype = null, preview = true))
+    }
 }
