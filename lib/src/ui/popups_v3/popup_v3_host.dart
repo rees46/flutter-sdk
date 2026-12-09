@@ -215,15 +215,15 @@ class PopupV3Host implements PopupsV3Presenter {
   Future<NavigatorState?> _navigator() async {
     const poll = Duration(milliseconds: 100);
     for (var waited = Duration.zero; waited < navigatorWait; waited += poll) {
-      final navigator = _rootNavigator();
+      final navigator = rootNavigator();
       if (navigator != null) return navigator;
       await Future<void>.delayed(poll);
     }
-    return _rootNavigator();
+    return rootNavigator();
   }
 
-  /// Корневой навигатор приложения — первый вниз по дереву.
-  static NavigatorState? _rootNavigator() {
+  /// Корневой навигатор приложения — первый вниз по дереву (его же берут игры).
+  static NavigatorState? rootNavigator() {
     NavigatorState? found;
     void visit(Element element) {
       if (found != null) return;

@@ -6,6 +6,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../games/games.dart';
 import '../../events/sdk_events.dart';
 import '../../personalization_sdk.dart';
 import '../../stories/stories_response.dart';
@@ -1253,6 +1254,7 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
   /// медиа-слайде — только `click`: просмотр остаётся открытым. У новой ленты, как в
   /// вебе, кнопка без ссылки — только `click` и на товарном слайде.
   void _button(StoryButtonElement button) {
+    if (button.opensGame && widget.sdk != null) return _game(button);
     final product = storyProductElement(_playback.slide)?.item;
     final own = storyButtonLink(button);
     final goes = own.isEmpty && product != null && !_byType ? product : null;
@@ -1262,6 +1264,34 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
     );
     if (own.isNotEmpty) return _closeThen(() => _openLink(own));
     if (goes != null) _closeThen(() => _goTo(goes));
+  }
+
+  /// Кнопка «Игра» (DEV-4968): `click` (со ссылкой кнопки, если она есть), пауза,
+  /// игра поверх плеера с `source=story` и id кампании; после закрытия игры плеер идёт
+  /// дальше. Игра не открылась — ссылка кнопки, как у старых SDK.
+  void _game(StoryButtonElement button) {
+    if (_closing || _playback.pausedBy(StoriesPauseReason.game)) return;
+    final link = storyButtonLink(button);
+    _clicked(url: link.isEmpty ? null : link);
+    _setPaused(StoriesPauseReason.game, true);
+    void resume() {
+      if (mounted) _setPaused(StoriesPauseReason.game, false);
+    }
+
+    unawaited(
+      Games.open(
+        button.gameCode,
+        sdk: widget.sdk,
+        context: context,
+        source: GameSource.story,
+        sourceId: _playback.story.id,
+        onClose: resume,
+      ).then((opened) {
+        if (opened) return;
+        resume();
+        if (link.isNotEmpty && mounted) _closeThen(() => _openLink(link));
+      }),
+    );
   }
 
   /// Шапка слайда новой ленты: `click`, потом её ссылка, если она есть.

@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 
 import '../events/sdk_events.dart';
+import '../games/games.dart';
 import '../personalization_sdk.dart';
 import '../popups/popup_presenter.dart';
 import '../models/values.dart';
@@ -115,6 +116,10 @@ abstract interface class PopupV3Actions {
   /// закрывается без события `close`; ушла системе — остаётся.
   bool openLink(String url);
 
+  /// Кнопка «Игра»: открыть игру [code] с `source=popup` и id попапа. `true` — игра
+  /// открывается (попап закрывается), `false` — игр нет, кнопка работает как ссылка.
+  bool openGame(String code);
+
   /// Нажатие на товар блока рекомендаций: сначала обработчику хоста, не открыл он —
   /// ссылка товара ([openLink]). `true` — товар или его ссылку открыл хост, попап
   /// закрывается без события `close`.
@@ -208,7 +213,9 @@ class PopupsV3Engine {
     this.logTag = '',
   }) : api = api ?? PopupsV3Api(),
        clock = clock ?? const _SystemClock(),
-       frequency = PopupsV3FrequencyRules(storage ?? PopupsV3MemoryStorage());
+       frequency = PopupsV3FrequencyRules(storage ?? PopupsV3MemoryStorage()) {
+    openGame = _openGame;
+  }
 
   /// Инстанс SDK магазина; переинициализация магазина подставляет новый.
   PersonalizationSdk sdk;
@@ -240,6 +247,13 @@ class PopupsV3Engine {
   /// Нажатие на товар рекомендаций в попапе: `true` — товар открыл хост, иначе
   /// открывается ссылка товара.
   bool Function(PersonalizationProduct product)? onProductClick;
+
+  /// Как открыть игру кнопки «Игра» попапа [popupId] (DEV-4968): по умолчанию
+  /// `Games.open` над приложением; `null` — игр нет, кнопка — ссылка.
+  Future<bool> Function(String code, int popupId)? openGame;
+
+  Future<bool> _openGame(String code, int popupId) =>
+      Games.open(code, sdk: sdk, source: GameSource.popup, sourceId: popupId);
 
   /// Показывать ли попапы самим (`enableAutoPopupPresentation` из init); ручной показ
   /// — всегда.
@@ -798,6 +812,23 @@ class _EngineActions implements PopupV3Actions {
     } catch (error) {
       engine.log('link $link — $error', always: true);
     }
+  }
+
+  @override
+  bool openGame(String code) {
+    final open = engine.openGame;
+    if (open == null) return false;
+    engine.log('popup ${popup.id} opens game $code');
+    unawaited(
+      open(code, popup.id).then(
+        (opened) {
+          if (!opened) engine.log('game $code not opened', always: true);
+        },
+        onError: (Object error) =>
+            engine.log('game $code — $error', always: true),
+      ),
+    );
+    return true;
   }
 
   @override

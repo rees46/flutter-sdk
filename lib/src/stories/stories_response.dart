@@ -373,6 +373,16 @@ sealed class StoryElement {
 }
 
 /// `button`: a call to action with a link.
+/// What a slide button does (`action`, DEV-4968).
+enum StoryButtonAction {
+  /// Follows its link (the default, and any unknown value).
+  link,
+
+  /// Opens the game [StoryButtonElement.gameCode] over the player; the links are the
+  /// fallback of SDKs without games.
+  game,
+}
+
 class StoryButtonElement extends StoryElement {
   final String title;
   final String link;
@@ -396,6 +406,12 @@ class StoryButtonElement extends StoryElement {
   /// How the button appears on its slide; `null` — at once.
   final StoryElementAnimation? animation;
 
+  /// What the button does (`action`); without the key — [StoryButtonAction.link].
+  final StoryButtonAction action;
+
+  /// The game of a [StoryButtonAction.game] button (`game_code`); empty — none.
+  final String gameCode;
+
   const StoryButtonElement({
     required this.title,
     this.link = '',
@@ -408,10 +424,17 @@ class StoryButtonElement extends StoryElement {
     this.borderWidth = 0,
     this.borderColor = '',
     this.animation,
+    this.action = StoryButtonAction.link,
+    this.gameCode = '',
   });
 
   /// The button has a border: a width above 0 and a colour.
   bool get hasBorder => borderWidth > 0 && borderColor.isNotEmpty;
+
+  /// The button opens a game: `action: game` with a `game_code`. A game button without
+  /// a code works as a link.
+  bool get opensGame =>
+      action == StoryButtonAction.game && gameCode.trim().isNotEmpty;
 
   factory StoryButtonElement.fromJson(Map<String, dynamic> json) {
     return StoryButtonElement(
@@ -438,6 +461,12 @@ class StoryButtonElement extends StoryElement {
       ).toDouble(),
       borderColor: _hex(json['border_color']),
       animation: StoryElementAnimation.fromJson(json),
+      action: json['action'] == 'game'
+          ? StoryButtonAction.game
+          : StoryButtonAction.link,
+      gameCode: json['game_code'] is String
+          ? (json['game_code'] as String).trim()
+          : '',
     );
   }
 }

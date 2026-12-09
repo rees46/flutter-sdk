@@ -46,7 +46,7 @@ Widget? _text(BuildContext context, PopupV3Element element) {
   );
 }
 
-/// Кнопка (`link`, `close`, `copy`) и крестик.
+/// Кнопка (`link`, `close`, `copy`, `game`) и крестик.
 class PopupV3Button extends StatelessWidget {
   const PopupV3Button({super.key, required this.element});
 
@@ -59,6 +59,16 @@ class PopupV3Button extends StatelessWidget {
     switch (element.buttonAction) {
       case 'close':
         scope.onClose();
+      case 'game':
+        // Как веб: игра открывается, попап закрывается (событие `close`). Игры нет —
+        // кнопка работает как ссылка.
+        scope.actions.event(PopupV3Event.click);
+        if (scope.actions.openGame(element.gameCode!)) {
+          scope.onClose();
+          return;
+        }
+        final href = element.buttonHref(scope.variables);
+        if (href != null) scope.followLink(href);
       case 'copy':
         final text = element.copyText(scope.variables);
         scope.actions.event(PopupV3Event.click);

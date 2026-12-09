@@ -53,6 +53,15 @@ class RecordingActions implements PopupV3Actions {
     return hostOpensLinks;
   }
 
+  /// Что ответит [openGame]: игра открывается.
+  bool gamesAvailable = true;
+
+  @override
+  bool openGame(String code) {
+    calls.add('game $code');
+    return gamesAvailable;
+  }
+
   /// Что ответит [openProduct]: товар открыл хост.
   bool hostOpensProducts = false;
 
@@ -385,6 +394,40 @@ void main() {
     await tester.tap(find.text('Подробнее'));
     expect(pumped.actions.links, hasLength(1));
     expect(pumped.actions.events, <String>['click', 'click', 'click']);
+  });
+
+  testWidgets('the game button: click, the game, the popup closes', (
+    tester,
+  ) async {
+    Map<String, Object?> game([Map<String, Object?> extra = const {}]) =>
+        _single('button', <String, Object?>{
+          'buttonText': 'Играть',
+          'buttonAction': 'game',
+          'gameCode': 'wheel',
+          'linkHref': 'https://demo.rees46.ru/fallback',
+          ...extra,
+        });
+    var pumped = await _pump(tester, game());
+    await tester.tap(find.text('Играть'));
+    expect(pumped.actions.events, <String>['click']);
+    expect(pumped.actions.calls, <String>['game wheel']);
+    expect(pumped.closes, <String>['close']);
+    expect(pumped.actions.links, isEmpty);
+
+    // No games: the fallback link of the button.
+    final actions = RecordingActions()..gamesAvailable = false;
+    pumped = await _pump(tester, game(), actions: actions);
+    await tester.tap(find.text('Играть'));
+    expect(actions.calls, <String>['game wheel']);
+    expect(actions.links, <String>['https://demo.rees46.ru/fallback']);
+    expect(pumped.closes, isEmpty);
+
+    // A game button without a code is a link.
+    pumped = await _pump(tester, game(<String, Object?>{'gameCode': ' '}));
+    await tester.tap(find.text('Играть'));
+    expect(pumped.actions.calls, isEmpty);
+    expect(pumped.actions.links, <String>['https://demo.rees46.ru/fallback']);
+    expect(_parse(game()).elements.single.buttonAction, 'game');
   });
 
   testWidgets('the close element: × by default, images and SVG as a cross', (

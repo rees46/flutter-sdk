@@ -515,6 +515,30 @@ and breaks nothing; listening may start before the init. The event and its `para
 are read-only. `params.text` and `params.comment` of `widget_answer` are the
 visitor's free input and may hold personal data.
 
+## Games
+
+A game of the dashboard (Storefront → Games) is an HTML5 page on the CDN: the SDK
+opens it full screen over the app in a WebView (`webview_flutter`), the page loads
+its settings, starts the attempt and gets the prize itself, so new games and
+mechanics need no app release.
+
+```dart
+await Games.open('wheel', sdk: sdk); // e.g. from the app's own deep link
+Games.close();
+```
+
+The "Game" button of a stories slide (feed over API v3: `action: game`,
+`game_code`) and of an in-app popup v3 (`buttonAction: game`, `gameCode`) open the
+game themselves: the stories player pauses and goes on after the game, the popup
+closes. One game is open at a time; the page's button and system back close it.
+The page comes from `https://cdn.<domain of the init's apiDomain>` (`Games.cdnHost`
+to change it) and talks to the dashboard host of the stories feed v3 or the popups
+(`Games.apiHost` to change it). Its events reach the [SDK events](#sdk-events-for-analytics)
+listener with `source: game`: `game_open`, `game_start` (`session_id`), `game_finish`
+(`session_id`, `won`, `outcome`, `value`, `score`), `game_close`; `campaign_id` is
+the game's code, `params.source` is `story` / `popup` / `sdk`, `params.source_id` the
+campaign or popup id.
+
 ## UI theme
 
 The SDK's UI (popups, for now) is drawn in the REES46 design. Set your brand once, in

@@ -75,6 +75,11 @@ class PopupsV3 with WidgetsBindingObserver implements PopupsV3Listener {
   static bool testModeOf(PersonalizationSdk sdk) =>
       _byShop[_shopOf(sdk)]?.testMode ?? false;
 
+  /// Хост ЛК попапов магазина [sdk] ([appHost]) без создания попапов: их ещё нет —
+  /// `null`.
+  static String? appHostOf(PersonalizationSdk sdk) =>
+      _byShop[_shopOf(sdk)]?.appHost;
+
   static String _shopOf(PersonalizationSdk sdk) {
     final own = sdk.shopId;
     if (own != null && own.isNotEmpty) return own;

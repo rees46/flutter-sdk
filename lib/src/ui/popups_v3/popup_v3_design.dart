@@ -404,13 +404,17 @@ class PopupV3Element {
 
   // --- button / close ---
 
-  /// Действие кнопки: `link`, `close` или `copy`; неизвестное — `link`. У крестика —
-  /// всегда `close`.
+  /// Действие кнопки: `link`, `close`, `copy` или `game` (с [gameCode]); неизвестное и
+  /// `game` без кода — `link`. У крестика — всегда `close`.
   String get buttonAction {
     if (type == 'close') return 'close';
     final action = value('buttonAction');
+    if (action == 'game') return gameCode == null ? 'link' : 'game';
     return action == 'close' || action == 'copy' ? action as String : 'link';
   }
+
+  /// Код игры кнопки «Игра» (`gameCode`, DEV-4968); нет — `null`.
+  String? get gameCode => text('gameCode')?.trim();
 
   /// Адрес кнопки-ссылки: `linkHref`, у старых документов `buttonHref`.
   String? buttonHref(PopupV3Variables variables) {
