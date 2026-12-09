@@ -299,8 +299,9 @@ class PopupsV3Api {
 
   /// Попытка колеса фортуны [elementId] попапа [popupId] (DEV-4955): `shop_id, did,
   /// sid, element_id`, в тестовом режиме — `testmode: true` (попап в статусе `test` без
-  /// него отвечает 404). Без повторов: попытку записывает сервер. 409 `no_prizes` —
-  /// своя причина, остальное (429, 404, сеть, не тот ответ) — [PopupV3WheelFailure.error].
+  /// него отвечает 404). Без повторов: попытку записывает сервер. 409 `no_prizes` и
+  /// `form_required` (DEV-4972) — свои причины, остальное (429, 404, сеть, не тот ответ)
+  /// — [PopupV3WheelFailure.error].
   Future<PopupV3WheelReply> wheelSpin(
     String appHost,
     int popupId,
@@ -335,6 +336,8 @@ class PopupsV3Api {
     final message = json?['message'];
     final failure = response.status == 409 && message == 'no_prizes'
         ? PopupV3WheelFailure.noPrizes
+        : response.status == 409 && message == 'form_required'
+        ? PopupV3WheelFailure.formRequired
         : PopupV3WheelFailure.error;
     return PopupV3WheelReply.failed(failure, status: response.status);
   }

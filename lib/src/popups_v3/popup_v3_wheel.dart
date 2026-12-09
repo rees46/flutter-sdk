@@ -11,8 +11,10 @@ import 'popup_v3_values.dart';
 /// и показывает результат. Порядок — как у скрипта сайта (`design_compiler/runtime.rb`,
 /// WHEEL) и RN SDK; колесо рисует `PopupV3WheelView`.
 ///
-/// `wheelRequireForm`: колесо не крутится, пока в этом показе попапа не ушло событие
-/// `submit` / `subscribe`.
+/// «Сначала форма» (`wheelRequireForm`, DEV-4972): колесо не крутится, пока в этом показе
+/// попапа не ушло событие `submit` / `subscribe`; попытка ждёт ответа на него не дольше
+/// [popupV3WheelFormWait] (действия движка). На 409 `form_required` — общий текст
+/// ошибки, отметка «форма отправлена» не сбрасывается, кнопку можно нажать снова.
 
 /// Секторов не больше (`WHEEL_SECTORS_LIMIT`) и не меньше (`MIN_SECTORS` компилятора).
 const int popupV3WheelSectorsLimit = 12;
@@ -20,6 +22,9 @@ const int popupV3WheelMinSectors = 2;
 
 /// Без ответа сервера столько — текст ошибки, кнопку можно нажать снова.
 const Duration popupV3WheelTimeout = Duration(seconds: 10);
+
+/// Попытка ждёт ответа на событие формы попапа не дольше (`FORM_WAIT_TIMEOUT` JS SDK).
+const Duration popupV3WheelFormWait = Duration(seconds: 3);
 
 /// Оборот медленного вращения, пока ждём ответ.
 const Duration popupV3WheelIdleTurn = Duration(milliseconds: 900);
@@ -149,6 +154,25 @@ String popupV3SanitizeVar(Object? value) =>
 typedef PopupV3WheelTimer =
     Timer Function(Duration delay, void Function() callback);
 
+/// Ждёт [future], но не дольше [timeout]; никогда не падает (`settleWithin` JS SDK).
+Future<void> popupV3SettleWithin(
+  Future<Object?> future,
+  Duration timeout, {
+  PopupV3WheelTimer timer = Timer.new,
+}) {
+  final done = Completer<void>();
+  final timeoutTimer = timer(timeout, () {
+    if (!done.isCompleted) done.complete();
+  });
+  void settle() {
+    timeoutTimer.cancel();
+    if (!done.isCompleted) done.complete();
+  }
+
+  future.then((_) => settle(), onError: (Object _) => settle());
+  return done.future;
+}
+
 /// Ответ `wheel_spins`: `payload` попытки.
 class PopupV3WheelSpin {
   const PopupV3WheelSpin({
@@ -195,6 +219,9 @@ class PopupV3WheelSpin {
 enum PopupV3WheelFailure {
   /// 409 `no_prizes` — призы закончились.
   noPrizes,
+
+  /// 409 `form_required` — сервер не получил форму попапа (DEV-4972).
+  formRequired,
 
   /// 429, 404, сеть, неожиданный ответ.
   error,
@@ -366,6 +393,8 @@ class PopupV3Wheel extends ChangeNotifier {
       _waitTimer = null;
       final failure = reply.failure ?? PopupV3WheelFailure.error;
       _log?.call('wheel spin failed: ${failure.name}');
+      // form_required (DEV-4972): событие формы ещё не дошло до сервера — общий текст,
+      // кнопка активна, отметка формы остаётся.
       _phase = PopupV3WheelPhase.idle;
       _message = (
         kind: PopupV3WheelMessageKind.error,

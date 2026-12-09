@@ -960,6 +960,10 @@ class _EngineActions implements PopupV3Actions {
   /// «Сначала форма»: в этом показе ушло событие `submit` / `subscribe` (форма, подписка,
   /// опрос — как отметку ставит сервер).
   bool _formSubmitted = false;
+
+  /// Запрос последнего события формы: попытка колеса идёт после его ответа (DEV-4972).
+  /// На 409 `form_required` отметка не сбрасывается.
+  Future<void>? _formSent;
   final Map<String, PopupV3Wheel> _wheels = <String, PopupV3Wheel>{};
   bool _disposed = false;
 
@@ -968,9 +972,10 @@ class _EngineActions implements PopupV3Actions {
 
   @override
   void event(PopupV3Event event, {String? channel}) {
-    unawaited(engine.sendEvent(popup, event, channel: channel));
+    final sent = engine.sendEvent(popup, event, channel: channel);
     if (event == PopupV3Event.submit || event == PopupV3Event.subscribe) {
       _formSubmitted = true;
+      _formSent = sent;
     }
   }
 
@@ -998,6 +1003,16 @@ class _EngineActions implements PopupV3Actions {
   }
 
   Future<PopupV3WheelReply> _spin(String elementId) async {
+    // Попытка ждёт ответа на событие формы, но не дольше 3 с; упавшее событие её не
+    // держит.
+    final formSent = _formSent;
+    if (formSent != null) {
+      await popupV3SettleWithin(
+        formSent,
+        popupV3WheelFormWait,
+        timer: engine.clock.timer,
+      );
+    }
     try {
       final identity = await engine.platform.identity();
       final reply = await engine.api.wheelSpin(

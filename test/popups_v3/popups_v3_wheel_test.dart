@@ -261,6 +261,13 @@ void main() {
           PopupV3WheelFailure.noPrizes,
         );
         expect(
+          (await reply(
+            409,
+            '{"status":"fail","message":"form_required"}',
+          )).failure,
+          PopupV3WheelFailure.formRequired,
+        );
+        expect(
           (await reply(409, '{"status":"fail","message":"other"}')).failure,
           PopupV3WheelFailure.error,
         );
@@ -499,6 +506,84 @@ void main() {
       expect(wheel.phase, PopupV3WheelPhase.done);
     });
 
+    test(
+      'settleWithin: the answer, an error or the timeout — never fails',
+      () async {
+        final clock = FakeClock();
+        final answer = Completer<void>();
+        var settled = 0;
+        unawaited(
+          popupV3SettleWithin(
+            answer.future,
+            popupV3WheelFormWait,
+            timer: clock.timer,
+          ).then((_) => settled++),
+        );
+        await pumpEventQueue();
+        expect(settled, 0);
+        answer.complete();
+        await pumpEventQueue();
+        expect(settled, 1);
+        final failed = Completer<void>();
+        unawaited(
+          popupV3SettleWithin(
+            failed.future,
+            popupV3WheelFormWait,
+            timer: clock.timer,
+          ).then((_) => settled++),
+        );
+        failed.completeError(StateError('offline'));
+        await pumpEventQueue();
+        expect(settled, 2);
+        unawaited(
+          popupV3SettleWithin(
+            Completer<void>().future,
+            popupV3WheelFormWait,
+            timer: clock.timer,
+          ).then((_) => settled++),
+        );
+        clock.advance(const Duration(milliseconds: 2999));
+        await pumpEventQueue();
+        expect(settled, 2);
+        clock.advance(const Duration(milliseconds: 1));
+        await pumpEventQueue();
+        expect(settled, 3);
+      },
+    );
+
+    test(
+      '409 form_required: the error text, the button is active, the form mark '
+      'stays — the next press spins',
+      () async {
+        final clock = FakeClock();
+        final made = _wheel(
+          clock,
+          <Future<PopupV3WheelReply> Function()>[
+            () async => const PopupV3WheelReply.failed(
+              PopupV3WheelFailure.formRequired,
+              status: 409,
+            ),
+            () async => _success(repeat: true),
+          ],
+          config: _config(const <String, Object?>{'wheelRequireForm': true}),
+          formSubmitted: () => true,
+        );
+        final wheel = made.wheel;
+        expect(wheel.press(), PopupV3WheelPress.spinning);
+        await pumpEventQueue();
+        expect(wheel.phase, PopupV3WheelPhase.idle);
+        expect(wheel.message, (
+          kind: PopupV3WheelMessageKind.error,
+          text: 'ошибка',
+        ));
+        expect(wheel.enabled, isTrue);
+        expect(wheel.press(), PopupV3WheelPress.spinning);
+        await pumpEventQueue();
+        expect(wheel.phase, PopupV3WheelPhase.done);
+        expect(made.prizes, hasLength(1));
+      },
+    );
+
     test('dispose: a late answer shows nothing and gives no prize', () async {
       final clock = FakeClock();
       final answer = Completer<PopupV3WheelReply>();
@@ -608,6 +693,68 @@ void main() {
         expect(harness.server.events, <String>['9501:show', '9501:close']);
       },
     );
+
+    test(
+      'the spin goes after the answer to the form event (DEV-4972)',
+      () async {
+        final result = await shown(
+          style: const <String, Object?>{'wheelRequireForm': true},
+        );
+        final server = result.harness.server;
+        final gate = server.eventsGate = Completer<void>();
+        result.actions.event(PopupV3Event.submit);
+        final wheel = result.actions.wheel(
+          'wheel-1',
+          _config(const <String, Object?>{'wheelRequireForm': true}),
+        );
+        expect(wheel.press(), PopupV3WheelPress.spinning);
+        await pumpEventQueue();
+        expect(server.wheelSpins, isEmpty);
+        result.harness.clock.advance(const Duration(milliseconds: 2900));
+        await pumpEventQueue();
+        expect(server.wheelSpins, isEmpty);
+        gate.complete();
+        await pumpEventQueue();
+        expect(server.wheelSpins, hasLength(1));
+        final order = <String>[
+          for (final request in server.requests)
+            request.body?['event'] as String? ?? request.uri.pathSegments.last,
+        ];
+        expect(order.indexOf('submit'), lessThan(order.indexOf('wheel_spins')));
+      },
+    );
+
+    test('no answer to the form event in 3 s — the spin goes anyway', () async {
+      final result = await shown();
+      final server = result.harness.server;
+      final gate = server.eventsGate = Completer<void>();
+      result.actions.event(PopupV3Event.subscribe, channel: 'email');
+      result.actions.wheel('wheel-1', _config()).press();
+      await pumpEventQueue();
+      expect(server.wheelSpins, isEmpty);
+      result.harness.clock.advance(const Duration(seconds: 3));
+      await pumpEventQueue();
+      expect(server.wheelSpins, hasLength(1));
+      gate.complete();
+      await pumpEventQueue();
+    });
+
+    test('a failed form event does not hold the spin; 409 form_required keeps '
+        'the button active', () async {
+      final result = await shown();
+      final server = result.harness.server..eventsStatus = 500;
+      result.actions.event(PopupV3Event.submit);
+      server.wheelReply = (
+        status: 409,
+        body: '{"status":"fail","message":"form_required"}',
+      );
+      final wheel = result.actions.wheel('wheel-1', _config());
+      wheel.press();
+      await pumpEventQueue();
+      expect(server.wheelSpins, hasLength(1));
+      expect(wheel.phase, PopupV3WheelPhase.idle);
+      expect(wheel.enabled, isTrue);
+    });
 
     test(
       'wheelRequireForm: any submit/subscribe of the show unlocks the wheel',
@@ -754,7 +901,26 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(find.text('Призы закончились'), findsOneWidget);
-      expect(harness.server.wheelSpins, hasLength(2));
+      harness.server.wheelReply = (
+        status: 409,
+        body: '{"status":"fail","message":"form_required"}',
+      );
+      await tester.tap(find.text('Крутить'));
+      await tester.pump();
+      await tester.pump();
+      expect(
+        find.text(
+          'Не получилось крутить колесо — попробуйте ещё раз чуть позже',
+        ),
+        findsOneWidget,
+      );
+      harness.server.wheelReply = null;
+      await tester.tap(find.text('Крутить'));
+      await tester.pump();
+      expect(harness.server.wheelSpins, hasLength(4));
+      await advance(tester, harness, const Duration(milliseconds: 2100));
+      await tester.pump();
+      expect(find.text('Вы выиграли: Скидка 10%'), findsOneWidget);
     });
 
     testWidgets('10 s timeout, then the late answer is shown', (tester) async {
