@@ -257,20 +257,21 @@ class TrackingApi {
   /// The key of the shop's popup source.
   String get _popupShop => _shopId ?? '';
 
-  /// [call] with [own], else with the source of a popup ([PopupsV3Attribution]) —
-  /// at once, so the shop's events keep their order. The stored one of an earlier run
-  /// is read when the shop's popups start.
+  /// [call] with [own], else with the source of a popup ([PopupsV3Attribution]).
+  /// Read an earlier run's source even if tracking starts before the popups.
   Future<void> _sourced(
     TrackingSource? own,
     Future<void> Function(TrackingSource? source) call,
   ) {
     if (own != null) return call(own);
-    final code = PopupsV3Attribution.known(_popupShop).code;
-    return call(
+    Future<void> send(String? code) => call(
       code == null
           ? null
           : TrackingSource(type: TrackingSourceType.popup, code: code),
     );
+    final known = PopupsV3Attribution.known(_popupShop);
+    if (known.loaded) return send(known.code);
+    return PopupsV3Attribution.current(_popupShop).then(send);
   }
 
   /// A `/push` event with [source] through the native queue's raw entry: the native

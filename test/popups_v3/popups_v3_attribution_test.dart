@@ -277,6 +277,24 @@ void main() {
       },
     );
 
+    test(
+      'cold-start tracking restores the source before popups start',
+      () async {
+        PopupsV3Attribution.remember('shop', '55');
+        await pumpEventQueue();
+        PopupsV3Attribution.reset();
+        final host = _TrackingHostApi();
+        final sdk = PersonalizationSdk(api: host, shopId: 'shop');
+        await sdk.tracking.productView('sku-1');
+        await sdk.tracking.addToCart(const TrackingItem(id: 'sku-2'));
+        expect(host.calls, hasLength(2));
+        for (final call in host.calls) {
+          expect(call, startsWith('queue push '));
+          expect(call, contains('"recommended_code":"55"'));
+        }
+      },
+    );
+
     test('setSource(popup) and an own popup source of an event', () async {
       final host = _TrackingHostApi();
       final sdk = PersonalizationSdk(api: host, shopId: 'shop');
