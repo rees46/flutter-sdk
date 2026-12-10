@@ -343,7 +343,7 @@ TextAlign storyTextAlign(String value) => switch (value.trim().toLowerCase()) {
 /// заготовка макета для этого кегля ([PersonalizationStoryTextBlock.presetLineHeight]).
 /// Новая лента ([newFeed]): `font_type` без учёта регистра и `monospace` тоже; без
 /// `font_size` — кегль основного текста кита ([PersonalizationTypography.baseDefault]), а
-/// не 14; кегль — любой, что прислал сервер (8–96). Шрифт проекта `font_family` —
+/// не 14; конечный кегль ограничен диапазоном 8–96. Шрифт проекта `font_family` —
 /// семейство Flutter с этим именем, запасные — шрифт `font_type`, как без него: так нет
 /// шрифта в приложении — текст тем же кеглем рисуется базовым семейством
 /// ([StoriesFonts.check] пишет об этом в лог раз на имя).
@@ -365,8 +365,10 @@ PersonalizationStoryTextBlock storyTextBlock(
   };
   final project = newFeed ? element.fontFamily : '';
   if (project.isNotEmpty) StoriesFonts.check(project);
-  final fontSize = newFeed && !element.hasFontSize
-      ? PersonalizationTypography.baseDefault.fontSize!
+  final fontSize = newFeed
+      ? element.hasFontSize && element.fontSize.isFinite
+            ? element.fontSize.clamp(8.0, 96.0)
+            : PersonalizationTypography.baseDefault.fontSize!
       : element.fontSize;
   return PersonalizationStoryTextBlock(
     text: element.text,

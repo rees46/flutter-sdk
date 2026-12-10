@@ -520,8 +520,8 @@ class StoryProductsElement extends StoryElement {
 class StoryTextBlockElement extends StoryElement {
   final String text;
 
-  /// Font size in logical pixels; 14 when not set, as in the native SDKs. Any number
-  /// the server sends (API v3: 8–96), not only the old list 11…36.
+  /// Font size in logical pixels; 14 when not set, as in the native SDKs.
+  /// API v3 clamps finite server values to 8–96, not only the old list 11…36.
   final double fontSize;
 
   /// `serif`, `sans-serif`, `monospaced` or empty. The fallback of [fontFamily].
@@ -613,7 +613,12 @@ class StoryTextBlockElement extends StoryElement {
     required bool v3,
   }) {
     final promocode = json['promocode'];
-    final fontSize = toDoubleOrNull(json['font_size']);
+    final rawFontSize = toDoubleOrNull(json['font_size']);
+    final fontSize = v3
+        ? rawFontSize != null && rawFontSize.isFinite
+              ? rawFontSize.clamp(8.0, 96.0)
+              : null
+        : rawFontSize;
     final opacity = v3
         ? _cssOpacity(json['text_background_color_opacity'])
         : null;

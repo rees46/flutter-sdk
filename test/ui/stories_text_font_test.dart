@@ -194,6 +194,78 @@ void main() {
       return tester.widget<Text>(find.text('Hello')).style!;
     }
 
+    testWidgets('v3 clamps finite sizes and falls back for invalid sizes', (
+      tester,
+    ) async {
+      for (final (value, expected) in <(Object, double)>[
+        (-100, 8),
+        (0, 8),
+        ('7.99', 8),
+        (8, 8),
+        (8.25, 8.25),
+        ('95.99', 95.99),
+        (96, 96),
+        ('96.01', 96),
+        (1e100, 96),
+      ]) {
+        final json = <String, dynamic>{'font_size': value};
+        expect(_block(json).fontSize, expected);
+        expect((await style(tester, json)).fontSize, expected);
+      }
+      for (final value in <Object?>[
+        null,
+        '',
+        'invalid',
+        true,
+        double.nan,
+        double.infinity,
+        double.negativeInfinity,
+        'NaN',
+        'Infinity',
+        '-Infinity',
+        '1e999',
+      ]) {
+        final json = <String, dynamic>{'font_size': value};
+        expect(_block(json).fontSize, StoryTextBlockElement.defaultFontSize);
+        expect(
+          (await style(tester, json)).fontSize,
+          PersonalizationTypography.baseDefault.fontSize,
+        );
+      }
+      expect(
+        (await style(tester, {})).fontSize,
+        PersonalizationTypography.baseDefault.fontSize,
+      );
+    });
+
+    test(
+      'legacy preserves sizes; v3 also guards manually constructed blocks',
+      () {
+        for (final (value, expected) in <(double, double)>[(7, 8), (100, 96)]) {
+          final legacy = _block({'font_size': value}, v3: false);
+          expect(legacy.fontSize, value);
+          expect(storyTextBlock(legacy).fontSize, value);
+          final manual = StoryTextBlockElement(text: 'Hello', fontSize: value);
+          expect(storyTextBlock(manual, newFeed: true).fontSize, expected);
+        }
+        expect(
+          storyTextBlock(_block({'font_size': 'invalid'}, v3: false)).fontSize,
+          StoryTextBlockElement.defaultFontSize,
+        );
+        expect(
+          storyTextBlock(_block({'font_size': 'NaN'}, v3: false)).fontSize,
+          isNaN,
+        );
+        expect(
+          storyTextBlock(
+            const StoryTextBlockElement(text: 'Hello', fontSize: double.nan),
+            newFeed: true,
+          ).fontSize,
+          PersonalizationTypography.baseDefault.fontSize,
+        );
+      },
+    );
+
     testWidgets('the family of the project, the theme font as the fallback', (
       tester,
     ) async {
