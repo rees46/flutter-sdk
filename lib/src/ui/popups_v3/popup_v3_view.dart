@@ -22,6 +22,7 @@ class PopupV3Scope extends InheritedWidget {
     required this.texts,
     required this.onClose,
     required this.onDismiss,
+    this.clock = PopupsV3Clock.system,
     required super.child,
   });
 
@@ -34,6 +35,9 @@ class PopupV3Scope extends InheritedWidget {
 
   /// Убрать попап без события (ссылку или товар забрал хост).
   final VoidCallback onDismiss;
+
+  /// Часы обратного отсчёта (тесты подменяют).
+  final PopupsV3Clock clock;
 
   PopupV3Variables get variables => design.variables;
 
@@ -59,7 +63,47 @@ class PopupV3Scope extends InheritedWidget {
   bool updateShouldNotify(PopupV3Scope oldWidget) =>
       design != oldWidget.design ||
       actions != oldWidget.actions ||
-      texts != oldWidget.texts;
+      texts != oldWidget.texts ||
+      clock != oldWidget.clock;
+}
+
+/// [PopupV3Scope] показа, который перерисовывается с витринными переменными, пришедшими
+/// после показа ([PopupV3Actions.runtime]: приз колеса и его промокод во всём попапе).
+class PopupV3LiveScope extends StatelessWidget {
+  const PopupV3LiveScope({
+    super.key,
+    required this.design,
+    required this.actions,
+    required this.texts,
+    required this.onClose,
+    required this.onDismiss,
+    this.clock = PopupsV3Clock.system,
+    required this.child,
+  });
+
+  final PopupV3Design design;
+  final PopupV3Actions actions;
+  final PopupV3Texts texts;
+  final VoidCallback onClose;
+  final VoidCallback onDismiss;
+  final PopupsV3Clock clock;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      ValueListenableBuilder<Map<String, String>>(
+        valueListenable: actions.runtime,
+        child: child,
+        builder: (context, runtime, child) => PopupV3Scope(
+          design: design.withRuntime(runtime),
+          actions: actions,
+          texts: texts,
+          onClose: onClose,
+          onDismiss: onDismiss,
+          clock: clock,
+          child: child!,
+        ),
+      );
 }
 
 /// Фон попапа под элементом [element]: его фон, если он не прозрачный, иначе фон
@@ -162,10 +206,18 @@ class PopupV3FrameView extends StatelessWidget {
     required this.screen,
     required this.maxWidth,
     required this.maxHeight,
+    this.bottomInset = 0,
+    this.scrollController,
   });
 
   final PopupV3Design design;
   final PopupV3Layout layout;
+
+  /// Добавка к нижнему полю (безопасная зона под боттомшитом, DEV-4952).
+  final double bottomInset;
+
+  /// Прокрутка содержимого рамки (край прокрутки для свайп-закрытия).
+  final ScrollController? scrollController;
 
   /// Размер экрана — для `%`, `vw`, `vh` и breakpoints.
   final Size screen;
@@ -188,6 +240,10 @@ class PopupV3FrameView extends StatelessWidget {
         : metrics.height?.clamp(minHeight, maxHeight);
     final radius = fullscreen ? 0.0 : metrics.radius;
     final border = fullscreen ? 0.0 : frame.borderWidth;
+    // Боттомшит прижат к низу: скруглены только верхние углы.
+    final corners = layout == PopupV3Layout.bottomSheet
+        ? BorderRadius.vertical(top: Radius.circular(radius))
+        : BorderRadius.circular(radius);
     return Container(
       width: width,
       constraints: BoxConstraints(
@@ -197,13 +253,16 @@ class PopupV3FrameView extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: frame.background,
-        borderRadius: BorderRadius.circular(radius),
+        borderRadius: corners,
         border: border > 0
             ? Border.all(color: frame.borderColor, width: border)
             : null,
       ),
-      padding: EdgeInsets.all(metrics.padding),
+      padding: EdgeInsets.all(
+        metrics.padding,
+      ).copyWith(bottom: metrics.padding + bottomInset),
       child: SingleChildScrollView(
+        controller: scrollController,
         // Без перетаскивания, пока всё помещается: свайп баннера к краю закрывает его.
         physics: const ClampingScrollPhysics(),
         child: PopupV3Grid(design: design),
@@ -301,8 +360,8 @@ class PopupV3RowView extends StatelessWidget {
   }
 }
 
-/// Элемент: содержимое по типу из реестра в «коробке» общих стилей; у `text`, `box` и
-/// `image` — ссылка на всём элементе.
+/// Элемент: содержимое по типу из реестра в «коробке» общих стилей; у `text`, `box`,
+/// `image` и `countdown` — ссылка на всём элементе.
 class PopupV3ElementView extends StatelessWidget {
   const PopupV3ElementView({super.key, required this.element});
 

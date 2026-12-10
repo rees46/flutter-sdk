@@ -5,6 +5,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
+import '../events/sdk_events.dart';
+import '../games/games.dart';
 import '../personalization_sdk.dart';
 import '../popups/popup_presenter.dart';
 import '../models/values.dart';
@@ -12,11 +14,18 @@ import '../profile/profile_params.dart';
 import '../subscriptions/manage_subscription_params.dart';
 import '../ui/components/personalization_product.dart';
 import 'popup_v3.dart';
+import 'popup_v3_countdown.dart';
 import 'popups_v3_api.dart';
+import 'popups_v3_attribution.dart';
 import 'popups_v3_frequency.dart';
+import 'popups_v3_preload.dart';
+import 'popup_v3_wheel.dart';
 
 /// Часы и таймеры движка — тесты подменяют.
 abstract interface class PopupsV3Clock {
+  /// Системные часы и таймеры.
+  static const PopupsV3Clock system = _SystemClock();
+
   DateTime now();
 
   Timer timer(Duration delay, void Function() callback);
@@ -114,6 +123,10 @@ abstract interface class PopupV3Actions {
   /// закрывается без события `close`; ушла системе — остаётся.
   bool openLink(String url);
 
+  /// Кнопка «Игра»: открыть игру [code] с `source=popup` и id попапа. `true` — игра
+  /// открывается (попап закрывается), `false` — игр нет, кнопка работает как ссылка.
+  bool openGame(String code);
+
   /// Нажатие на товар блока рекомендаций: сначала обработчику хоста, не открыл он —
   /// ссылка товара ([openLink]). `true` — товар или его ссылку открыл хост, попап
   /// закрывается без события `close`.
@@ -136,12 +149,24 @@ abstract interface class PopupV3Actions {
     required int rate,
     String? comment,
   });
+
+  /// Витринные переменные, пришедшие после показа (колесо: `wheel_prize`,
+  /// `promo_code`): рендер перерисовывает попап с ними.
+  ValueListenable<Map<String, String>> get runtime;
+
+  /// Колесо фортуны элемента [elementId] этого показа (DEV-4955): одно на показ,
+  /// переживает перерисовку; [config] — с первого вызова.
+  PopupV3Wheel wheel(String elementId, PopupV3WheelConfig config);
+
+  /// Показ кончился: колёса снимаются, поздние ответы ничего не делают.
+  void dispose();
 }
 
-/// Слоты экрана, общие на процесс: окно одно (вместе со старыми попапами), баннер —
-/// по одному сверху и снизу.
+/// Слоты экрана, общие на процесс: окно одно (вместе со старыми попапами и
+/// боттомшитом), баннер — по одному сверху и снизу, тост — один.
 abstract final class PopupsV3Slots {
   static const String modal = 'modal';
+  static const String toast = 'toast';
 
   static final Map<String, Object> _taken = <String, Object>{};
   static final Set<void Function()> _listeners = <void Function()>{};
@@ -149,8 +174,13 @@ abstract final class PopupsV3Slots {
   /// Занят ли экран старым попапом.
   static bool Function() legacyModal = () => PopupPresenter.isPresenting;
 
-  static String of(PopupV3 popup) =>
-      popup.isModal ? modal : 'banner_${popup.placement.name}';
+  static String of(PopupV3 popup) => switch (popup.layout) {
+    PopupV3Layout.modal ||
+    PopupV3Layout.fullscreen ||
+    PopupV3Layout.bottomSheet => modal,
+    PopupV3Layout.toast => toast,
+    _ => 'banner_${popup.placement.name}',
+  };
 
   static bool isFree(String slot) =>
       !_taken.containsKey(slot) && !(slot == modal && legacyModal());
@@ -207,7 +237,9 @@ class PopupsV3Engine {
     this.logTag = '',
   }) : api = api ?? PopupsV3Api(),
        clock = clock ?? const _SystemClock(),
-       frequency = PopupsV3FrequencyRules(storage ?? PopupsV3MemoryStorage());
+       frequency = PopupsV3FrequencyRules(storage ?? PopupsV3MemoryStorage()) {
+    openGame = _openGame;
+  }
 
   /// Инстанс SDK магазина; переинициализация магазина подставляет новый.
   PersonalizationSdk sdk;
@@ -239,6 +271,31 @@ class PopupsV3Engine {
   /// Нажатие на товар рекомендаций в попапе: `true` — товар открыл хост, иначе
   /// открывается ссылка товара.
   bool Function(PersonalizationProduct product)? onProductClick;
+
+  /// Загрузить картинки показа (DEV-4875); показ ждёт их не дольше
+  /// [popupV3PreloadTimeout]. Тесты подменяют.
+  Future<void> Function(List<String> urls) loadImages = popupV3LoadImages;
+
+  /// Загрузить картинки заранее, в фоне, — у попапов, которые могут показаться.
+  void Function(List<String> urls) loadImagesAhead = popupV3LoadImagesAhead;
+
+  final ValueNotifier<int> _changes = ValueNotifier<int>(0);
+
+  /// Список попапов поменялся (пришёл, обновился, движок остановлен): группы баннеров
+  /// перестраиваются.
+  Listenable get changes => _changes;
+
+  /// `stream` событий попапов (DEV-4945): по умолчанию — платформа `ios` / `android`.
+  String Function() stream = _platformStream;
+
+  static String _platformStream() => PopupsV3Api.streamOf(null);
+
+  /// Как открыть игру кнопки «Игра» попапа [popupId] (DEV-4968): по умолчанию
+  /// `Games.open` над приложением; `null` — игр нет, кнопка — ссылка.
+  Future<bool> Function(String code, int popupId)? openGame;
+
+  Future<bool> _openGame(String code, int popupId) =>
+      Games.open(code, sdk: sdk, source: GameSource.popup, sourceId: popupId);
 
   /// Показывать ли попапы самим (`enableAutoPopupPresentation` из init); ручной показ
   /// — всегда.
@@ -311,6 +368,13 @@ class PopupsV3Engine {
     _popups = <int, PopupV3>{};
     _armed = false;
     _queue.clear();
+    _changes.value++;
+  }
+
+  /// Кеш списка истёк (`ttl` ответа): пора спросить снова.
+  bool get _stale {
+    final cache = _cache;
+    return cache == null || !clock.now().isBefore(cache.expires);
   }
 
   /// Обновить список: кеш годен — из кеша, иначе запрос. Новая сессия — заново
@@ -413,7 +477,103 @@ class PopupsV3Engine {
     for (final item in buffered) {
       onTrackEvent(item.event);
     }
+    _changes.value++;
+    unawaited(_preloadAhead(next.values.toList()));
   }
+
+  /// Картинки попапов, которые могут показаться (частота и лимиты), — заранее, в фоне.
+  Future<void> _preloadAhead(List<PopupV3> popups) async {
+    final urls = <String>[];
+    for (final popup in popups) {
+      try {
+        if (await frequency.check(popup, now: clock.now(), sid: _sid) != null) {
+          continue;
+        }
+      } catch (_) {
+        continue;
+      }
+      for (final url in popupV3ImageUrls(popup.design)) {
+        if (!urls.contains(url)) urls.add(url);
+      }
+    }
+    if (urls.isEmpty || !_active) return;
+    try {
+      loadImagesAhead(urls);
+    } catch (error) {
+      _log('images not preloaded — $error');
+    }
+  }
+
+  /// Картинки [popup] перед показом: не дольше [popupV3PreloadTimeout], ошибка не
+  /// держит.
+  Future<void> preload(PopupV3 popup) {
+    final urls = popupV3ImageUrls(popup.design);
+    if (urls.isEmpty) return Future<void>.value();
+    final done = Completer<void>();
+    final timer = clock.timer(popupV3PreloadTimeout, () {
+      if (done.isCompleted) return;
+      _log('popup ${popup.id}: images not loaded in time');
+      done.complete();
+    });
+    Future<void>.sync(() => loadImages(urls))
+        .then(
+          (_) {},
+          onError: (Object error) => _log('popup ${popup.id} images — $error'),
+        )
+        .whenComplete(() {
+          timer.cancel();
+          if (!done.isCompleted) done.complete();
+        });
+    return done.future;
+  }
+
+  /// Баннеры группы [code], которые можно показать сейчас (частота и лимиты), по
+  /// убыванию `priority` (при равных — в порядке ленты). Движок не работает — пусто.
+  Future<List<PopupV3>> bannerGroup(String code) async {
+    if (_active && _armed && _stale) unawaited(refresh());
+    final candidates = <PopupV3>[
+      for (final popup in _popups.values)
+        if (popup.isInline && popup.bannerGroup?.code == code) popup,
+    ];
+    final banners = <PopupV3>[];
+    for (final popup in candidates) {
+      final reason = popupV3CountdownExpired(popup.design, clock.now())
+          ? 'the countdown has ended'
+          : await frequency.check(popup, now: clock.now(), sid: _sid);
+      if (reason == null) {
+        banners.add(popup);
+      } else {
+        _log('banner ${popup.id} of group $code skipped: $reason');
+      }
+    }
+    final order = <PopupV3, int>{
+      for (final (index, popup) in banners.indexed) popup: index,
+    };
+    banners.sort((a, b) {
+      final byPriority = b.priority.compareTo(a.priority);
+      return byPriority != 0 ? byPriority : order[a]!.compareTo(order[b]!);
+    });
+    return banners;
+  }
+
+  /// Баннер группы стал видим: частота, счётчики лимитов и событие `show`.
+  Future<void> bannerShown(PopupV3 popup) async {
+    try {
+      await frequency.record(
+        popup,
+        now: clock.now(),
+        sid: _sid,
+        testMode: testMode,
+      );
+    } catch (error) {
+      _log('banner ${popup.id} not recorded — $error', always: true);
+    }
+    _log('banner ${popup.id} shown');
+    sendEvent(popup, PopupV3Event.show);
+  }
+
+  /// Действия элементов [popup], показанного не движком (баннер группы).
+  PopupV3Actions actionsOf(PopupV3 popup) => _EngineActions(this, popup);
 
   /// Открыт экран [name] — код, который маркетолог пишет в `target_screens`.
   void screenOpened(String name) {
@@ -430,6 +590,8 @@ class PopupsV3Engine {
     for (final popup in _popups.values) {
       _evaluateScreen(popup);
     }
+    // Не чаще раза в `ttl` ответа (60 с, если в ленте попап с общим лимитом).
+    if (_stale) unawaited(refresh());
   }
 
   void _evaluateScreen(PopupV3 popup) {
@@ -565,10 +727,20 @@ class PopupsV3Engine {
       testMode: testMode,
       onError: (error) => _log('popup $id not loaded — $error', always: true),
     );
-    if (popup != null) await _show(popup, manual: true);
+    if (popup == null) return;
+    if (popup.isInline) {
+      _log(
+        'popup $id is a banner of group ${popup.bannerGroup?.code}: '
+        'PersonalizationBannerGroup shows it',
+        always: true,
+      );
+      return;
+    }
+    await _show(popup, manual: true);
   }
 
   void _fire(PopupV3 popup) {
+    if (popup.isInline) return;
     _log('popup ${popup.id} triggered (${popup.trigger.wire})');
     unawaited(_show(popup, manual: false));
   }
@@ -596,12 +768,15 @@ class PopupsV3Engine {
           return;
         }
       }
+      if (_countdownEnded(popup)) return;
       final slot = PopupsV3Slots.of(popup);
       if (!PopupsV3Slots.isFree(slot)) {
         _postpone(popup, manual, slot);
         return;
       }
       final variables = <String, String>{};
+      // Картинки грузятся вместе с промокодом и ждутся не дольше 3 с (DEV-4875).
+      final images = preload(popup);
       if (popup.needsPromoCode) {
         final code = await _promoCode(popup);
         if (code == null) {
@@ -610,24 +785,25 @@ class PopupsV3Engine {
         }
         variables['promo_code'] = code;
       }
-      // Пока ждали промокод, слот мог занять другой попап.
+      await images;
+      // Пока ждали промокод и картинки, отсчёт мог кончиться, а слот — заняться.
+      if (_countdownEnded(popup)) return;
       if (!PopupsV3Slots.isFree(slot)) {
         _postpone(popup, manual, slot);
         return;
       }
       PopupsV3Slots.take(slot, this);
+      final actions = _EngineActions(this, popup);
       final PopupsV3Shown? shown;
       try {
-        shown = await presenter.present(
-          popup,
-          variables,
-          _EngineActions(this, popup),
-        );
+        shown = await presenter.present(popup, variables, actions);
       } catch (error) {
+        actions.dispose();
         PopupsV3Slots.release(slot, this);
         rethrow;
       }
       if (shown == null) {
+        actions.dispose();
         PopupsV3Slots.release(slot, this);
         _log('popup $id not shown: nothing to show it on', always: true);
         return;
@@ -646,6 +822,7 @@ class PopupsV3Engine {
       unawaited(
         shown.closed.whenComplete(() {
           _open.remove(id);
+          actions.dispose();
           PopupsV3Slots.release(slot, this);
         }),
       );
@@ -654,6 +831,14 @@ class PopupsV3Engine {
     } finally {
       _showing.remove(id);
     }
+  }
+
+  /// Отсчёт попапа закончился до показа (DEV-4954): попап не показывается, `show` не
+  /// уходит.
+  bool _countdownEnded(PopupV3 popup) {
+    if (!popupV3CountdownExpired(popup.design, clock.now())) return false;
+    _log('popup ${popup.id} skipped: the countdown has ended', always: true);
+    return true;
   }
 
   void _postpone(PopupV3 popup, bool manual, String slot) {
@@ -682,9 +867,17 @@ class PopupsV3Engine {
     }
   }
 
-  /// Событие [event] попапа [popup] — «выстрелил и забыл».
-  void sendEvent(PopupV3 popup, PopupV3Event event, {String? channel}) {
-    unawaited(() async {
+  /// Событие [event] попапа [popup] — «выстрелил и забыл». Завершается, когда запрос
+  /// кончился (никогда не падает).
+  Future<void> sendEvent(PopupV3 popup, PopupV3Event event, {String? channel}) {
+    // Слушателям событий SDK — сразу, как в вебе: событие о посетителе, не о сервере.
+    emitSdkEvent(
+      source: SdkEventSource.popup,
+      type: event.wire,
+      campaignId: popup.id,
+      params: <String, Object?>{'channel': channel},
+    );
+    return () async {
       try {
         final identity = await platform.identity();
         final status = await api.event(
@@ -693,6 +886,7 @@ class PopupsV3Engine {
           identity,
           event,
           channel: channel,
+          stream: stream(),
         );
         _log(
           'event ${event.wire}${channel == null ? '' : ' ($channel)'} of popup '
@@ -701,7 +895,7 @@ class PopupsV3Engine {
       } catch (error) {
         _log('event ${event.wire} of popup ${popup.id} — $error', always: true);
       }
-    }());
+    }();
   }
 
   /// Закрыть все показанные попапы этого движка без событий.
@@ -760,17 +954,124 @@ class _EngineActions implements PopupV3Actions {
   final PopupsV3Engine engine;
   final PopupV3 popup;
 
+  final ValueNotifier<Map<String, String>> _runtime =
+      ValueNotifier<Map<String, String>>(const <String, String>{});
+
+  /// «Сначала форма»: в этом показе ушло событие `submit` / `subscribe` (форма, подписка,
+  /// опрос — как отметку ставит сервер).
+  bool _formSubmitted = false;
+
+  /// Запрос последнего события формы: попытка колеса идёт после его ответа (DEV-4972).
+  /// На 409 `form_required` отметка не сбрасывается.
+  Future<void>? _formSent;
+  final Map<String, PopupV3Wheel> _wheels = <String, PopupV3Wheel>{};
+  bool _disposed = false;
+
   @override
   PersonalizationSdk get sdk => engine.sdk;
 
   @override
-  void event(PopupV3Event event, {String? channel}) =>
-      engine.sendEvent(popup, event, channel: channel);
+  void event(PopupV3Event event, {String? channel}) {
+    final sent = engine.sendEvent(popup, event, channel: channel);
+    if (event == PopupV3Event.submit || event == PopupV3Event.subscribe) {
+      _formSubmitted = true;
+      _formSent = sent;
+    }
+  }
+
+  @override
+  ValueListenable<Map<String, String>> get runtime => _runtime;
+
+  @override
+  PopupV3Wheel wheel(String elementId, PopupV3WheelConfig config) {
+    final existing = _wheels[elementId];
+    if (existing != null) return existing;
+    final wheel = PopupV3Wheel(
+      config: config,
+      spin: () => _spin(elementId),
+      formSubmitted: () => _formSubmitted,
+      onPrize: _prize,
+      log: (message) => engine.log('popup ${popup.id}: $message'),
+      timer: engine.clock.timer,
+    );
+    if (_disposed) {
+      wheel.dispose();
+    } else {
+      _wheels[elementId] = wheel;
+    }
+    return wheel;
+  }
+
+  Future<PopupV3WheelReply> _spin(String elementId) async {
+    // Попытка ждёт ответа на событие формы, но не дольше 3 с; упавшее событие её не
+    // держит.
+    final formSent = _formSent;
+    if (formSent != null) {
+      await popupV3SettleWithin(
+        formSent,
+        popupV3WheelFormWait,
+        timer: engine.clock.timer,
+      );
+    }
+    try {
+      final identity = await engine.platform.identity();
+      final reply = await engine.api.wheelSpin(
+        engine.appHost,
+        popup.id,
+        identity,
+        elementId,
+        testMode: engine.testMode,
+      );
+      final spin = reply.spin;
+      engine.log(
+        spin == null
+            ? 'wheel spin of popup ${popup.id} failed: '
+                  '${reply.failure?.name} (HTTP ${reply.status})'
+            : 'wheel spin of popup ${popup.id}: sector ${spin.sectorIndex}'
+                  '${spin.repeat ? ' (repeat)' : ''}',
+        always: spin == null,
+      );
+      return reply;
+    } catch (error) {
+      engine.log('wheel spin of popup ${popup.id} — $error', always: true);
+      return const PopupV3WheelReply.failed(PopupV3WheelFailure.error);
+    }
+  }
+
+  /// Приз колеса: `{{wheel_prize}}`, у промокода ещё `{{promo_code}}` во всём попапе, затем
+  /// событие `prize`.
+  void _prize(PopupV3WheelPrize prize) {
+    if (_disposed) return;
+    _runtime.value = <String, String>{
+      ..._runtime.value,
+      'wheel_prize': prize.prize,
+      if (prize.promo && prize.prize.isNotEmpty) 'promo_code': prize.prize,
+    };
+    event(PopupV3Event.prize);
+  }
+
+  @override
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    for (final wheel in _wheels.values) {
+      wheel.dispose();
+    }
+    _wheels.clear();
+  }
+
+  /// Переход из попапа (DEV-4945): источник `popup` + id попапа на 48 ч для следующих
+  /// `view` / `cart`.
+  void _attribute() =>
+      PopupsV3Attribution.remember(engine.sdk.shopId ?? '', '${popup.id}');
 
   @override
   bool openLink(String url) {
-    final link = popupV3SafeLink(url);
-    if (link == null) return false;
+    final safe = popupV3SafeLink(url);
+    if (safe == null) return false;
+    _attribute();
+    // Адрес приложению — с метками попапа, если своего `recommended_by` в нём нет.
+    final link = PopupsV3Attribution.mark(safe, popup.id);
     final handler = engine.onLink;
     if (handler != null) {
       try {
@@ -793,7 +1094,26 @@ class _EngineActions implements PopupV3Actions {
   }
 
   @override
+  bool openGame(String code) {
+    final open = engine.openGame;
+    if (open == null) return false;
+    engine.log('popup ${popup.id} opens game $code');
+    unawaited(
+      open(code, popup.id).then(
+        (opened) {
+          if (!opened) engine.log('game $code not opened', always: true);
+        },
+        onError: (Object error) =>
+            engine.log('game $code — $error', always: true),
+      ),
+    );
+    return true;
+  }
+
+  @override
   bool openProduct(PersonalizationProduct product) {
+    // Товар, открытый хостом сам, — тоже переход из попапа: источник уйдёт в его `view`.
+    _attribute();
     final handler = engine.onProductClick;
     if (handler != null) {
       try {

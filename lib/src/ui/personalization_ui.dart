@@ -30,6 +30,7 @@ export 'components/personalization_count.dart';
 export 'components/personalization_rating.dart';
 export 'components/personalization_search_results_title.dart';
 export 'components/personalization_product_image.dart';
+export 'components/personalization_pinned_badge.dart';
 export 'components/personalization_favorites_badge.dart';
 export 'components/personalization_product_card.dart';
 export 'components/personalization_product.dart';
@@ -49,6 +50,7 @@ export 'components/personalization_loyalty_card.dart';
 export 'components/personalization_story_cover.dart';
 export 'components/personalization_story_preview.dart';
 export 'components/personalization_stories_bar.dart';
+export 'components/personalization_story_saved_folder.dart';
 export 'components/personalization_story_progress.dart';
 export 'components/personalization_story_navigation.dart';
 export 'components/personalization_story_sound_button.dart';
@@ -64,7 +66,7 @@ export 'widgets/personalization_search_results_screen.dart';
 export 'widgets/personalization_category_screen.dart';
 export 'widgets/personalization_recommender_block.dart';
 // Модели блока сторис живут рядом с остальными ответами SDK. Списком, а не целиком: модели
-// опросов и «Поделиться» в той же библиотеке — за шлюзом v3.
+// опросов и «Поделиться» в той же библиотеке экспортирует `src/v3/personalization_v3.dart`.
 export '../stories/stories_response.dart'
     show
         StoriesBlock,
@@ -78,11 +80,11 @@ export '../stories/stories_response.dart'
         StoryTextBlockElement,
         StoryProduct;
 export 'widgets/stories_support.dart' show PersonalizationStoryImageProvider;
-// Списком: режим v3 сторис живёт в тех же библиотеках, но за шлюзом v3.
+// Списком: внутренности просмотра и режим v3 живут в тех же библиотеках.
 export 'widgets/personalization_story_viewer.dart'
     show PersonalizationStoryViewer;
 export 'widgets/personalization_stories.dart'
     show PersonalizationStories, PersonalizationStoriesController;
 
-// Попапы нового конструктора, сторис на API v3 («Поделиться», ссылки, опросы) — за
-// отдельным шлюзом v3 (`src/v3/personalization_v3.dart`), не здесь.
+// Попапы нового конструктора, сторис на API v3 («Поделиться», ссылки, опросы) —
+// `src/v3/personalization_v3.dart`, его экспортирует `rees46_sdk.dart`.

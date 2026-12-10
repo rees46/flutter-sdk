@@ -600,8 +600,8 @@ void main() {
         expectations['rendered'],
       );
       expect(design.dropped.keys.toSet(), <String>{
-        'wheel',
-        'countdown',
+        'quiz',
+        'shipping',
         'no-type',
       });
       expect(design.element('bad-style')!.style, isEmpty);

@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../core/handle_channel.dart';
 import '../core/native_events.dart';
 import '../core/sdk_logs.dart';
+import '../events/sdk_events.dart';
 import '../models/push_models.dart';
 import '../personalization_sdk.dart';
 import '../pigeon/personalization_api.g.dart' as pigeon;
@@ -165,6 +166,39 @@ class REES46 {
           debugPrint('REES46: setLogHandler — $error');
         });
   }
+
+  /// Listens to the SDK's events of stories and popups — to forward them to the app's
+  /// analytics, AppMetrica for example. [source] picks one source (`null` — all of
+  /// them). The same listener of the same source is added once. The listener is
+  /// called on the main isolate, as the event happens; an exception it throws goes to
+  /// the SDK's log and breaks nothing. Listening may start before the init: the
+  /// events come whenever a story or a popup is shown. Returns the unsubscribe.
+  ///
+  /// ```dart
+  /// REES46.addEventListener(
+  ///   (event) => AppMetrica.reportEventWithMap(
+  ///     '${event.source.wire}_${event.type}',
+  ///     event.toJson(),
+  ///   ),
+  ///   source: SdkEventSource.stories,
+  /// );
+  /// ```
+  static VoidCallback addEventListener(
+    SdkEventListener listener, {
+    SdkEventSource? source,
+  }) => SdkEvents.add(listener, source: source);
+
+  /// Stops [listener] listening to [source] (`null` — the listening to all sources).
+  static void removeEventListener(
+    SdkEventListener listener, {
+    SdkEventSource? source,
+  }) => SdkEvents.remove(listener, source: source);
+
+  /// The SDK's events of [source] (`null` — all sources) as a broadcast stream, as
+  /// [addEventListener] gets them; they come asynchronously. Cancel the subscription
+  /// to stop.
+  static Stream<SdkEvent> events([SdkEventSource? source]) =>
+      SdkEvents.stream(source);
 
   /// Shops that are live (initialized), sorted.
   static List<String> get liveShopIds => _instance._live.keys.toList()..sort();

@@ -7,6 +7,7 @@ import '../../popups_v3/popup_v3.dart';
 import '../../popups_v3/popups_v3_api.dart';
 import '../../popups_v3/popups_v3_engine.dart';
 import 'popup_v3_design.dart';
+import 'popup_v3_edge.dart';
 import 'popup_v3_elements.dart';
 import 'popup_v3_texts.dart';
 import 'popup_v3_view.dart';
@@ -19,22 +20,59 @@ import 'popup_v3_view.dart';
 /// Окну нужен ещё и прозрачный маршрут диалога: он закрывает окно системным «назад» и
 /// не пускает касания к страницам. Рисовать окно самим маршрутом нельзя: навигатор
 /// держит чужие записи оверлея (баннеры) над записями маршрутов.
+///
+/// Боттомшит (DEV-4952) с затемнением или блокировкой показывается как окно, без них —
+/// как баннер. Тост всегда выше окна, боттомшита и баннеров, независимо от порядка
+/// показа. Боттомшит без маршрута и тост закрываются системным «назад» через
+/// [PopEntry] верхнего маршрута.
 class PopupV3Host implements PopupsV3Presenter {
-  PopupV3Host({PopupV3Texts? texts, this.platform}) : _texts = texts;
+  PopupV3Host({PopupV3Texts? texts, this.platform, this.clock})
+    : _texts = texts;
 
   final PopupV3Texts? _texts;
 
   /// Платформа ссылок (`key_ios` / `key_android`); `null` — текущая.
   final TargetPlatform? platform;
 
+  /// Часы автоскрытия тоста; `null` — системные.
+  final PopupsV3Clock? clock;
+
   /// Сколько ждать навигатор приложения на холодном старте.
   static const Duration navigatorWait = Duration(seconds: 10);
 
   static const Duration _transition = Duration(milliseconds: 220);
 
-  /// Записи открытых окон по оверлеям: баннер встаёт ниже них.
-  static final List<({OverlayState overlay, OverlayEntry entry})> _modals =
-      <({OverlayState overlay, OverlayEntry entry})>[];
+  /// Слои записей оверлея: баннер ниже окна и боттомшита, они ниже тоста.
+  static const int _bannerLevel = 0;
+  static const int _modalLevel = 1;
+  static const int _toastLevel = 2;
+
+  /// Записи показанных попапов по оверлеям, в порядке снизу вверх внутри слоя.
+  static final List<_Layer> _layers = <_Layer>[];
+
+  /// «Назад» слоёв без своего маршрута (тост, боттомшит без затемнения).
+  static final List<_BackEntry> _backs = <_BackEntry>[];
+
+  /// Вставить [entry] слоя [level] под нижнюю запись более высокого слоя.
+  static void _insert(OverlayState overlay, OverlayEntry entry, int level) {
+    _Layer? below;
+    for (final layer in _layers) {
+      if (!identical(layer.overlay, overlay) || layer.level <= level) continue;
+      if (below == null || layer.level < below.level) below = layer;
+    }
+    _layers.add((overlay: overlay, entry: entry, level: level));
+    overlay.insert(entry, below: below?.entry);
+  }
+
+  static void _forget(OverlayEntry entry) =>
+      _layers.removeWhere((layer) => identical(layer.entry, entry));
+
+  static String _barrierLabel(BuildContext context) =>
+      Localizations.of<MaterialLocalizations>(
+        context,
+        MaterialLocalizations,
+      )?.modalBarrierDismissLabel ??
+      'Dismiss';
 
   @override
   Future<PopupsV3Shown?> present(
@@ -69,18 +107,21 @@ class PopupV3Host implements PopupsV3Presenter {
     }
     final shown = PopupV3Shown._(actions);
     final texts = _texts ?? PopupV3Texts.device;
-    Widget content(Widget child) => PopupV3Scope(
+    Widget content(Widget child) => PopupV3LiveScope(
       design: design,
       actions: actions,
       texts: texts,
       onClose: shown.close,
       onDismiss: shown.dismiss,
+      clock: clock ?? PopupsV3Clock.system,
       child: Material(type: MaterialType.transparency, child: child),
     );
     final overlay = navigator.overlay;
     if (overlay == null) return null;
     if (popup.isModal) {
       _presentModal(navigator, overlay, popup, design, shown, content);
+    } else if (popup.isEdge) {
+      _presentEdge(navigator, overlay, popup, design, shown, content);
     } else {
       _presentBanner(overlay, popup, design, shown, content);
     }
@@ -100,12 +141,11 @@ class PopupV3Host implements PopupsV3Presenter {
     final dimmed = !fullscreen && dim.enabled;
     final layer = GlobalKey<_ModalLayerState>();
     late final OverlayEntry entry;
-    late final ({OverlayState overlay, OverlayEntry entry}) record;
     var removed = false;
     void remove() {
       if (removed) return;
       removed = true;
-      _modals.remove(record);
+      _forget(entry);
       try {
         entry.remove();
       } catch (_) {
@@ -114,12 +154,6 @@ class PopupV3Host implements PopupsV3Presenter {
       shown._gone();
     }
 
-    final route = _PopupV3Route(
-      barrierDismissible: false,
-      barrierColor: const Color(0x00000000),
-      transitionDuration: Duration.zero,
-      pageBuilder: (context, _, _) => const SizedBox.shrink(),
-    );
     entry = OverlayEntry(
       builder: (context) => content(
         _ModalLayer(
@@ -127,18 +161,12 @@ class PopupV3Host implements PopupsV3Presenter {
           popup: popup,
           design: design,
           barrierColor: dimmed ? dim.color : const Color(0x00000000),
-          barrierLabel:
-              Localizations.of<MaterialLocalizations>(
-                context,
-                MaterialLocalizations,
-              )?.modalBarrierDismissLabel ??
-              'Dismiss',
+          barrierLabel: _barrierLabel(context),
           onBarrierTap: dimmed ? shown.close : null,
           onRemoved: remove,
         ),
       ),
     );
-    record = (overlay: overlay, entry: entry);
     // Ушёл маршрут («назад», закрытие, навигатор) — окно уезжает и убирается.
     void hide() {
       final state = layer.currentState;
@@ -149,6 +177,23 @@ class PopupV3Host implements PopupsV3Presenter {
       }
     }
 
+    _pushWithRoute(navigator, overlay, entry, shown, hide);
+  }
+
+  /// Запись [entry] слоя окна с прозрачным маршрутом: «назад» и блокировка страниц.
+  void _pushWithRoute(
+    NavigatorState navigator,
+    OverlayState overlay,
+    OverlayEntry entry,
+    PopupV3Shown shown,
+    VoidCallback hide,
+  ) {
+    final route = _PopupV3Route(
+      barrierDismissible: false,
+      barrierColor: const Color(0x00000000),
+      transitionDuration: Duration.zero,
+      pageBuilder: (context, _, _) => const SizedBox.shrink(),
+    );
     shown._remove = () {
       final routeNavigator = route.navigator;
       if (routeNavigator == null || !route.isActive) {
@@ -159,10 +204,89 @@ class PopupV3Host implements PopupsV3Presenter {
         routeNavigator.removeRoute(route);
       }
     };
-    _modals.add(record);
-    overlay.insert(entry);
+    _insert(overlay, entry, _modalLevel);
     unawaited(navigator.push(route));
     unawaited(route.gone.then((_) => hide()));
+  }
+
+  /// Боттомшит или тост (DEV-4952).
+  void _presentEdge(
+    NavigatorState navigator,
+    OverlayState overlay,
+    PopupV3 popup,
+    PopupV3Design design,
+    PopupV3Shown shown,
+    Widget Function(Widget child) content,
+  ) {
+    final toast = popup.layout == PopupV3Layout.toast;
+    final layer = GlobalKey<PopupV3EdgeLayerState>();
+    late final OverlayEntry entry;
+    _BackEntry? back;
+    var removed = false;
+    void remove() {
+      if (removed) return;
+      removed = true;
+      _forget(entry);
+      final entryBack = back;
+      if (entryBack != null) {
+        _backs.remove(entryBack);
+        try {
+          entryBack.route.unregisterPopEntry(entryBack);
+        } catch (_) {
+          // Маршрут уже ушёл.
+        }
+      }
+      try {
+        entry.remove();
+      } catch (_) {
+        // Оверлей ушёл вместе с навигатором.
+      }
+      shown._gone();
+    }
+
+    void hide() {
+      final state = layer.currentState;
+      if (state == null) {
+        remove();
+      } else {
+        state.hide();
+      }
+    }
+
+    entry = OverlayEntry(
+      builder: (context) => content(
+        PopupV3EdgeLayer(
+          key: layer,
+          popup: popup,
+          design: design,
+          clock: clock,
+          barrierLabel: _barrierLabel(context),
+          onClose: shown.close,
+          onRemoved: remove,
+        ),
+      ),
+    );
+    // Боттомшит, который держит экран, — как окно: маршрут закрывает его «назад» и не
+    // пускает касания к страницам.
+    if (!toast && design.frame.blocksBackground) {
+      _pushWithRoute(navigator, overlay, entry, shown, hide);
+      return;
+    }
+    shown._remove = hide;
+    final level = toast ? _toastLevel : _modalLevel;
+    _insert(overlay, entry, level);
+    Route<dynamic>? top;
+    navigator.popUntil((route) {
+      top = route;
+      return true;
+    });
+    final route = top;
+    if (route is ModalRoute<dynamic>) {
+      final entryBack = _BackEntry(route, level, shown.close);
+      back = entryBack;
+      _backs.add(entryBack);
+      route.registerPopEntry(entryBack);
+    }
   }
 
   void _presentBanner(
@@ -178,6 +302,7 @@ class PopupV3Host implements PopupsV3Presenter {
     void remove() {
       if (removed) return;
       removed = true;
+      _forget(entry);
       entry.remove();
       shown._gone();
     }
@@ -202,28 +327,21 @@ class PopupV3Host implements PopupsV3Presenter {
       }
     };
     // Под открытым окном: его затемнение накрывает и баннер.
-    OverlayEntry? below;
-    for (final modal in _modals) {
-      if (identical(modal.overlay, overlay)) {
-        below = modal.entry;
-        break;
-      }
-    }
-    overlay.insert(entry, below: below);
+    _insert(overlay, entry, _bannerLevel);
   }
 
   Future<NavigatorState?> _navigator() async {
     const poll = Duration(milliseconds: 100);
     for (var waited = Duration.zero; waited < navigatorWait; waited += poll) {
-      final navigator = _rootNavigator();
+      final navigator = rootNavigator();
       if (navigator != null) return navigator;
       await Future<void>.delayed(poll);
     }
-    return _rootNavigator();
+    return rootNavigator();
   }
 
-  /// Корневой навигатор приложения — первый вниз по дереву.
-  static NavigatorState? _rootNavigator() {
+  /// Корневой навигатор приложения — первый вниз по дереву (его же берут игры).
+  static NavigatorState? rootNavigator() {
     NavigatorState? found;
     void visit(Element element) {
       if (found != null) return;
@@ -236,6 +354,33 @@ class PopupV3Host implements PopupsV3Presenter {
 
     WidgetsBinding.instance.rootElement?.visitChildElements(visit);
     return found;
+  }
+}
+
+typedef _Layer = ({OverlayState overlay, OverlayEntry entry, int level});
+
+/// «Назад» тоста или боттомшита без маршрута на верхнем маршруте [route]: держит
+/// маршрут и закрывает слой. Одно «назад» — один слой: тост раньше боттомшита, новый
+/// раньше старого.
+class _BackEntry extends PopEntry<Object?> {
+  _BackEntry(this.route, this.level, this.onBack);
+
+  final ModalRoute<dynamic> route;
+  final int level;
+  final VoidCallback onBack;
+
+  @override
+  final ValueNotifier<bool> canPopNotifier = ValueNotifier<bool>(false);
+
+  @override
+  void onPopInvokedWithResult(bool didPop, Object? result) {
+    if (didPop) return;
+    _BackEntry? front;
+    for (final back in PopupV3Host._backs) {
+      if (!identical(back.route, route)) continue;
+      if (front == null || back.level >= front.level) front = back;
+    }
+    if (identical(front, this)) onBack();
   }
 }
 

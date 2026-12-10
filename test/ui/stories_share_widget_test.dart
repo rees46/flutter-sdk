@@ -7,7 +7,6 @@ import 'package:rees46_sdk/rees46_sdk.dart';
 import 'package:rees46_sdk/src/core/native_events.dart';
 import 'package:rees46_sdk/src/pigeon/personalization_api.g.dart' as pigeon;
 import 'package:rees46_sdk/src/popups_v3/popups_v3_hooks.dart';
-import 'package:rees46_sdk/src/v3/personalization_v3.dart';
 import 'package:rees46_sdk/src/ui/widgets/stories_api_v3.dart';
 import 'package:rees46_sdk/src/ui/widgets/stories_seen_store.dart';
 
@@ -141,6 +140,15 @@ class _FakeHostApi extends pigeon.PersonalizationHostApi {
   }
 }
 
+/// Events of the player that this file does not follow: preview_click, view_time,
+/// complete, close.
+const Set<String> _playerEvents = <String>{
+  'preview_click',
+  'view_time',
+  'complete',
+  'close',
+};
+
 /// API v3 in memory: GET answers [answer], POST is an event.
 class _Server {
   _Server(this.answer);
@@ -162,8 +170,13 @@ class _Server {
       expect(uri.path, '/api/v3/storefront/stories/$_code/events');
       expect(event['shop_id'], 'shop');
       expect(event['did'], 'did-1');
-      events.add('${event['event']} ${event['story_id']}/${event['slide_id']}');
-      bodies.add(event);
+      // The player's own events (DEV-4921) are tested in stories_events_test.dart.
+      if (!_playerEvents.contains(event['event'])) {
+        events.add(
+          '${event['event']} ${event['story_id']}/${event['slide_id']}',
+        );
+        bodies.add(event);
+      }
       return (status: 200, body: '{"status":"success"}');
     }
     gets.add('${uri.path}?${uri.query}');
@@ -239,7 +252,7 @@ void main() {
   ) async {
     await bar(tester);
     expect(server.gets, <String>[
-      '/api/v3/storefront/stories/$_code?shop_id=shop&did=did-1&sid=sid-1&segment=&stream=flutter',
+      '/api/v3/storefront/stories/$_code?shop_id=shop&did=did-1&sid=sid-1&segment=&stream=flutter&campaign_types=link',
     ]);
     await open(tester, 'Products');
     expect(find.text('Product 39_0'), findsOneWidget);
@@ -262,7 +275,8 @@ void main() {
     await bar(tester);
     expect(server.gets, <String>[
       '/api/v3/storefront/stories/$_code'
-          '?shop_id=shop&did=did-1&sid=sid-1&segment=B&stream=qa&testmode=true',
+          '?shop_id=shop&did=did-1&sid=sid-1&segment=B&stream=qa&testmode=true'
+          '&campaign_types=link',
     ]);
     await open(tester, 'Media');
     expect(server.bodies.single, <String, dynamic>{
@@ -488,7 +502,7 @@ void main() {
       await tester.pumpWidget(_host(const Placeholder()));
       final context = placeholder(tester);
       expect(
-        PersonalizationStoriesV3.handleLink(
+        PersonalizationStories.handleLink(
           context,
           'https://shop.example/',
           sdk: sdk,
@@ -496,7 +510,7 @@ void main() {
         isFalse,
       );
       expect(
-        PersonalizationStoriesV3.handleLink(
+        PersonalizationStories.handleLink(
           context,
           '?r46_stories=$_code',
           sdk: sdk,
@@ -505,7 +519,7 @@ void main() {
       );
       StoriesApiV3.domain = null;
       expect(
-        PersonalizationStoriesV3.handleLink(context, link, sdk: sdk),
+        PersonalizationStories.handleLink(context, link, sdk: sdk),
         isFalse,
       );
       await tester.pump();
@@ -517,6 +531,7 @@ void main() {
       server.answer = (_) =>
           (status: 200, body: _feed(start40: 1, only: <String>['40']));
       await tester.pumpWidget(_host(const Placeholder()));
+      // The former name, PersonalizationStoriesV3.handleLink, does the same.
       expect(
         PersonalizationStoriesV3.handleLink(
           placeholder(tester),
@@ -553,7 +568,7 @@ void main() {
       await tester.pumpWidget(_host(const Placeholder()));
       final context = placeholder(tester);
       expect(
-        PersonalizationStoriesV3.handleLink(
+        PersonalizationStories.handleLink(
           context,
           link,
           sdk: sdk,
@@ -571,7 +586,7 @@ void main() {
 
       // The same link while its viewer is open: nothing new.
       expect(
-        PersonalizationStoriesV3.handleLink(context, link, sdk: sdk),
+        PersonalizationStories.handleLink(context, link, sdk: sdk),
         isTrue,
       );
       await _settle(tester);
@@ -586,7 +601,7 @@ void main() {
       );
 
       expect(
-        PersonalizationStoriesV3.handleLink(context, link, sdk: sdk),
+        PersonalizationStories.handleLink(context, link, sdk: sdk),
         isTrue,
       );
       await _settle(tester);
@@ -600,7 +615,7 @@ void main() {
       server.answer = (_) => (status: 200, body: _feed(only: <String>['39']));
       await tester.pumpWidget(_host(const Placeholder()));
       expect(
-        PersonalizationStoriesV3.handleLink(
+        PersonalizationStories.handleLink(
           placeholder(tester),
           'demoapp://demo.example/?r46_stories=$_code&r46_story=39'
           '&r46_slide=39_1',
@@ -625,7 +640,7 @@ void main() {
           (status: 200, body: _feed(start40: 1, only: <String>['40']));
       await tester.pumpWidget(_host(const Placeholder()));
       expect(
-        PersonalizationStoriesV3.handleLink(
+        PersonalizationStories.handleLink(
           placeholder(tester),
           'https://demo.example/?r46_stories=$_code&r46_story=40&r46_slide=99',
           sdk: sdk,
@@ -648,7 +663,7 @@ void main() {
       await tester.pumpWidget(_host(const Placeholder()));
       final errors = <Object>[];
       expect(
-        PersonalizationStoriesV3.handleLink(
+        PersonalizationStories.handleLink(
           placeholder(tester),
           link,
           sdk: sdk,
@@ -671,7 +686,7 @@ void main() {
       server.answer = (_) =>
           (status: 200, body: _feed(start40: 1, only: <String>['40']));
       expect(
-        PersonalizationStoriesV3.handleLink(
+        PersonalizationStories.handleLink(
           tester.element(find.byType(PersonalizationStories)),
           link,
           sdk: sdk,
@@ -682,6 +697,143 @@ void main() {
       expect(find.byType(PersonalizationStoryViewer), findsOneWidget);
       expect(find.text('Product 38'), findsOneWidget);
       expect(find.text('Product 39_0'), findsNothing);
+    });
+    testWidgets('PersonalizationStories.apiV3Domain turns the feed v3 on', (
+      tester,
+    ) async {
+      StoriesApiV3.domain = null;
+      expect(PersonalizationStories.apiV3Domain, isNull);
+      PersonalizationStories.apiV3Domain =
+          PersonalizationStories.defaultApiV3Domain;
+      expect(StoriesApiV3.domain, 'app.rees46.ru');
+      expect(PersonalizationStoriesV3.apiV3Domain, 'app.rees46.ru');
+      server.answer = (_) =>
+          (status: 200, body: _feed(start40: 1, only: <String>['40']));
+      await tester.pumpWidget(_host(const Placeholder()));
+      expect(
+        PersonalizationStories.handleLink(
+          placeholder(tester),
+          link,
+          sdk: sdk,
+          iconBuilder: _icon,
+        ),
+        isTrue,
+      );
+      await _settle(tester);
+      expect(find.text('Product 38'), findsOneWidget);
+      expect(server.hosts.toSet(), <String>{'app.rees46.ru'});
+    });
+
+    testWidgets('a cold start: waits for the shop to register', (tester) async {
+      REES46.reset();
+      addTearDown(REES46.reset);
+      REES46.debugFactory = (config) => sdk;
+      server.answer = (_) =>
+          (status: 200, body: _feed(start40: 1, only: <String>['40']));
+      await tester.pumpWidget(_host(const Placeholder()));
+      expect(
+        PersonalizationStories.handleLink(
+          placeholder(tester),
+          link,
+          shopId: 'shop',
+          iconBuilder: _icon,
+        ),
+        isTrue,
+      );
+      await _wait(tester, const Duration(milliseconds: 500));
+      expect(server.gets, isEmpty, reason: 'no shop yet');
+      REES46.initialize(REES46Config(shopId: 'shop'));
+      await _wait(tester, const Duration(milliseconds: 200));
+      await _settle(tester);
+      expect(find.text('Product 38'), findsOneWidget);
+    });
+  });
+
+  group('show', () {
+    testWidgets('an empty feed reaches onError and opens nothing', (
+      tester,
+    ) async {
+      server.answer = (_) => (status: 200, body: _feed(only: <String>[]));
+      await tester.pumpWidget(_host(const Placeholder()));
+      final errors = <Object>[];
+      await PersonalizationStories.show(
+        tester.element(find.byType(Placeholder)),
+        code: _code,
+        sdk: sdk,
+        onError: errors.add,
+      );
+      await _settle(tester);
+      expect(errors.single, isA<StateError>());
+      expect(find.byType(PersonalizationStoryViewer), findsNothing);
+      expect(server.events, isEmpty);
+    });
+
+    testWidgets('onboarding: after the last slide the block shows nothing', (
+      tester,
+    ) async {
+      // The block's rule "Story slide viewed — No": the server drops the campaign once it
+      // has the `view` of its slide. That `view` is slow to send — the next feed waits.
+      final viewed = <String>{};
+      final slow = <Completer<void>>[];
+      server.answer = (_) => (
+        status: 200,
+        body: _feed(only: viewed.contains('38') ? <String>[] : <String>['40']),
+      );
+      StoriesApiV3.send = (method, uri, body) async {
+        if (method == 'POST') {
+          final event = jsonDecode(body!) as Map<String, dynamic>;
+          if (event['event'] == 'view') {
+            final gate = Completer<void>();
+            slow.add(gate);
+            await gate.future;
+            viewed.add('${event['slide_id']}');
+          }
+        }
+        return server.send(method, uri, body);
+      };
+      await tester.pumpWidget(_host(const Placeholder()));
+      final context = tester.element(find.byType(Placeholder));
+      final errors = <Object>[];
+      unawaited(
+        PersonalizationStories.show(
+          context,
+          code: _code,
+          sdk: sdk,
+          onError: errors.add,
+        ),
+      );
+      await _settle(tester);
+      expect(find.text('Product 37'), findsOneWidget);
+      for (final gate in slow) {
+        gate.complete();
+      }
+      slow.clear();
+      await _wait(tester, const Duration(milliseconds: 1100));
+      await _settle(tester);
+      expect(find.text('Product 38'), findsOneWidget);
+      // The last slide is over: the viewer closes, its `view` is still on the way.
+      await _wait(tester, const Duration(milliseconds: 1100));
+      await _settle(tester);
+      expect(find.byType(PersonalizationStoryViewer), findsNothing);
+      expect(viewed, isNot(contains('38')));
+
+      final again = PersonalizationStories.show(
+        context,
+        code: _code,
+        sdk: sdk,
+        onError: errors.add,
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(server.gets, hasLength(1), reason: 'the feed waits for the view');
+      for (final gate in slow) {
+        gate.complete();
+      }
+      await tester.pump();
+      await again;
+      await _settle(tester);
+      expect(server.gets, hasLength(2));
+      expect(errors.single, isA<StateError>());
+      expect(find.byType(PersonalizationStoryViewer), findsNothing);
     });
   });
 }

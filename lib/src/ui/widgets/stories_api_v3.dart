@@ -1,4 +1,5 @@
 import '../../core/sdk_logs.dart';
+import '../../events/sdk_events.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -19,7 +20,26 @@ enum StoriesV3Event {
   view('view'),
   click('click'),
   share('share'),
-  sharedOpen('shared_open');
+  sharedOpen('shared_open'),
+
+  /// Кампанию открыли из ленты или программно (не по ссылке).
+  previewClick('preview_click'),
+
+  /// Досмотрен последний слайд кампании.
+  complete('complete'),
+
+  /// Закрыт плеер.
+  close('close'),
+
+  /// Ушли со слайда: `duration` (мс) и `progress` (%).
+  viewTime('view_time'),
+  like('like'),
+  dislike('dislike'),
+
+  /// Реакция снята.
+  unlike('unlike'),
+  favorite('favorite'),
+  unfavorite('unfavorite');
 
   const StoriesV3Event(this.wire);
 
@@ -46,12 +66,16 @@ typedef StoriesV3Send =
 
 /// Ошибка API v3: HTTP не 2xx, не JSON или `status` не `success`.
 class StoriesV3Exception implements Exception {
-  StoriesV3Exception(this.message, {this.status});
+  StoriesV3Exception(this.message, {this.status, this.payload});
 
   final String message;
 
   /// Код HTTP ответа; `null` — ошибка не в коде (не JSON, `status: fail`).
   final int? status;
+
+  /// `payload` ответа с ошибкой, если сервер его прислал (`409` ответа виджета — прежний
+  /// ответ); нет — `null`.
+  final Map<String, dynamic>? payload;
 
   @override
   String toString() => 'StoriesV3Exception: $message';
@@ -60,8 +84,8 @@ class StoriesV3Exception implements Exception {
 /// Сторис V2 на API v3 — из Dart, без нативного SDK: `dart:io` и `did` через мост.
 ///
 /// Включается хостом: своим у `PersonalizationStoriesV3` над блоком, `show` или
-/// просмотром или у `PersonalizationStoriesV3.handleLink` (их `apiV3Domain`), без него —
-/// глобальным [domain] (`PersonalizationStoriesV3.apiV3Domain`); см. [host]. Нет
+/// просмотром или у `PersonalizationStories.handleLink` (их `apiV3Domain`), без него —
+/// глобальным [domain] (`PersonalizationStories.apiV3Domain`); см. [host]. Нет
 /// хоста — лента и события идут по-старому, через мост (`stories/{code}`,
 /// `track/stories`). Есть — все запросы V2 этого блока идут на `https://{host}`:
 /// - лента — `GET /api/v3/storefront/stories/{code}`;
@@ -164,9 +188,11 @@ abstract final class StoriesApiV3 {
     final ok = response.status >= 200 && response.status < 300;
     if (!ok) {
       final message = json is Map ? json['message'] : null;
+      final payload = json is Map ? json['payload'] : null;
       throw StoriesV3Exception(
         'HTTP ${response.status}: ${message ?? _short(response)}',
         status: response.status,
+        payload: payload is Map ? Map<String, dynamic>.from(payload) : null,
       );
     }
     if (json is! Map) {
@@ -264,8 +290,100 @@ abstract final class StoriesApiV3 {
         if (id.testMode) 'testmode': 'true',
       };
 
-  /// Лента блока [code] с хоста [host].
+  /// Сколько лента ждёт отправки событий своего блока ([feed]).
+  static const Duration pendingEventsWait = Duration(seconds: 3);
+
+  /// События, которые ещё отправляются, по блоку (`{host}/{code}`).
+  static final Map<String, Set<Future<void>>> _pending =
+      <String, Set<Future<void>>>{};
+
+  /// Лента блока [code] с хоста [host]. Сначала — не дольше [pendingEventsWait] — ждёт
+  /// событий этого блока, которые ещё отправляются: правила блока («Просмотрен слайд
+  /// сторис») считаются по ним, и `show` сразу после досмотра не должен получить ленту
+  /// без учёта последнего `view`.
   static Future<StoriesBlock> feed(
+    PersonalizationSdk sdk,
+    String host,
+    String code,
+  ) async {
+    final pending = _pending['$host/$code'];
+    if (pending != null && pending.isNotEmpty) {
+      try {
+        await Future.wait(pending.toList()).timeout(pendingEventsWait);
+      } on TimeoutException {
+        // Сеть не ответила — лента не ждёт дольше.
+      }
+    }
+    final id = await identity(sdk);
+    final response = await send(
+      'GET',
+      uri(
+        host,
+        <String>[code],
+        <String, String>{...identityQuery(id), ...linkCampaignsQuery},
+      ),
+      null,
+    );
+    return parseResponse(response);
+  }
+
+  /// Ответ на виджет [widgetId] (`uniqid`) слайда [slideId] кампании [storyId] блока
+  /// [code]: `POST /api/v3/storefront/stories/{code}/widget_answers` с [optionIds] /
+  /// [value] / [text] — что нужно виду. `409` с прежним ответом в `payload` (менять его
+  /// нельзя) — [StoryWidgetReply.previous]; остальные ошибки — исключение
+  /// ([StoriesV3Exception]: `409` без ответа — блок остановлен, `400`, `404`, сеть).
+  static Future<StoryWidgetReply> answerWidget(
+    PersonalizationSdk sdk,
+    String host, {
+    required String code,
+    required String storyId,
+    required String slideId,
+    required String widgetId,
+    List<String>? optionIds,
+    num? value,
+    String? text,
+  }) async {
+    final id = await identity(sdk);
+    try {
+      final json = await post(
+        host,
+        <String>['storefront', 'stories', code, 'widget_answers'],
+        <String, Object?>{
+          ...identityQuery(id),
+          if (id.testMode) 'testmode': true,
+          'story_id': storyId,
+          'slide_id': slideId,
+          'widget_id': widgetId,
+          'option_ids': ?optionIds,
+          'value': ?value,
+          'text': ?text,
+        },
+      );
+      final payload = json['payload'];
+      return StoryWidgetReply.fromPayload(
+        payload is Map
+            ? Map<String, dynamic>.from(payload)
+            : const <String, dynamic>{},
+      );
+    } on StoriesV3Exception catch (error) {
+      final payload = error.payload;
+      if (error.status == 409 && payload != null && payload['answer'] is Map) {
+        return StoryWidgetReply.fromPayload(payload, previous: true);
+      }
+      rethrow;
+    }
+  }
+
+  /// Параметр ленты: SDK умеет кампании-ссылки (`type: link`, без слайдов); без него
+  /// сервер их не отдаёт.
+  static const Map<String, String> linkCampaignsQuery = <String, String>{
+    'campaign_types': 'link',
+  };
+
+  /// Папка «Сохранённые» блока [code] (`GET /api/v3/storefront/stories/{code}/saved`):
+  /// сохранённые посетителем кампании в формате ленты, последние сохранённые первыми; те
+  /// же параметры, что у ленты.
+  static Future<StoriesBlock> saved(
     PersonalizationSdk sdk,
     String host,
     String code,
@@ -273,7 +391,7 @@ abstract final class StoriesApiV3 {
     final id = await identity(sdk);
     final response = await send(
       'GET',
-      uri(host, <String>[code], identityQuery(id)),
+      uri(host, <String>[code, 'saved'], identityQuery(id)),
       null,
     );
     return parseResponse(response);
@@ -312,8 +430,38 @@ abstract final class StoriesApiV3 {
     required StoriesV3Event event,
     required String storyId,
     required String slideId,
+    Map<String, Object> fields = const <String, Object>{},
+  }) {
+    if (code.isEmpty || storyId.isEmpty || slideId.isEmpty) {
+      return Future<void>.value();
+    }
+    final key = '$host/$code';
+    final sent = _track(
+      sdk,
+      host,
+      code: code,
+      event: event,
+      storyId: storyId,
+      slideId: slideId,
+      fields: fields,
+    );
+    (_pending[key] ??= <Future<void>>{}).add(sent);
+    return sent.whenComplete(() {
+      final pending = _pending[key];
+      pending?.remove(sent);
+      if (pending != null && pending.isEmpty) _pending.remove(key);
+    });
+  }
+
+  static Future<void> _track(
+    PersonalizationSdk sdk,
+    String host, {
+    required String code,
+    required StoriesV3Event event,
+    required String storyId,
+    required String slideId,
+    required Map<String, Object> fields,
   }) async {
-    if (code.isEmpty || storyId.isEmpty || slideId.isEmpty) return;
     if (event == StoriesV3Event.view || event == StoriesV3Event.click) {
       sdk.tracking.setSource(
         TrackingSource(type: TrackingSourceType.stories, code: code),
@@ -325,7 +473,13 @@ abstract final class StoriesApiV3 {
         'POST',
         uri(host, <String>[code, 'events'], const <String, String>{}),
         jsonEncode(
-          eventBody(id, event: event, storyId: storyId, slideId: slideId),
+          eventBody(
+            id,
+            event: event,
+            storyId: storyId,
+            slideId: slideId,
+            fields: fields,
+          ),
         ),
       );
       if (response.status < 200 || response.status >= 300) {
@@ -348,12 +502,13 @@ abstract final class StoriesApiV3 {
 
   /// Тело события: кто спрашивает ([identityQuery], `testmode` — `true`), событие, id
   /// кампании — числом, если он числовой, как в ленте; id слайда — всегда строкой
-  /// (`12_0` тоже).
+  /// (`12_0` тоже); [fields] — поля события (`duration` и `progress` у `view_time`).
   static Map<String, Object> eventBody(
     StoriesV3Identity id, {
     required StoriesV3Event event,
     required String storyId,
     required String slideId,
+    Map<String, Object> fields = const <String, Object>{},
   }) {
     final number = int.tryParse(storyId);
     return <String, Object>{
@@ -366,7 +521,40 @@ abstract final class StoriesApiV3 {
       'event': event.wire,
       'story_id': number != null && '$number' == storyId ? number : storyId,
       'slide_id': slideId,
+      ...fields,
     };
+  }
+
+  /// Событие [event] слайда [slideId] кампании [storyId] блока [code], как `trackV3`
+  /// веба: слушателям событий SDK — всегда (с [fields] в `params`), на сервер — только с
+  /// хостом API v3 [host] и [sdk]. Завершается, когда событие ушло (или не ушло).
+  static Future<void> report(
+    PersonalizationSdk? sdk,
+    String? host, {
+    required String code,
+    required StoriesV3Event event,
+    required String storyId,
+    required String slideId,
+    Map<String, Object> fields = const <String, Object>{},
+  }) {
+    emitSdkEvent(
+      source: SdkEventSource.stories,
+      type: storiesEventType(event.wire),
+      blockId: code,
+      campaignId: storyId,
+      slideId: slideId,
+      params: fields,
+    );
+    if (sdk == null || host == null) return Future<void>.value();
+    return track(
+      sdk,
+      host,
+      code: code,
+      event: event,
+      storyId: storyId,
+      slideId: slideId,
+      fields: fields,
+    );
   }
 
   /// Ответ GET: `{"status":"success","payload":{id, settings, stories}}` — `payload` тем

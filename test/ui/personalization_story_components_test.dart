@@ -382,7 +382,7 @@ void main() {
         ),
       ),
     );
-    expect(find.byType(PersonalizationFavoritesBadge), findsOneWidget);
+    expect(find.byType(PersonalizationPinnedBadge), findsOneWidget);
     expect(find.text('Pinned'), findsOneWidget);
     expect(
       tester.getSize(find.byType(PersonalizationStoryPreview)),
@@ -399,7 +399,7 @@ void main() {
         ),
       ),
     );
-    expect(find.byType(PersonalizationFavoritesBadge), findsNothing);
+    expect(find.byType(PersonalizationPinnedBadge), findsNothing);
     expect(
       tester.getSize(find.byType(PersonalizationStoryPreview)),
       const Size(88, 88 + 8 + 16),

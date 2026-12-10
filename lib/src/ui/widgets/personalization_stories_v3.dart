@@ -4,7 +4,8 @@ part of 'personalization_stories.dart';
 /// [PersonalizationStories.show] с контекстом под ним и просмотры
 /// [PersonalizationStoryViewer] под ним.
 ///
-/// Не публичный API: только шлюз v3 (`src/v3/personalization_v3.dart`).
+/// Для всего приложения хватает глобального [PersonalizationStories.apiV3Domain]; этот
+/// виджет — свой хост, тексты и «Поделиться» для поддерева.
 ///
 /// API v3 — свой хост ([ownApiV3Domain], параметр `apiV3Domain`), без него глобальный
 /// [apiV3Domain]: лента, кампания по ссылке и события — на v3, у слайдов со ссылкой кнопка
@@ -75,7 +76,7 @@ class PersonalizationStoriesV3 extends StatelessWidget {
   /// Поддерево в режиме v3.
   final Widget child;
 
-  /// Глобальный хост API v3 сторис V2 без схемы, как `REES46Config.apiDomain`, например
+  /// То же, что [PersonalizationStories.apiV3Domain]. Глобальный хост API v3 сторис V2 без схемы, как `REES46Config.apiDomain`, например
   /// `app.rees46.ru`, — для блоков, `show` и [handleLink] без своего хоста. `null` (по
   /// умолчанию) — у них всё по-старому: лента `stories/{code}` и трекинг `track/stories`
   /// через нативный SDK. Задан — их запросы V2 идут на `https://{apiV3Domain}`: лента и
@@ -100,22 +101,8 @@ class PersonalizationStoriesV3 extends StatelessWidget {
     child: child,
   );
 
-  /// Открыть сторис по ссылке «Поделиться» [url]:
-  /// `https://<сайт>/<путь>?r46_stories=<code>&r46_story=<id>[&r46_slide=<id>]`.
-  ///
-  /// `false` — не ссылка сторис или API v3 выключен (нет ни `apiV3Domain`, ни
-  /// глобального [apiV3Domain]): ничего не делает. `true` — дальше асинхронно: дождаться
-  /// SDK (как [PersonalizationStories.show]), загрузить кампанию ссылки (`/story/{id}`
-  /// API v3), закрыть открытый просмотр V2 и открыть свой — с первой сторис ответа.
-  /// Слайд ссылки (`r46_slide`), если он есть в ответе, иначе `start_position`, — только
-  /// слайд её первого открытия: дальше она открывается, как любая сторис API v3, — где
-  /// остановились; показать с него нечего — она досмотрена и открывается следующая, а
-  /// пустой просмотр не открывается. Один раз — событие `shared_open` со слайдом, с
-  /// которого её открыли (досмотрена сразу — с первым). Ошибка, 404, пустой ответ или
-  /// дольше 15 с — [onError], ничего не показывается, событий нет. Та же ссылка, пока
-  /// прежняя грузится или её просмотр открыт, — ничего, но `true`. Тексты, колбэки и
-  /// [controller] — как у [PersonalizationStories.show], остальное — как у
-  /// [PersonalizationStoriesV3].
+  /// Открыть сторис по ссылке «Поделиться» [url] — то же, что
+  /// [PersonalizationStories.handleLink], прежнее имя.
   static bool handleLink(
     BuildContext context,
     String url, {
@@ -136,6 +123,9 @@ class PersonalizationStoriesV3 extends StatelessWidget {
     String shareLabel = 'Share',
     String soundOnLabel = 'Sound on',
     String soundOffLabel = 'Sound off',
+    String likeLabel = 'Like',
+    String dislikeLabel = 'Dislike',
+    String saveLabel = 'Save',
     PersonalizationStoryImageProvider? imageProvider,
     Widget Function(
       BuildContext context,
@@ -150,58 +140,36 @@ class PersonalizationStoriesV3 extends StatelessWidget {
     String pollSubmitText = 'Send',
     String pollErrorText = 'Failed to send the answer. Please try again',
     String? apiV3Domain,
-  }) {
-    final link = parseStoriesShareLink(url);
-    if (link == null) return false;
-    // Хост — сейчас: дальше ссылка идёт на него, даже если глобальный поменяют.
-    final host = StoriesApiV3.host(apiV3Domain);
-    if (host == null) {
-      debugPrint('PersonalizationStoriesV3.handleLink: links need apiV3Domain');
-      return false;
-    }
-    if (_linkBusy(link.key)) return true;
-    _openLinks[link.key] = null;
-    // Носитель текстов и колбэков для просмотра, как у show; в дерево не вставляется.
-    final config = PersonalizationStories(
-      code: link.code,
-      onLinkClick: onLinkClick,
-      onProductClick: onProductClick,
-      onPromoCopied: onPromoCopied,
-      promoCopiedText: promoCopiedText,
-      promoCaption: promoCaption,
-      productButtonText: productButtonText,
-      showProductsText: showProductsText,
-      hideProductsText: hideProductsText,
-      retryText: retryText,
-      closeLabel: closeLabel,
-      soundOnLabel: soundOnLabel,
-      soundOffLabel: soundOffLabel,
-      imageProvider: imageProvider,
-      iconBuilder: iconBuilder,
-    );
-    final v3 = StoriesV3Options(
-      apiV3Domain: host,
-      shareLabel: shareLabel,
-      shareUrlTransform: shareUrlTransform,
-      pollsTransport: pollsTransport,
-      pollTexts: StoryPollTexts(
-        reanswer: pollReanswerText,
-        error: pollErrorText,
-        submit: pollSubmitText,
-      ),
-    );
-    unawaited(
-      _openLink(
-        context,
-        link,
-        config: config,
-        v3: v3,
-        sdk: sdk,
-        shopId: shopId,
-        controller: controller,
-        onError: onError,
-      ).whenComplete(() => _openLinks.remove(link.key)),
-    );
-    return true;
-  }
+  }) => PersonalizationStories.handleLink(
+    context,
+    url,
+    sdk: sdk,
+    shopId: shopId,
+    controller: controller,
+    onLinkClick: onLinkClick,
+    onProductClick: onProductClick,
+    onPromoCopied: onPromoCopied,
+    onError: onError,
+    promoCopiedText: promoCopiedText,
+    promoCaption: promoCaption,
+    productButtonText: productButtonText,
+    showProductsText: showProductsText,
+    hideProductsText: hideProductsText,
+    retryText: retryText,
+    closeLabel: closeLabel,
+    shareLabel: shareLabel,
+    soundOnLabel: soundOnLabel,
+    soundOffLabel: soundOffLabel,
+    likeLabel: likeLabel,
+    dislikeLabel: dislikeLabel,
+    saveLabel: saveLabel,
+    imageProvider: imageProvider,
+    iconBuilder: iconBuilder,
+    shareUrlTransform: shareUrlTransform,
+    pollsTransport: pollsTransport,
+    pollReanswerText: pollReanswerText,
+    pollSubmitText: pollSubmitText,
+    pollErrorText: pollErrorText,
+    apiV3Domain: apiV3Domain,
+  );
 }

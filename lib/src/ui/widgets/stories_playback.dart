@@ -29,6 +29,9 @@ enum StoriesPauseReason {
   /// Снимается и при заходе на другой слайд — не залипает.
   poll,
 
+  /// Поверх просмотра открыта игра кнопки слайда (DEV-4968).
+  game,
+
   /// Медиа слайда ещё грузится.
   loading,
 
@@ -103,6 +106,8 @@ abstract final class StoriesServerProgress {
   /// конца ленты — `null`, просмотр закрывается (или не открывается).
   static int? open(List<Story> stories, int index) {
     for (var i = index < 0 ? 0 : index; i < stories.length; i++) {
+      // Кампания без слайдов (ссылка) плеером не открывается и не досматривается.
+      if (stories[i].slides.isEmpty) continue;
       if (openingSlideOf(stories[i]) != null) return i;
       leftForward(stories[i], finished: true);
     }
@@ -363,6 +368,11 @@ class StoriesPlayback {
     return StoriesStep.slide;
   }
 
+  /// Текущий слайд — последний показываемый своей сторис: вперёд с него — досмотр
+  /// кампании (`complete`).
+  bool get atLastSlide =>
+      _entered && !isEmpty && _nearest(story, _slide + 1, 1) == null;
+
   /// Вперёд: следующий слайд, следующая сторис или закрыть. Новая лента: следующая
   /// сторис — та, что откроется ([StoriesServerProgress.open]); нет такой — закрыть.
   StoriesStep next() {
@@ -372,6 +382,8 @@ class StoriesPlayback {
       _enter();
       return StoriesStep.slide;
     }
+    // Досмотрели — путь по виджетам с начала.
+    _jumps.remove(story);
     if (serverStart) {
       StoriesServerProgress.leftForward(story, finished: true);
       final following = StoriesServerProgress.open(stories, _story + 1);
@@ -391,6 +403,13 @@ class StoriesPlayback {
   /// первой сторис, как веб, закрывает просмотр.
   StoriesStep previous() {
     if (!_entered || _sheet || _turnTarget != null) return StoriesStep.none;
+    // После перехода виджета «назад» возвращает на слайд виджета.
+    final jumps = _jumps[story];
+    if (jumps != null && jumps.isNotEmpty && jumps.last.to == _slide) {
+      _slide = jumps.removeLast().from;
+      _enter();
+      return StoriesStep.slide;
+    }
     if (_nearest(story, _slide - 1, -1) case final before?) {
       _slide = before;
       _enter();
@@ -404,6 +423,33 @@ class StoriesPlayback {
     _elapsed = Duration.zero;
     return StoriesStep.restart;
   }
+
+  /// Переходы виджетов (`goto_slide_id`) по сторис: откуда и куда, по порядку. Живут,
+  /// пока открыт просмотр; досмотр сторис их сбрасывает.
+  final Map<Story, List<({int from, int to})>> _jumps =
+      <Story, List<({int from, int to})>>{};
+
+  /// Открыть слайд [slideId] текущей сторис — переход варианта виджета (DEV-4962), как
+  /// `goToSlide` веба: перешагнутые слайды в прогрессе остаются пустыми ([skippedOf]),
+  /// «назад» возвращает на слайд виджета. Нет такого слайда, он уже на экране, раскрыта
+  /// шторка или идёт листание — [StoriesStep.none].
+  StoriesStep goToSlide(String slideId) {
+    if (!_entered || isEmpty || _sheet || _turnTarget != null) {
+      return StoriesStep.none;
+    }
+    final index = story.slides.indexWhere((slide) => slide.id == slideId);
+    if (index < 0 || index == _slide) return StoriesStep.none;
+    (_jumps[story] ??= <({int from, int to})>[]).add((from: _slide, to: index));
+    _slide = index;
+    _enter();
+    return StoriesStep.slide;
+  }
+
+  /// Слайды [story], которые перешагнули переходы виджетов: в прогрессе они пустые.
+  Set<int> skippedOf(Story story) => <int>{
+    for (final jump in _jumps[story] ?? const <({int from, int to})>[])
+      for (var i = jump.from + 1; i < jump.to; i++) i,
+  };
 
   /// Перелистнуть на сторис [index] программно (по id из хоста). Та же — `none`. Новая
   /// лента открывает её по общим правилам: не открыть — следующую
@@ -594,5 +640,85 @@ class StoriesTimer {
       cancel();
       _onFire();
     });
+  }
+}
+
+/// Время на слайде для события `view_time`, как `ViewTimer` веба: сколько слайд был на
+/// экране (`duration`, мс, 0…[maxDuration]) и сколько его показано (`progress`, 0–100).
+/// Считается один слайд: начало следующего отправляет прежний. Приложение ушло в фон —
+/// слайд отправляется сразу ([suspend]), после возврата считается заново ([resume]).
+class StoriesViewTimer {
+  /// [send] получает слайд, мс на экране и процент показа.
+  StoriesViewTimer(this._send, {Duration Function()? now})
+    : _now = now ?? clock;
+
+  /// Дольше сервер не принимает (вкладку бросили открытой).
+  static const int maxDuration = 3600000;
+
+  /// Монотонные часы по умолчанию. Тесты подменяют.
+  static Duration Function() clock = _monotonic;
+
+  static final Stopwatch _stopwatch = Stopwatch()..start();
+  static Duration _monotonic() => _stopwatch.elapsed;
+
+  final void Function(Story story, StorySlide slide, int duration, int progress)
+  _send;
+  final Duration Function() _now;
+
+  ({Story story, StorySlide slide, double Function() progress, Duration at})?
+  _current;
+  ({Story story, StorySlide slide, double Function() progress})? _suspended;
+
+  /// Считается слайд.
+  bool get running => _current != null;
+
+  /// Начать отсчёт слайда [slide] сторис [story]; [progress] — доля показа сейчас, 0…1.
+  /// Прежний слайд отправляется.
+  void start(Story story, StorySlide slide, double Function() progress) {
+    finish();
+    _suspended = null;
+    _current = (story: story, slide: slide, progress: progress, at: _now());
+  }
+
+  /// Отправить слайд и перестать считать.
+  void finish() {
+    final current = _current;
+    if (current == null) return;
+    _current = null;
+    final ms = (_now() - current.at).inMilliseconds.clamp(0, maxDuration);
+    final shown = current.progress();
+    final percent = shown.isFinite ? (shown * 100).round().clamp(0, 100) : 0;
+    _send(current.story, current.slide, ms, percent);
+  }
+
+  /// Плеер закрыт: до следующего слайда ничего не считается.
+  void stop() {
+    finish();
+    _suspended = null;
+  }
+
+  /// Приложение ушло в фон: слайд отправляется и считается заново после [resume].
+  void suspend() {
+    final current = _current;
+    if (current == null) return;
+    finish();
+    _suspended = (
+      story: current.story,
+      slide: current.slide,
+      progress: current.progress,
+    );
+  }
+
+  /// Приложение снова на экране.
+  void resume() {
+    final suspended = _suspended;
+    if (suspended == null) return;
+    _suspended = null;
+    _current = (
+      story: suspended.story,
+      slide: suspended.slide,
+      progress: suspended.progress,
+      at: _now(),
+    );
   }
 }

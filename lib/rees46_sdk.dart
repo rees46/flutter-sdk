@@ -4,6 +4,8 @@ export 'src/multi_instance/rees46.dart';
 export 'src/multi_instance/rees46_config.dart';
 export 'src/multi_instance/push_event.dart';
 export 'src/multi_instance/sdk_exceptions.dart';
+export 'src/events/sdk_events.dart'
+    show SdkEvent, SdkEventSource, SdkEventListener;
 export 'src/core/sdk_logs.dart' show LogLevel, SdkLogMessage;
 export 'src/errors/sdk_error.dart' hide sdkCall;
 export 'src/popups/in_app_popup.dart';
@@ -60,3 +62,5 @@ export 'src/models/values.dart'
         reviewStateFromWire;
 // The UI kit: tokens, the theme, components and the widgets with SDK data.
 export 'src/ui/personalization_ui.dart';
+// Stories over API v3 (the feed, links, "Share", polls) and popups of the new builder.
+export 'src/v3/personalization_v3.dart';

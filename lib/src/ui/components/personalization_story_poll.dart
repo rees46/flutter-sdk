@@ -20,6 +20,8 @@ import '../personalization_typography.dart';
 import '../widgets/stories_poll.dart';
 import '../widgets/stories_polls_api.dart';
 
+part 'personalization_story_widget.dart';
+
 /// Значения карточки опроса: матовая светлая карточка, текст по левому краю, варианты
 /// с буквами, шкала — дорожкой. Карточка светлая и в тёмной теме: текст — тёмные токены
 /// кита (`textDark*`), акцент — цвет выбора опроса. Дизайнер меняет их здесь разом; где
@@ -332,79 +334,93 @@ class _PersonalizationStoryPollState extends State<PersonalizationStoryPoll>
           _Poll.noteGap,
         ),
     ];
-    final radius = BorderRadius.circular(_Poll.radius);
-    // Матовая: размытие слайда под карточкой и светлая подложка. Прозрачность отправки —
-    // у подложки с содержимым: размытию нужен слайд, а не пустой слой.
-    final card = ClipRRect(
-      borderRadius: radius,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: _Poll.blur, sigmaY: _Poll.blur),
-        child: Opacity(
-          opacity: poll.sending ? _Poll.sendingOpacity : 1,
-          child: DecoratedBox(
-            position: DecorationPosition.foreground,
-            decoration: BoxDecoration(
-              border: Border.all(
-                color: _Poll.cardBorder,
-                width: _Poll.cardBorderWidth,
-              ),
-              borderRadius: radius,
+    return _pollShell(
+      rows: rows,
+      sending: poll.sending,
+      onDown: _down,
+      onUp: _up,
+    );
+  }
+}
+
+/// Карточка опроса или виджета: матовая, строки [rows] с зазором перед каждой; касания —
+/// [onDown] / [onUp], свайпы с неё забирает она сама.
+Widget _pollShell({
+  required List<(Widget, double)> rows,
+  required bool sending,
+  required PointerDownEventListener onDown,
+  required void Function(PointerEvent event) onUp,
+}) {
+  final radius = BorderRadius.circular(_Poll.radius);
+  // Матовая: размытие слайда под карточкой и светлая подложка. Прозрачность отправки —
+  // у подложки с содержимым: размытию нужен слайд, а не пустой слой.
+  final card = ClipRRect(
+    borderRadius: radius,
+    child: BackdropFilter(
+      filter: ImageFilter.blur(sigmaX: _Poll.blur, sigmaY: _Poll.blur),
+      child: Opacity(
+        opacity: sending ? _Poll.sendingOpacity : 1,
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            border: Border.all(
+              color: _Poll.cardBorder,
+              width: _Poll.cardBorderWidth,
             ),
-            child: ColoredBox(
-              color: _Poll.card,
-              // Не влезает между шапкой и кнопками — прокрутка внутри, без
-              // перелистывания.
-              child: SingleChildScrollView(
-                physics: const ClampingScrollPhysics(),
-                padding: const EdgeInsets.all(_Poll.padding),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    for (final (index, (row, gap)) in rows.indexed) ...<Widget>[
-                      if (index > 0) SizedBox(height: gap),
-                      row,
-                    ],
+            borderRadius: radius,
+          ),
+          child: ColoredBox(
+            color: _Poll.card,
+            // Не влезает между шапкой и кнопками — прокрутка внутри, без
+            // перелистывания.
+            child: SingleChildScrollView(
+              physics: const ClampingScrollPhysics(),
+              padding: const EdgeInsets.all(_Poll.padding),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  for (final (index, (row, gap)) in rows.indexed) ...<Widget>[
+                    if (index > 0) SizedBox(height: gap),
+                    row,
                   ],
-                ),
+                ],
               ),
             ),
           ),
         ),
       ),
-    );
-    return Listener(
+    ),
+  );
+  return Listener(
+    behavior: HitTestBehavior.opaque,
+    onPointerDown: onDown,
+    onPointerUp: onUp,
+    onPointerCancel: onUp,
+    // Свайпы, начатые на карточке, — её: просмотр не листается и не закрывается.
+    child: RawGestureDetector(
       behavior: HitTestBehavior.opaque,
-      onPointerDown: _down,
-      onPointerUp: _up,
-      onPointerCancel: _up,
-      // Свайпы, начатые на карточке, — её: просмотр не листается и не закрывается.
-      child: RawGestureDetector(
-        behavior: HitTestBehavior.opaque,
-        gestures: <Type, GestureRecognizerFactory>{
-          VerticalDragGestureRecognizer:
-              GestureRecognizerFactoryWithHandlers<
-                VerticalDragGestureRecognizer
-              >(
-                VerticalDragGestureRecognizer.new,
-                (recognizer) => recognizer.onStart = (_) {},
-              ),
-          HorizontalDragGestureRecognizer:
-              GestureRecognizerFactoryWithHandlers<
-                HorizontalDragGestureRecognizer
-              >(
-                HorizontalDragGestureRecognizer.new,
-                (recognizer) => recognizer.onStart = (_) {},
-              ),
-        },
-        child: Semantics(
-          container: true,
-          // TextField требует предка Material; прозрачный ничего не рисует.
-          child: Material(type: MaterialType.transparency, child: card),
-        ),
+      gestures: <Type, GestureRecognizerFactory>{
+        VerticalDragGestureRecognizer:
+            GestureRecognizerFactoryWithHandlers<VerticalDragGestureRecognizer>(
+              VerticalDragGestureRecognizer.new,
+              (recognizer) => recognizer.onStart = (_) {},
+            ),
+        HorizontalDragGestureRecognizer:
+            GestureRecognizerFactoryWithHandlers<
+              HorizontalDragGestureRecognizer
+            >(
+              HorizontalDragGestureRecognizer.new,
+              (recognizer) => recognizer.onStart = (_) {},
+            ),
+      },
+      child: Semantics(
+        container: true,
+        // TextField требует предка Material; прозрачный ничего не рисует.
+        child: Material(type: MaterialType.transparency, child: card),
       ),
-    );
-  }
+    ),
+  );
 }
 
 /// Содержимое карточки по виду и состоянию: строки и зазор перед каждой.
@@ -766,6 +782,7 @@ class _Tap extends StatelessWidget {
 /// нуля), у моего ответа — акцента.
 class _OptionRow extends StatelessWidget {
   const _OptionRow({
+    super.key,
     required this.theme,
     required this.letter,
     required this.label,

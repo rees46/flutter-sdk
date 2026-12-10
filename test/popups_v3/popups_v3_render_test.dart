@@ -9,6 +9,7 @@ import 'package:rees46_sdk/src/personalization_sdk.dart';
 import 'package:rees46_sdk/src/pigeon/personalization_api.g.dart' as pigeon;
 import 'package:rees46_sdk/src/popups_v3/popup_v3.dart';
 import 'package:rees46_sdk/src/popups_v3/popups_v3_api.dart';
+import 'package:rees46_sdk/src/popups_v3/popup_v3_wheel.dart';
 import 'package:rees46_sdk/src/popups_v3/popups_v3_engine.dart';
 import 'package:rees46_sdk/src/ui/components/personalization_checkbox.dart';
 import 'package:rees46_sdk/src/ui/components/personalization_product.dart';
@@ -53,6 +54,15 @@ class RecordingActions implements PopupV3Actions {
     return hostOpensLinks;
   }
 
+  /// Что ответит [openGame]: игра открывается.
+  bool gamesAvailable = true;
+
+  @override
+  bool openGame(String code) {
+    calls.add('game $code');
+    return gamesAvailable;
+  }
+
   /// Что ответит [openProduct]: товар открыл хост.
   bool hostOpensProducts = false;
 
@@ -88,6 +98,21 @@ class RecordingActions implements PopupV3Actions {
     required int rate,
     String? comment,
   }) => _call('review $kind "$code" $rate "${comment ?? ''}"');
+
+  @override
+  final ValueNotifier<Map<String, String>> runtime =
+      ValueNotifier<Map<String, String>>(const <String, String>{});
+
+  @override
+  PopupV3Wheel wheel(String elementId, PopupV3WheelConfig config) =>
+      PopupV3Wheel(
+        config: config,
+        spin: () async =>
+            const PopupV3WheelReply.failed(PopupV3WheelFailure.error),
+      );
+
+  @override
+  void dispose() => calls.add('dispose');
 }
 
 /// Мост, который отвечает на рекомендации живым ответом из test/fixtures без картинок
@@ -385,6 +410,40 @@ void main() {
     await tester.tap(find.text('Подробнее'));
     expect(pumped.actions.links, hasLength(1));
     expect(pumped.actions.events, <String>['click', 'click', 'click']);
+  });
+
+  testWidgets('the game button: click, the game, the popup closes', (
+    tester,
+  ) async {
+    Map<String, Object?> game([Map<String, Object?> extra = const {}]) =>
+        _single('button', <String, Object?>{
+          'buttonText': 'Играть',
+          'buttonAction': 'game',
+          'gameCode': 'wheel',
+          'linkHref': 'https://demo.rees46.ru/fallback',
+          ...extra,
+        });
+    var pumped = await _pump(tester, game());
+    await tester.tap(find.text('Играть'));
+    expect(pumped.actions.events, <String>['click']);
+    expect(pumped.actions.calls, <String>['game wheel']);
+    expect(pumped.closes, <String>['close']);
+    expect(pumped.actions.links, isEmpty);
+
+    // No games: the fallback link of the button.
+    final actions = RecordingActions()..gamesAvailable = false;
+    pumped = await _pump(tester, game(), actions: actions);
+    await tester.tap(find.text('Играть'));
+    expect(actions.calls, <String>['game wheel']);
+    expect(actions.links, <String>['https://demo.rees46.ru/fallback']);
+    expect(pumped.closes, isEmpty);
+
+    // A game button without a code is a link.
+    pumped = await _pump(tester, game(<String, Object?>{'gameCode': ' '}));
+    await tester.tap(find.text('Играть'));
+    expect(pumped.actions.calls, isEmpty);
+    expect(pumped.actions.links, <String>['https://demo.rees46.ru/fallback']);
+    expect(_parse(game()).elements.single.buttonAction, 'game');
   });
 
   testWidgets('the close element: × by default, images and SVG as a cross', (
@@ -915,14 +974,17 @@ void main() {
           await tester.pumpAndSettle();
           await tester.tap(find.text('Старый документ'));
           await tester.pumpAndSettle();
-          expect(handled, <String>['https://demo.rees46.ru']);
+          // With the popup's order attribution (DEV-4945).
+          const marked =
+              'https://demo.rees46.ru?recommended_by=popup&recommended_code=9103';
+          expect(handled, <String>[marked]);
           expect(harness.server.events, <String>['9103:show', '9103:click']);
           if (handler == 'opens') {
             expect(find.text('Старый документ'), findsNothing);
             expect(harness.host.opened, isEmpty);
           } else {
             expect(find.text('Старый документ'), findsOneWidget);
-            expect(harness.host.opened, <String>['https://demo.rees46.ru']);
+            expect(harness.host.opened, <String>[marked]);
             shown!.dismiss();
             await tester.pumpAndSettle();
           }

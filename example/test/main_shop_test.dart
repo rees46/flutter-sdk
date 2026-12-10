@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rees46_sdk/rees46_sdk.dart';
-// ignore: implementation_imports
-import 'package:rees46_sdk/src/v3/personalization_v3.dart';
 import 'package:rees46_sdk_example/demo_app.dart';
 import 'package:rees46_sdk_example/main_shop.dart';
 import 'package:rees46_sdk_example/shop/shop.dart';
@@ -78,7 +76,7 @@ void main() {
   ) async {
     await tester.pumpWidget(const ShopApp());
 
-    // The home's block runs under the v3 gate's widget.
+    // The home's block runs under PersonalizationStoriesV3 with the demo's API v3 host.
     final stories = tester.widget<PersonalizationStoriesV3>(
       find.ancestor(
         of: find.byType(PersonalizationStories),

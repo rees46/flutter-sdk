@@ -34,6 +34,16 @@
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="rees46flutter"/>
             </intent-filter>
+            <!-- App Links of the site, https://<site>/?r46_stories=…: an app declares its
+                 domain and publishes /.well-known/assetlinks.json there. The demo has no site
+                 of its own; MainActivity takes such links all the same.
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https" android:host="shop.example.com"/>
+            </intent-filter>
+            -->
             <!-- The links go over the demo's own channel: Flutter's deep linking would push
                  them to the Navigator as routes. -->
             <meta-data

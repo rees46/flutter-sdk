@@ -6,6 +6,8 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../games/games.dart';
+import '../../events/sdk_events.dart';
 import '../../personalization_sdk.dart';
 import '../../stories/stories_response.dart';
 import 'stories_api_v3.dart';
@@ -14,6 +16,7 @@ import 'stories_gif_player.dart';
 import 'stories_image.dart';
 import 'stories_media_cache.dart';
 import 'stories_playback.dart';
+import 'stories_player_behavior.dart';
 import 'stories_poll.dart';
 import 'stories_polls_api.dart';
 import 'stories_seen_store.dart';
@@ -60,7 +63,11 @@ import 'stories_v3_scope.dart';
 ///
 /// Трекинг через [sdk] с кодом [code]: `view` — на каждый слайд, ставший текущим на
 /// осевшей странице; `click` — кнопка, товар карусели, копирование промокода. Id, которые
-/// не целые положительные числа (`39_0`), не трекаются. Просмотренные слайды с [sdk]
+/// не целые положительные числа (`39_0`), не трекаются. С API v3 ещё `complete` (досмотрен
+/// последний слайд сторис — таймером или тапом, не свайпом), `view_time` (ушли со слайда,
+/// закрыли просмотр, приложение ушло в фон: мс на экране и процент показа) и `close`
+/// (просмотр закрыт чем угодно). Все события с [sdk] получают и слушатели событий SDK
+/// (`REES46.addEventListener`) — с любой лентой. Просмотренные слайды с [sdk]
 /// запоминаются на устройстве по магазину ([StoriesSeenStore]); хосту о показе слайда
 /// сообщает [onSlideShown].
 ///
@@ -96,6 +103,11 @@ class PersonalizationStoryViewer extends StatefulWidget {
     this.soundOffLabel = 'Sound off',
     this.imageProvider,
     this.iconBuilder,
+    this.settings = const StoriesSettings(),
+    this.likeLabel = 'Like',
+    this.dislikeLabel = 'Dislike',
+    this.saveLabel = 'Save',
+    this.onFavoriteChanged,
   });
 
   /// Сторис блока; сторис без слайдов пропускаются.
@@ -176,6 +188,22 @@ class PersonalizationStoryViewer extends StatefulWidget {
   )?
   iconBuilder;
 
+  /// Тема блока API v3 ([StoriesBlock.settings]): кнопки плеера «Нравится», «Не
+  /// нравится», «Сохранить» и их цвета. Кнопки — только с лентой API v3 ([sdk], [code]
+  /// и хост API v3): нажатие меняет [Story.reaction] / [Story.favorite] сразу и шлёт
+  /// `like` / `dislike` / `unlike` (повторное нажатие снимает реакцию, другая —
+  /// переключает) или `favorite` / `unfavorite` со слайдом на экране.
+  final StoriesSettings settings;
+
+  /// Подписи кнопок плеера для скринридера.
+  final String likeLabel;
+  final String dislikeLabel;
+  final String saveLabel;
+
+  /// Кнопкой «Сохранить» сторис [story] сохранили ([favorite] `true`) или убрали из
+  /// сохранённых — лента пересчитывает папку «Сохранённые».
+  final void Function(Story story, bool favorite)? onFavoriteChanged;
+
   /// Маршрут просмотра: во весь экран, с появлением. Непрозрачен только сам просмотр —
   /// при свайпе вниз под ним виден экран хоста.
   static Route<void> route(Widget viewer) => PageRouteBuilder<void>(
@@ -232,6 +260,15 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
   /// Доля прошедшего времени слайда — для прогресса; перестраивает только шапку.
   final ValueNotifier<double> _progress = ValueNotifier<double>(0);
 
+  /// Время слайда для анимаций появления элементов: идёт вместе с [_progress].
+  final ValueNotifier<Duration> _clock = ValueNotifier<Duration>(Duration.zero);
+
+  /// Показать прогресс и время слайда машины.
+  void _showProgress() {
+    _progress.value = _playback.progress;
+    _clock.value = _playback.elapsed;
+  }
+
   /// Насколько просмотр стянут вниз; перестраивает только сдвиг, не страницы.
   final ValueNotifier<double> _drag = ValueNotifier<double>(0);
 
@@ -261,6 +298,17 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
   // Режим API v3 над просмотром; `null` — его нет.
   StoriesV3Options? _v3;
 
+  /// Время на слайде: `view_time`, когда со слайда ушли, закрыли плеер или приложение
+  /// ушло в фон.
+  late final StoriesViewTimer _viewTime = StoriesViewTimer(
+    (story, slide, duration, progress) => _report(
+      StoriesV3Event.viewTime,
+      story,
+      slide,
+      <String, Object>{'duration': duration, 'progress': progress},
+    ),
+  );
+
   static const Duration _turn = Duration(milliseconds: 300);
   static const Duration _readyTimeout = Duration(seconds: 10);
   static const Duration _videoRetry = Duration(seconds: 15);
@@ -289,6 +337,7 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
       _soundRestored = StoriesSound.instance.restore(_shopId);
     }
     _sound.addListener(_onMuted);
+    storyStateChanges.addListener(_onStoryState);
     widget.paused?.addListener(_onHostPause);
     _onHostPause();
     _requests = widget.storyRequests?.listen(_onStoryRequest);
@@ -332,28 +381,46 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
   void didChangeAppLifecycleState(AppLifecycleState state) =>
       _onLifecycle(state);
 
-  void _onLifecycle(AppLifecycleState? state) => _setPaused(
-    StoriesPauseReason.background,
-    state != null && state != AppLifecycleState.resumed,
-  );
+  void _onLifecycle(AppLifecycleState? state) {
+    // Ушли в фон — `view_time` сразу, вернулись — слайд считается заново.
+    switch (state) {
+      case AppLifecycleState.hidden ||
+          AppLifecycleState.paused ||
+          AppLifecycleState.detached:
+        _viewTime.suspend();
+      case AppLifecycleState.resumed:
+        _viewTime.resume();
+      case AppLifecycleState.inactive || null:
+        break;
+    }
+    _setPaused(
+      StoriesPauseReason.background,
+      state != null && state != AppLifecycleState.resumed,
+    );
+  }
 
   void _onHostPause() =>
       _setPaused(StoriesPauseReason.host, widget.paused?.value ?? false);
 
   @override
   void dispose() {
+    // Закрыли не сам просмотр (системное «назад», маршрут убрали) — `close` здесь.
+    _closed();
     WidgetsBinding.instance.removeObserver(this);
     widget.paused?.removeListener(_onHostPause);
     _requests?.cancel();
     _sound.removeListener(_onMuted);
+    storyStateChanges.removeListener(_onStoryState);
     _timeout?.cancel();
     _autoRetry?.cancel();
+    _widgetGoto?.cancel();
     _ticker.dispose();
     _disposeVideo();
     _disposeGif();
     StoriesSound.instance.detach(v3: _playback.serverStart);
     _pages.dispose();
     _progress.dispose();
+    _clock.dispose();
     _drag.dispose();
     super.dispose();
   }
@@ -380,6 +447,8 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
       if (timer == null) continue;
       _hidden ? timer.freeze() : timer.resume();
     }
+    final watch = _watch;
+    if (watch != null) _hidden ? watch.freeze() : watch.resume();
   }
 
   StoriesTimer _timer(Duration duration, void Function() onFire) =>
@@ -414,8 +483,8 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
       delta > StoriesPlayback.maxTick ? StoriesPlayback.maxTick : delta,
     );
     final ended = _playback.tick(delta);
-    _progress.value = _playback.progress;
-    if (ended) _step(_playback.next());
+    _showProgress();
+    if (ended) _step(_forward());
   }
 
   // --- Навигация ----------------------------------------------------------------------
@@ -447,7 +516,7 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
       case StoriesStep.restart:
         // Тот же заход: медиа не перезагружается, `view` не повторяется. Только у старой
         // ленты: новая, как веб, здесь закрывает просмотр.
-        _progress.value = 0;
+        _showProgress();
         if (_videoReady) _video?.seekTo(Duration.zero);
         _gif?.restart();
       case StoriesStep.turn:
@@ -475,9 +544,21 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
     if (target >= 0) _step(_playback.turnTo(target));
   }
 
+  /// Плеер закрыт — чем угодно: крестик, свайп, «назад», конец ленты, другая ссылка:
+  /// `view_time` слайда на экране и `close` с ним, один раз.
+  void _closed() {
+    if (_closeReported || !_playback.entered || _playback.isEmpty) return;
+    _closeReported = true;
+    _viewTime.stop();
+    _report(StoriesV3Event.close, _playback.story, _playback.slide);
+  }
+
+  bool _closeReported = false;
+
   void _close() {
     if (_closing) return;
     _closing = true;
+    _closed();
     _ticker.stop();
     _video?.pause();
     final onClose = widget.onClose;
@@ -503,9 +584,11 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
     _pollHolds.clear();
     final story = _playback.story;
     final slide = _playback.slide;
+    // Прежний слайд — `view_time` с его прогрессом: он ещё не сброшен.
+    _viewTime.start(story, slide, () => _progress.value);
     final index = _playback.slideIndex;
     final generation = _playback.generation;
-    _progress.value = 0;
+    _showProgress();
     _load(generation);
     final sdk = widget.sdk;
     if (sdk != null) {
@@ -513,6 +596,7 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
       if (!_playback.serverStart) {
         StoriesSeenStore.instance.mark(sdk, story.id, slide.id);
       }
+      _emit('view', story, slide);
       if (_v3Code != null) {
         _trackV3(StoriesV3Event.view, story, slide);
       } else if (storyTrackableId(story.id) && storyTrackableId(slide.id)) {
@@ -532,10 +616,18 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
     });
   }
 
-  void _clicked() {
+  /// `click` слайда: [url] — ссылка, по которой идёт переход, [productId] — товар;
+  /// слушателям событий SDK — с ними.
+  void _clicked({String? url, String? productId}) {
     final sdk = widget.sdk;
     final story = _playback.story;
     final slide = _playback.slide;
+    if (sdk != null) {
+      _emit('click', story, slide, <String, Object?>{
+        'url': url,
+        'product_id': productId,
+      });
+    }
     if (sdk != null && _v3Code != null) {
       return _trackV3(StoriesV3Event.click, story, slide);
     }
@@ -568,6 +660,57 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
     return code == null || code.isEmpty ? null : code;
   }
 
+  /// Вперёд по таймеру или тапу. С последнего слайда сторис — досмотр: `complete` с
+  /// её последним слайдом, как в вебе. Свайп на следующую сторис — не досмотр.
+  StoriesStep _forward() {
+    final story = _playback.story;
+    final last = _playback.atLastSlide;
+    final step = _playback.next();
+    if (last && step != StoriesStep.none) {
+      _report(StoriesV3Event.complete, story, story.slides.last);
+    }
+    return step;
+  }
+
+  /// Событие [event], которое знает только API v3 (`preview_click`, `complete`, `close`,
+  /// `view_time`…): слушателям событий SDK — с любой лентой, на сервер — с API v3.
+  void _report(
+    StoriesV3Event event,
+    Story story,
+    StorySlide slide, [
+    Map<String, Object> fields = const <String, Object>{},
+  ]) {
+    final sdk = widget.sdk;
+    if (sdk == null) return;
+    unawaited(
+      StoriesApiV3.report(
+        sdk,
+        _v3Code == null ? null : _v3Host,
+        code: widget.code ?? '',
+        event: event,
+        storyId: story.id,
+        slideId: slide.id,
+        fields: fields,
+      ),
+    );
+  }
+
+  /// Событие [event] (внутреннее имя API) слайда [slide] — слушателям событий SDK
+  /// (`REES46.addEventListener`), с любой лентой, как в вебе.
+  void _emit(
+    String event,
+    Story story,
+    StorySlide slide, [
+    Map<String, Object?> params = const <String, Object?>{},
+  ]) => emitSdkEvent(
+    source: SdkEventSource.stories,
+    type: storiesEventType(event),
+    blockId: widget.code,
+    campaignId: story.id,
+    slideId: slide.id,
+    params: params,
+  );
+
   void _trackV3(StoriesV3Event event, Story story, StorySlide slide) {
     final sdk = widget.sdk;
     final code = _v3Code;
@@ -585,6 +728,74 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
     );
   }
 
+  // --- Виджеты слайда ---------------------------------------------------------------
+
+  /// Пауза перед переходом по `goto_slide_id`: виден выбранный вариант, с долями — и
+  /// они, как в вебе.
+  static const Duration widgetGotoDelay = Duration(milliseconds: 400);
+  static const Duration widgetGotoResultsDelay = Duration(milliseconds: 1500);
+
+  Timer? _widgetGoto;
+
+  /// Отправка ответов виджетов слайда [slide] кампании [story]: только с лентой API v3
+  /// (хост, SDK и код блока); иначе `null` — виджеты не рисуются.
+  Future<StoryWidgetReply> Function(StoryWidgetElement, StoryWidgetAnswer)?
+  _widgetSend(Story story, StorySlide slide) {
+    final sdk = widget.sdk;
+    final code = _v3Code;
+    final host = _v3Host;
+    if (sdk == null || code == null || host == null) return null;
+    return (element, params) => StoriesApiV3.answerWidget(
+      sdk,
+      host,
+      code: code,
+      storyId: story.id,
+      slideId: slide.id,
+      widgetId: element.uniqid,
+      optionIds: params.optionIds.isEmpty ? null : params.optionIds,
+      value: params.value,
+      text: params.text,
+    );
+  }
+
+  /// Сервер принял ответ виджета слайда [slide] (заход [generation]): баллы кампании,
+  /// `widget_answer` слушателям (не у прежнего ответа с `409`) и переход по
+  /// `goto_slide_id` — через [widgetGotoDelay], при долях — [widgetGotoResultsDelay],
+  /// если зритель ещё на этом слайде.
+  void Function(StoryWidgetElement, StoryWidgetReply, StoryWidgetAnswer?)
+  _widgetAnswered(Story story, StorySlide slide, int generation) =>
+      (element, reply, params) {
+        final score = reply.widgetScore;
+        if (score != null) storyWidgetScoreRemember(story, score);
+        if (params != null && widget.sdk != null) {
+          final answer = reply.answer != null && reply.answer!.isNotEmpty
+              ? reply.answer!
+              : params;
+          _emit('widget_answer', story, slide, <String, Object?>{
+            'widget_type': element.widgetType,
+            'widget_id': element.uniqid,
+            'option_ids': answer.optionIds.isEmpty ? null : answer.optionIds,
+            'value': answer.value,
+            'text': answer.text,
+            'score': reply.score,
+          });
+        }
+        final target = storyWidgetGotoOf(element, reply, params);
+        if (target == null) return;
+        _widgetGoto?.cancel();
+        _widgetGoto = Timer(
+          element.showResults && reply.results != null
+              ? widgetGotoResultsDelay
+              : widgetGotoDelay,
+          () {
+            if (!mounted || _closing || _playback.generation != generation) {
+              return;
+            }
+            _step(_playback.goToSlide(target));
+          },
+        );
+      };
+
   StoriesPollsApi? _pollsApi;
 
   /// Карточки опросов, которые держат слайд: их может быть несколько на слайде.
@@ -599,6 +810,20 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
   // просмотра; без транспорта, API v3 или [PersonalizationStoryViewer.sdk] — `null`,
   // опросы не рисуются.
   StoryPollsTransport? get _polls {
+    final transport = _pollsTransport;
+    if (transport == null) return null;
+    // Принятые сервером ответы — слушателям событий SDK (`widget_answer`).
+    final events = _pollsEvents;
+    if (events != null && events.transport == transport) return events;
+    return _pollsEvents = StoryPollAnswerEvents(
+      transport,
+      code: widget.code ?? '',
+    );
+  }
+
+  StoryPollAnswerEvents? _pollsEvents;
+
+  StoryPollsTransport? get _pollsTransport {
     final own = _v3?.pollsTransport;
     if (own != null) return own;
     final host = _v3Host;
@@ -616,6 +841,7 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
     if (sdk == null || _sharing || _closing) return;
     _sharing = true;
     _setPaused(StoriesPauseReason.share, true);
+    _emit('share', _playback.story, _playback.slide);
     _trackV3(StoriesV3Event.share, _playback.story, _playback.slide);
     sdk
         .shareUrl(_shareLink(url), anchor)
@@ -661,9 +887,57 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
         _timeout = _timer(_readyTimeout, () => _failed(generation));
         _loadImage(slide.background, generation);
       case StoryMedia.video:
-        _timeout = _timer(_readyTimeout, () => _failed(generation));
+        if (_usePoster(slide)) return _showPoster(generation);
+        // Видео, которое можно заменить постером, сторожит наблюдение за стартом: его
+        // 10 с вместо таймаута готовности.
+        if (!_posterAllowed(slide)) {
+          _timeout = _timer(_readyTimeout, () => _failed(generation));
+        }
         _loadVideo(slide.background, generation);
     }
+  }
+
+  // --- Медленная сеть (тема `slow_network_video`) -------------------------------------
+
+  /// Сеть медленная в этом открытии плеера: платформа так сказала или данные видео не
+  /// пришли 3 с. Видео-слайды дальше — сразу постером; закрыли плеер — забыто.
+  bool _slowNetwork = false;
+
+  /// Ответ платформы о медленной сети — один раз на открытие плеера.
+  Future<bool>? _knownSlow;
+
+  /// Слайды, которые в этом открытии уже показаны постером (видео не стартовало за 10 с).
+  final Set<StorySlide> _posterSlides = Set<StorySlide>.identity();
+
+  /// Наблюдение за стартом видео текущего захода.
+  StoriesVideoWatch? _watch;
+
+  /// Видео-слайд новой ленты, который тема разрешает показать постером.
+  bool _posterAllowed(StorySlide slide) =>
+      _byType && storiesPosterAllowed(widget.settings, slide);
+
+  /// Видео-слайд показывается постером сразу.
+  bool _usePoster(StorySlide slide) =>
+      _posterAllowed(slide) && (_slowNetwork || _posterSlides.contains(slide));
+
+  /// Постер вместо видео: картинка `preview`, время слайда — из админки.
+  void _showPoster(int generation) {
+    if (!_current(generation)) return;
+    _timeout?.cancel();
+    _timeout = _timer(_readyTimeout, () => _failed(generation));
+    _loadImage(_playback.slide.preview, generation);
+    setState(() {});
+  }
+
+  /// Видео захода [generation] не стартовало: постер. [noData] — данные не шли вовсе,
+  /// сеть медленная: следующие видео — сразу постером.
+  void _giveUpVideo(int generation, String url, bool noData) {
+    if (!_current(generation)) return;
+    if (noData) _slowNetwork = true;
+    _posterSlides.add(_playback.slide);
+    StoriesMediaCache.instance.cancel(url);
+    _disposeVideo();
+    _showPoster(generation);
   }
 
   /// Картинка хоста — как есть, время слайда из админки. Своя — байты один раз: GIF
@@ -734,22 +1008,61 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
   }
 
   Future<void> _loadVideo(String url, int generation) async {
+    VideoPlayerController? video;
+    VoidCallback? unlisten;
     try {
+      final slide = _playback.slide;
+      final watched = _posterAllowed(slide);
+      if (watched) {
+        // Платформа знает, что сеть медленная (экономия трафика, 2G): видео не грузится.
+        if (await (_knownSlow ??= StoriesNetwork.isSlow())) _slowNetwork = true;
+        if (!_current(generation)) return;
+        if (_slowNetwork) return _showPoster(generation);
+      }
       await StoriesSound.instance.beforeVideo();
       final cache = StoriesMediaCache.instance;
       final file = await cache.cached(url);
       if (!_current(generation)) return;
-      if (file == null) cache.fill(url);
       final options = VideoPlayerOptions(mixWithOthers: true);
-      final video = file != null
+      video = file != null
           ? VideoPlayerController.file(file, videoPlayerOptions: options)
           : VideoPlayerController.networkUrl(
               Uri.parse(url),
               videoPlayerOptions: options,
             );
       _video = video;
+      if (watched) {
+        final watch = _watch = StoriesVideoWatch(
+          (noData) => _giveUpVideo(generation, url, noData),
+          timer: _timer,
+        );
+        // Данные видео: байты загрузки в кэш и буфер плеера.
+        unlisten = cache.onData(url, watch.data);
+        var buffered = Duration.zero;
+        final player = video;
+        void onBuffer() {
+          final ranges = player.value.buffered;
+          final end = ranges.isEmpty ? Duration.zero : ranges.last.end;
+          if (end > buffered) {
+            buffered = end;
+            watch.data();
+          }
+        }
+
+        player.addListener(onBuffer);
+        final remove = unlisten;
+        unlisten = () {
+          remove();
+          player.removeListener(onBuffer);
+        };
+      }
+      if (file == null) cache.fill(url);
       await video.initialize();
+      unlisten?.call();
+      unlisten = null;
       if (!_current(generation) || _video != video) return;
+      // Видео готово играть — наблюдение кончилось.
+      _watch?.stop();
       await video.setLooping(false);
       await _soundRestored;
       if (!_current(generation) || _video != video) return;
@@ -763,7 +1076,11 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
       if (_byType) unawaited(_probeSound(url, file?.path, generation));
       _ready(generation);
     } catch (error) {
+      unlisten?.call();
+      // Видео уже заменили постером (или другим заходом) — его ошибка не наша.
+      if (video != null && _video != video) return;
       debugPrint('PersonalizationStoryViewer: video $url — $error');
+      _watch?.stop();
       _failed(generation);
     }
   }
@@ -802,7 +1119,7 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
       StoriesImageBytes.instance.evict(slide.background);
     }
     final generation = _playback.retry();
-    _progress.value = 0;
+    _showProgress();
     _load(generation);
     setState(() {});
   }
@@ -816,14 +1133,16 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
       return _failed(_playback.generation);
     }
     _playback.syncVideoPosition(value.position);
-    _progress.value = _playback.progress;
+    _showProgress();
     final ended =
         value.isCompleted ||
         (value.duration > Duration.zero && value.position >= value.duration);
-    if (ended && _playback.running) _step(_playback.next());
+    if (ended && _playback.running) _step(_forward());
   }
 
   void _disposeVideo() {
+    _watch?.stop();
+    _watch = null;
     final video = _video;
     _video = null;
     _videoReady = false;
@@ -832,6 +1151,43 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
     if (video == null) return;
     video.removeListener(_onVideo);
     video.dispose();
+  }
+
+  /// Реакцию или сохранение поменяли (кнопка, контроллер) — кнопки по новому состоянию.
+  void _onStoryState() {
+    if (mounted) setState(() {});
+  }
+
+  /// Кнопка плеера: реакция или сохранение сторис на экране — сразу, событие следом.
+  void _action(StoryAction action) {
+    if (_closing || _playback.isEmpty || !_playback.entered) return;
+    final story = _playback.story;
+    final slide = _playback.slide;
+    if (action == StoryAction.save) {
+      final favorite = !story.favorite;
+      setStoryFavorite(story, favorite);
+      _report(
+        favorite ? StoriesV3Event.favorite : StoriesV3Event.unfavorite,
+        story,
+        slide,
+      );
+      widget.onFavoriteChanged?.call(story, favorite);
+      return;
+    }
+    final tapped = action == StoryAction.like
+        ? StoryReaction.like
+        : StoryReaction.dislike;
+    final reaction = story.reaction == tapped ? null : tapped;
+    setStoryReaction(story, reaction);
+    _report(
+      switch (reaction) {
+        StoryReaction.like => StoriesV3Event.like,
+        StoryReaction.dislike => StoriesV3Event.dislike,
+        null => StoriesV3Event.unlike,
+      },
+      story,
+      slide,
+    );
   }
 
   void _onMuted() {
@@ -866,7 +1222,10 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
         final image = storyImage(next.background, widget.imageProvider);
         if (image != null) precacheImage(image, context, onError: (_, _) {});
       case StoryMedia.video:
-        StoriesMediaCache.instance.preload(next.background);
+        // Постером его покажут и так — видео не качается.
+        if (!_usePoster(next)) {
+          StoriesMediaCache.instance.preload(next.background);
+        }
         final poster = storyImage(next.preview, widget.imageProvider);
         if (poster != null) precacheImage(poster, context, onError: (_, _) {});
     }
@@ -878,9 +1237,9 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
   void _tap(double dx, double width) {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     if (dx < width / 3) {
-      _step(rtl ? _playback.next() : _playback.previous());
+      _step(rtl ? _forward() : _playback.previous());
     } else if (dx > width * 2 / 3) {
-      _step(rtl ? _playback.previous() : _playback.next());
+      _step(rtl ? _playback.previous() : _forward());
     }
   }
 
@@ -895,22 +1254,55 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
   /// медиа-слайде — только `click`: просмотр остаётся открытым. У новой ленты, как в
   /// вебе, кнопка без ссылки — только `click` и на товарном слайде.
   void _button(StoryButtonElement button) {
-    _clicked();
+    if (button.opensGame && widget.sdk != null) return _game(button);
     final product = storyProductElement(_playback.slide)?.item;
     final own = storyButtonLink(button);
+    final goes = own.isEmpty && product != null && !_byType ? product : null;
+    _clicked(
+      url: own.isNotEmpty || goes == null ? own : storyProductLink(goes),
+      productId: goes?.id,
+    );
     if (own.isNotEmpty) return _closeThen(() => _openLink(own));
-    if (product != null && !_byType) _closeThen(() => _goTo(product));
+    if (goes != null) _closeThen(() => _goTo(goes));
+  }
+
+  /// Кнопка «Игра» (DEV-4968): `click` (со ссылкой кнопки, если она есть), пауза,
+  /// игра поверх плеера с `source=story` и id кампании; после закрытия игры плеер идёт
+  /// дальше. Игра не открылась — ссылка кнопки, как у старых SDK.
+  void _game(StoryButtonElement button) {
+    if (_closing || _playback.pausedBy(StoriesPauseReason.game)) return;
+    final link = storyButtonLink(button);
+    _clicked(url: link.isEmpty ? null : link);
+    _setPaused(StoriesPauseReason.game, true);
+    void resume() {
+      if (mounted) _setPaused(StoriesPauseReason.game, false);
+    }
+
+    unawaited(
+      Games.open(
+        button.gameCode,
+        sdk: widget.sdk,
+        context: context,
+        source: GameSource.story,
+        sourceId: _playback.story.id,
+        onClose: resume,
+      ).then((opened) {
+        if (opened) return;
+        resume();
+        if (link.isNotEmpty && mounted) _closeThen(() => _openLink(link));
+      }),
+    );
   }
 
   /// Шапка слайда новой ленты: `click`, потом её ссылка, если она есть.
   void _header(StoryHeaderElement header) {
-    _clicked();
     final link = storyHeaderLink(header);
+    _clicked(url: link);
     if (link.isNotEmpty) _closeThen(() => _openLink(link));
   }
 
   void _product(StoryProduct product) {
-    _clicked();
+    _clicked(url: storyProductLink(product), productId: product.id);
     _closeThen(() => _goTo(product));
   }
 
@@ -1033,12 +1425,13 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
   }
 
   /// Конец вертикального свайпа: у новой ленты, как в вебе, путь пальца дальше
-  /// [_swipe] вверх или вниз (вертикальнее, чем вбок) закрывает просмотр; у старой —
-  /// вниз дальше 120 или быстрее 800 в секунду.
+  /// [_swipe] (вертикальнее, чем вбок) в направлении темы (`close_swipe`: вверх или вниз,
+  /// только вниз, только вверх) закрывает просмотр; у старой — вниз дальше 120 или
+  /// быстрее 800 в секунду.
   void _dragEnd(double velocity) {
     final swiped = _swiped;
     final close = _playback.serverStart
-        ? swiped.dy.abs() > _swipe && swiped.dy.abs() > swiped.dx.abs()
+        ? storiesClosesBySwipe(widget.settings, swiped.dx, swiped.dy)
         : _drag.value > _closeDistance || velocity > _closeVelocity;
     if (close) {
       _close();
@@ -1121,6 +1514,7 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
       live: live,
       generation: live ? _playback.generation : 0,
       progress: live ? _progress : null,
+      clock: live ? _clock : null,
       video: live && _videoReady ? _video : null,
       gif: live ? _gif : null,
       muted: _sound.value,
@@ -1147,6 +1541,14 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
       v3: _byType,
       hasAudio: live && _videoSound,
       onHeader: _header,
+      // Кнопки плеера — только с лентой API v3, как в вебе (`v3 && api`).
+      actions: _v3Code == null ? null : widget.settings,
+      onAction: _action,
+      skipped: _playback.skippedOf(story),
+      widgetSend: live ? _widgetSend(story, _playback.slide) : null,
+      onWidgetAnswer: live
+          ? _widgetAnswered(story, _playback.slide, _playback.generation)
+          : null,
     );
   }
 }

@@ -374,6 +374,195 @@ A shop's own `onPopup` wins over `REES46.onPopup`. Show or report a popup throug
 the handle of its shop, as above: `presentPopup` and `tracking.popupShown` count it
 for the shop they are called on.
 
+### Banner groups
+
+An in-app popup v3 with the `inline` layout is a banner of a group (Storefront →
+Popups → Banner groups): it is not shown over the app but in the place the app gives
+the group's code. Put the widget where the banners go:
+
+```dart
+const PersonalizationBannerGroup(code: 'home_top') // or (code: …, sdk: sdk)
+```
+
+The group takes the full width of its place and the height of the design; with no
+banner to show it takes no space. `priority` rotation shows the banner with the
+highest priority, banners with equal priority taking turns on each build of the
+group; `carousel` shows them all, changing every `interval_seconds`, by swipe, with
+dots. `show` is sent when a banner is visible on screen, once per build of the group;
+its close button hides it. A new feed rebuilds the group. Banners need popups v3
+enabled (`sdk.popups.enabled`).
+
+Popups v3 keep to `show_limits` on the device: `user_day` per local day of the
+device, `user_total` in total (the test mode counts nothing; `sdk.popups.show(id)`
+does not check them). The feed is asked again once its `ttl` ends, on the next screen
+or group. Images of the popups that may show load in the background after the feed;
+a popup waits for its images at most 3 seconds and is shown anyway if they fail.
+
+## Stories over API v3 and links
+
+The stories feed of API v3 — the block rules ("Story slide viewed"), slide polls,
+"Share" and links to stories — is on once the app sets the host of the API, the
+REES46 dashboard's or its own:
+
+```dart
+PersonalizationStories.apiV3Domain = PersonalizationStories.defaultApiV3Domain; // app.rees46.ru
+```
+
+Without it the blocks, `PersonalizationStories.show` and the links keep the old feed.
+A subtree may take a host of its own with `PersonalizationStoriesV3(apiV3Domain: …)`.
+
+Open a stories link — `https://<site>/?r46_stories=<code>&r46_story=<id>&r46_slide=<id>`
+— from the app's Universal Links / App Links handler, the link of a cold start too:
+
+```dart
+void onLink(BuildContext context, String url) {
+  if (PersonalizationStories.handleLink(context, url)) return; // a stories link
+  // … other links of the app
+}
+```
+
+`handleLink` returns `false` for other links (and without the API v3 host); for a
+stories link it returns `true`, waits for the SDK, loads the campaign and opens it at
+the link's slide; failures go to `onError`.
+
+Over API v3 the player sends the events of the web player — opening, the time on
+a slide, finishing a campaign, closing — and a `PersonalizationStoriesController` of the
+block (or of `show` / `handleLink`) sets the visitor's reaction and favorite of the open
+campaign: `controller.setReaction(StoryReaction.like)` (`null` removes it),
+`controller.setFavorite(true)`; `Story.reaction` and `Story.favorite` hold the state.
+
+The theme of the block in the dashboard turns on the player's "Like", "Dislike" and
+"Save" buttons (`like_button`, `dislike_button`, `save_button`, colours
+`action_color` / `action_active_color`); the buttons draw the icons
+`PersonalizationIcons.heart`, `thumbDown`, `bookmark` and their `…Fill` variants through
+`iconBuilder`. With "Save" on, the feed ends with the "Saved" folder while the visitor
+has saved campaigns of the block; its label is `savedText`, the buttons' screen reader
+labels are `likeLabel`, `dislikeLabel`, `saveLabel`. The star on a cover marks a
+*pinned* campaign (`PersonalizationPinnedBadge`, formerly `PersonalizationFavoritesBadge`),
+not a saved one.
+
+The feed asks for *link campaigns* (`campaign_types=link`): a campaign of `type: link`
+has no slides — a tap on its preview follows the deep link of the platform
+(`Story.linkAndroid` / `Story.linkIos`, without it the website `Story.link`) through
+`onLinkClick` (or the system), the player does not open; listeners of SDK events get
+`link_open` with the `url`. A link campaign without a link for the platform is not shown,
+and the player skips link campaigns.
+
+The theme also sets the behaviour of the player: `close_swipe` (`any`, `down`, `up` —
+which vertical swipe longer than 100 closes it), `viewed_order: end` (viewed campaigns
+go after the pinned and the unviewed ones, at load and after the player closes) and
+`slow_network_video: poster` (the default): a video slide is shown by its poster for
+the slide's duration when the platform reports a slow network (Android Data Saver on
+a metered network or 2G, iOS Low Data Mode or 2G), when no video data comes for 3 s
+(then the next videos of this opening too) or when the video has not started in 10 s.
+
+A campaign with a video preview (`avatar_video`, `Story.avatarVideo`) plays it in its
+feed cell muted and looped over the `avatar` poster, only while the cell is on the
+screen and paused in the background. On a slow network (as above, and 3G as well), with reduced motion
+(iOS Reduce Motion, Android "Remove animations") or a screen reader on, the feed shows
+`avatar`. The player and the "Saved" folder always show `avatar`.
+
+Slides of API v3 also take the appearance set in the slide editor: the overlay of the
+background (`overlay`, a colour layer over the picture or video and under the elements),
+appearance animations of text blocks, buttons and polls (`fade`, `slide_*`, `zoom` with
+a delay and a duration; they run on the clock of the slide, stand while it is paused and
+are skipped with reduced motion on) and the corner radius and the border of a button.
+
+A slide in the free layout (`layout: 2`) lays its elements on a 9:16 canvas: the canvas of
+400×711 is fitted into the player and centred (the background, the colour and the overlay
+still fill the whole screen), every size of the elements scales with its width, each
+element with a `frame` stands by it in % of the canvas, in the order of the layers, and
+`image` elements (`StoryImageElement`) lie over the background and let touches through.
+Elements without a frame are drawn as before.
+
+Interactive widgets (`widget` elements of free layout slides, `StoryWidgetElement`) are
+drawn by the renderer of their `widget_type`; the first one is the vote (`vote`): a
+question and options, the chosen one is lit, the shares with `show_results`, "Answer
+again" with `allow_reanswer`. The answer goes to `widget_answers` of API v3, the slide is
+paused while the visitor touches the card and while the answer is sent, the listeners of
+SDK events get `widget_answer` (`widget_type`, `widget_id`, `option_ids`, `value`, `text`,
+`score`), and an option with a transition opens its slide (in 0.4 s, 1.5 s with the
+shares; "back" returns to the widget). A widget of an unknown type is not drawn.
+
+### Project fonts in text blocks
+
+A text block may use a font of the project (`font_family`, the list of fonts in the
+stories settings of the dashboard). The SDK does not download fonts: it draws the text
+with the Flutter font family of exactly that name, so declare the font in the app's
+`pubspec.yaml` under the name the dashboard shows (case and spaces matter):
+
+```yaml
+flutter:
+  fonts:
+    - family: Tele2 Sans          # the name in the dashboard
+      fonts:
+        - asset: assets/fonts/Tele2Sans-Regular.ttf
+        - asset: assets/fonts/Tele2Sans-Bold.ttf
+          weight: 700             # bold text (asks for 600, takes the nearest heavier face)
+        - asset: assets/fonts/Tele2Sans-Italic.ttf
+          style: italic
+```
+
+Bold and italic text take these faces when the family has them. Declare the font in
+the app itself, not in a package (a package font is `packages/<name>/<family>` in
+Flutter and does not match). Without the font the text keeps its size and is drawn with
+the base family of the block (`font_type`: the font of the UI theme for `sans-serif`,
+the system serif or monospace), and the SDK logs one warning per name (code
+`stories_v3`). Any `font_size` from 8 to 96 is drawn as it is.
+
+## SDK events for analytics
+
+The SDK hands every event of stories and popups to the app's listeners — to forward
+them to its analytics, AppMetrica for example. The format and the names are the web
+SDK's and the other mobile SDKs':
+
+```json
+{"source": "stories", "type": "slide_view", "block_id": "a1b2c3", "campaign_id": 5, "slide_id": 101, "params": {}}
+```
+
+```dart
+final off = REES46.addEventListener(
+  (event) => AppMetrica.reportEventWithMap(
+    'r46_${event.source.wire}_${event.type}',
+    event.toJson(),
+  ),
+  source: SdkEventSource.stories, // null — all sources
+);
+// …
+off(); // or REES46.removeEventListener(listener, source: …)
+
+REES46.events(SdkEventSource.popup).listen(print); // the same as a stream
+```
+
+The same listener of the same source is added once; an exception it throws is logged
+and breaks nothing; listening may start before the init. The event and its `params`
+are read-only. `params.text` and `params.comment` of `widget_answer` are the
+visitor's free input and may hold personal data.
+
+## Games
+
+A game of the dashboard (Storefront → Games) is an HTML5 page on the CDN: the SDK
+opens it full screen over the app in a WebView (`webview_flutter`), the page loads
+its settings, starts the attempt and gets the prize itself, so new games and
+mechanics need no app release.
+
+```dart
+await Games.open('wheel', sdk: sdk); // e.g. from the app's own deep link
+Games.close();
+```
+
+The "Game" button of a stories slide (feed over API v3: `action: game`,
+`game_code`) and of an in-app popup v3 (`buttonAction: game`, `gameCode`) open the
+game themselves: the stories player pauses and goes on after the game, the popup
+closes. One game is open at a time; the page's button and system back close it.
+The page comes from `https://cdn.<domain of the init's apiDomain>` (`Games.cdnHost`
+to change it) and talks to the dashboard host of the stories feed v3 or the popups
+(`Games.apiHost` to change it). Its events reach the [SDK events](#sdk-events-for-analytics)
+listener with `source: game`: `game_open`, `game_start` (`session_id`), `game_finish`
+(`session_id`, `won`, `outcome`, `value`, `score`), `game_close`; `campaign_id` is
+the game's code, `params.source` is `story` / `popup` / `sdk`, `params.source_id` the
+campaign or popup id.
+
 ## UI theme
 
 The SDK's UI (popups, for now) is drawn in the REES46 design. Set your brand once, in
@@ -626,9 +815,23 @@ A per-call `source` wins over the stored one.
 | `webPushDigest` | `web_push_digest` | Web push digest |
 | `slider` | `slider` | A banner of a [slider](#sliders) |
 | `agentSearch` | `agent_search` | An answer of the AI search agent |
+| `popup` | `popup` | A link of an in-app popup v3 (the code is the popup's id) |
 
 `transactional` and `webPushDigest` name where a stored source came from: `setSource`
 takes them, an event's own `source` with either is `invalidArgument`.
+
+A tap on a link of an in-app popup v3 (a link button, a link of a text or an image,
+the apply link of a promo code, a product of the recommendations) stores the source
+`popup` with the popup's id for 48 hours, as `setSource` does: the next `productView`
+and `addToCart` without a source of their own carry it, until it ends or another
+`setSource` replaces it. The address the app gets (`sdk.popups.onLink`, the system)
+has `recommended_by=popup&recommended_code=<id>` added, unless it has its own
+`recommended_by`. The native SDKs have no `popup` type: the plugin keeps this source
+itself and sends such events through the native queue as they are. Every event of a
+popup v3 carries `stream` — the init's own `stream`, or `ios` / `android` when it is
+the default `flutter` — for the platform filter of the dashboard's popups report;
+init the SDK with `stream: 'ios'` / `'android'` for the orders to match that filter
+too.
 
 ## Namespaces
 

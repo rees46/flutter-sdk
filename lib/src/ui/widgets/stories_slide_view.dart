@@ -15,14 +15,25 @@ import '../components/personalization_story_price.dart';
 import '../components/personalization_story_sound_button.dart';
 import '../components/personalization_story_used_products.dart';
 import '../components/personalization_toast.dart';
+import '../personalization_icons.dart';
 import '../personalization_theme.dart';
 import '../personalization_typography.dart';
 import 'personalization_story_viewer.dart';
+import 'stories_appearance.dart';
 import 'stories_gif_player.dart';
 import 'stories_poll.dart';
 import 'stories_polls_api.dart';
 import 'stories_share.dart';
 import 'stories_support.dart';
+
+/// Кнопка плеера сторис ([StorySlideView.actions]).
+enum StoryAction { like, dislike, save }
+
+/// Цвет кнопок плеера без `action_color` темы — как в вебе.
+const Color storyActionColor = Color(0xFFFFFFFF);
+
+/// Цвет нажатой кнопки плеера и закладки папки «Сохранённые» без `action_active_color`.
+const Color storyActionActiveColor = Color(0xFFFD7C50);
 
 /// Один слайд просмотра сторис: фон, затемнение, содержимое, касания.
 ///
@@ -55,6 +66,27 @@ import 'stories_support.dart';
 /// подзаголовок) под шапкой просмотра, нажатие — [onHeader]; кнопка звука — только у
 /// видео со звуком ([hasAudio]).
 ///
+/// Кнопки плеера «Нравится», «Не нравится», «Сохранить» ([actions], тема блока API v3) —
+/// столбцом справа внизу, над кнопками и нижней строкой слайда, как в вебе: круг 40 на
+/// полупрозрачной подложке, значок 22 цветом `action_color` (по умолчанию белый), нажатая
+/// (стоит реакция, кампания сохранена) — залитый значок `action_active_color` (по умолчанию
+/// `#fd7c50`). Касание и удержание кнопки — не касание слайда: не листает и не ставит паузу,
+/// свайп с неё не начинается.
+///
+/// Оформление новой ленты ([StorySlide.overlay], анимации появления, рамка кнопки): слой
+/// затемнения над фоном и под всем остальным, касания пропускает; текстовые блоки, кнопки
+/// и карточки опросов появляются по [clock] ([StoryAppear]); кнопка — со своим
+/// скруглением и рамкой внутрь.
+///
+/// Свободная раскладка новой ленты ([StorySlide.isFreeLayout], `free_layout.md`): холст
+/// 400×711 вписан в весь слайд (contain) по центру и масштабирован целиком — все px
+/// элементов от ширины холста 400; фон, подложка и затемнение — на всё окно. Элементы с
+/// рамкой ([StoryElement.frame]) лежат на холсте в порядке [StorySlide.elements] (первый
+/// снизу): текст — шириной рамки, кнопка и «Товары» — размером с рамку, картинка
+/// [StoryImageElement] — касания пропускает, опрос — шириной рамки, верх по `frame.y`, не
+/// влезает — поднимается в координатах холста. Элементы без рамки — как раньше. Товарный
+/// слайд холста не имеет.
+///
 /// Живой ([live]) — только текущий слайд осевшей страницы: у него часы, видео, касания и
 /// шторка. Соседние страницы показывают свой стартовый слайд неподвижно.
 class StorySlideView extends StatelessWidget {
@@ -66,6 +98,7 @@ class StorySlideView extends StatelessWidget {
     this.live = false,
     this.generation = 0,
     this.progress,
+    this.clock,
     this.video,
     this.gif,
     this.muted = true,
@@ -90,6 +123,11 @@ class StorySlideView extends StatelessWidget {
     this.v3 = false,
     this.hasAudio = true,
     this.onHeader,
+    this.actions,
+    this.onAction,
+    this.skipped = const <int>{},
+    this.widgetSend,
+    this.onWidgetAnswer,
   });
 
   final Story story;
@@ -102,6 +140,11 @@ class StorySlideView extends StatelessWidget {
   /// Номер захода: картинка фона пересоздаётся на каждый — без кадра прошлого слайда.
   final int generation;
   final ValueListenable<double>? progress;
+
+  /// Время живого слайда: со старта (после загрузки фона), стоит на паузе — часы
+  /// анимаций появления элементов ([StoryAppear]); `null` — элементы с анимацией в
+  /// начальном состоянии.
+  final ValueListenable<Duration>? clock;
 
   /// Готовое видео живого слайда; `null` — постер.
   final VideoPlayerController? video;
@@ -152,6 +195,31 @@ class StorySlideView extends StatelessWidget {
 
   /// Нажата шапка `header` слайда новой ленты.
   final ValueChanged<StoryHeaderElement>? onHeader;
+
+  /// Тема блока с кнопками плеера; `null` или кнопки выключены — их нет.
+  final StoriesSettings? actions;
+
+  /// Нажата кнопка плеера; у неживой страницы не вызывается.
+  final ValueChanged<StoryAction>? onAction;
+
+  /// Слайды, которые перешагнул переход виджета: в прогрессе пустые.
+  final Set<int> skipped;
+
+  /// Куда отправлять ответы виджетов (`widget`); `null` — виджеты не рисуются.
+  final Future<StoryWidgetReply> Function(
+    StoryWidgetElement element,
+    StoryWidgetAnswer params,
+  )?
+  widgetSend;
+
+  /// Сервер принял ответ виджета [element]: [params] — что отправили, `null` — сервер
+  /// вернул прежний ответ (`409`).
+  final void Function(
+    StoryWidgetElement element,
+    StoryWidgetReply reply,
+    StoryWidgetAnswer? params,
+  )?
+  onWidgetAnswer;
 
   /// Удержание дольше этого — пауза, а не касание.
   static const Duration holdDelay = Duration(milliseconds: 200);
@@ -209,7 +277,9 @@ class StorySlideView extends StatelessWidget {
               fit: StackFit.expand,
               children: <Widget>[
                 if (media) _background(slide),
+                ?_overlay(slide),
                 _scrim(slide),
+                if (_free(slide)) _canvas(context, slide),
                 content,
                 if (failed) Center(child: _retryButton()),
               ],
@@ -283,6 +353,20 @@ class StorySlideView extends StatelessWidget {
     );
   }
 
+  /// Затемнение слайда (`overlay`): цвет на весь кадр над фоном и под элементами,
+  /// касания не перехватывает; нет его — `null`.
+  Widget? _overlay(StorySlide slide) {
+    final color = storySlideOverlayColor(slide);
+    if (color == null) return null;
+    return IgnorePointer(
+      key: const ValueKey<String>('story-slide-overlay'),
+      child: ColoredBox(color: color),
+    );
+  }
+
+  /// Часы анимаций появления: только у живого слайда.
+  ValueListenable<Duration>? get _clock => live ? clock : null;
+
   Widget _scrim(StorySlide slide) {
     final shade = const Color(
       0xFF000000,
@@ -316,6 +400,7 @@ class StorySlideView extends StatelessWidget {
       count: story.slides.length,
       current: slideIndex,
       progress: value,
+      skipped: live ? skipped : const <int>{},
       onClose: onClose,
       closeLabel: config.closeLabel,
       // Кнопка видна и у соседних страниц, нажимается только у живой.
@@ -365,20 +450,34 @@ class StorySlideView extends StatelessWidget {
       for (final button in buttons)
         Padding(
           padding: const EdgeInsets.only(top: 16),
-          child: PersonalizationButton(
-            label: button.title,
-            iconBuilder: config.iconBuilder,
-            onPressed: live ? () => onButton?.call(button) : null,
+          child: StoryAppear(
+            animation: button.animation,
+            clock: _clock,
+            child: PersonalizationButton(
+              label: button.title,
+              iconBuilder: config.iconBuilder,
+              onPressed: live ? () => onButton?.call(button) : null,
+              borderRadius: button.borderRadius,
+              border: _buttonBorder(button),
+            ),
           ),
         ),
     ],
   );
 
+  /// Рамка кнопки слайда (`border_width`, `border_color`); нет — `null`.
+  static BorderSide? _buttonBorder(StoryButtonElement button) {
+    if (!button.hasBorder) return null;
+    final color = parseStoryColor(button.borderColor);
+    if (color == null) return null;
+    return BorderSide(color: color, width: button.borderWidth);
+  }
+
   /// Нижняя строка: «Используемые товары» со звуком в начале или только звук. Под
   /// раскрытой шторкой — подложка: тап мимо шторки её закрывает и никуда не листает;
   /// крестик шапки над ней и закрывает просмотр.
   List<Widget> _bottomRow(StorySlide slide) {
-    final products = storyProducts(slide);
+    final products = _rowProducts(slide);
     final sound = _sound(slide);
     if (products == null && sound == null) return const <Widget>[];
     final Widget row;
@@ -434,11 +533,28 @@ class StorySlideView extends StatelessWidget {
   }
 
   bool _hasRow(StorySlide slide) =>
-      storyProducts(slide) != null || _sound(slide) != null;
+      _rowProducts(slide) != null || _sound(slide) != null;
+
+  /// «Используемые товары» нижней строки. Кнопка «Товары» на холсте свободной раскладки
+  /// — своя, а нижняя строка показывает только раскрытую шторку.
+  StoryProductsElement? _rowProducts(StorySlide slide) {
+    final products = storyProducts(slide);
+    if (products == null || !_onCanvas(slide, products) || sheetOpen) {
+      return products;
+    }
+    return null;
+  }
 
   Widget _mediaContent(BuildContext context, StorySlide slide) {
-    final texts = storyTextBlocks(slide);
-    final buttons = storyButtons(slide);
+    // Элементы холста свободной раскладки рисует [_canvas].
+    final texts = <StoryTextBlockElement>[
+      for (final text in storyTextBlocks(slide))
+        if (!_onCanvas(slide, text)) text,
+    ];
+    final buttons = <StoryButtonElement>[
+      for (final button in storyButtons(slide))
+        if (!_onCanvas(slide, button)) button,
+    ];
     final bottom =
         (_hasRow(slide) ? 64 : 16) + buttons.length * _buttonSpace(context);
     final header = _storyHeader(context, slide);
@@ -455,7 +571,14 @@ class StorySlideView extends StatelessWidget {
             ]),
             children: <Widget>[
               for (final (index, text) in texts.indexed)
-                LayoutId(id: index, child: _textBlock(context, text)),
+                LayoutId(
+                  id: index,
+                  child: StoryAppear(
+                    animation: text.animation,
+                    clock: _clock,
+                    child: _textBlock(context, text),
+                  ),
+                ),
               if (header != null)
                 LayoutId(id: _BodyLayout.header, child: header),
             ],
@@ -468,9 +591,115 @@ class StorySlideView extends StatelessWidget {
           child: _primaryButtons(buttons),
         ),
         ..._poll(context, slide, bottom: bottom),
+        ..._actionBar(bottom: bottom),
         ..._bottomRow(slide),
         _header(),
       ],
+    );
+  }
+
+  /// Кнопки плеера, которые включены в теме, по порядку веба.
+  List<StoryAction> get _enabledActions {
+    final settings = actions;
+    if (settings == null) return const <StoryAction>[];
+    return <StoryAction>[
+      if (settings.likeButton) StoryAction.like,
+      if (settings.dislikeButton) StoryAction.dislike,
+      if (settings.saveButton) StoryAction.save,
+    ];
+  }
+
+  /// Нажата ли кнопка [action] у этой сторис.
+  bool _actionActive(StoryAction action) => switch (action) {
+    StoryAction.like => story.reaction == StoryReaction.like,
+    StoryAction.dislike => story.reaction == StoryReaction.dislike,
+    StoryAction.save => story.favorite,
+  };
+
+  /// Столбец кнопок плеера справа, низ — на 8 выше места нижних кнопок [bottom].
+  List<Widget> _actionBar({required double bottom}) {
+    final enabled = _enabledActions;
+    if (enabled.isEmpty) return const <Widget>[];
+    final settings = actions!;
+    final color = parseStoryCssColor(settings.actionColor) ?? storyActionColor;
+    final active =
+        parseStoryCssColor(settings.actionActiveColor) ??
+        storyActionActiveColor;
+    return <Widget>[
+      Positioned(
+        right: 12,
+        bottom: bottom + 8,
+        child: _keyboardShield(
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              for (final (index, action) in enabled.indexed) ...<Widget>[
+                if (index > 0) const SizedBox(height: 10),
+                _actionButton(action, _actionActive(action) ? active : color),
+              ],
+            ],
+          ),
+        ),
+      ),
+    ];
+  }
+
+  Widget _actionButton(StoryAction action, Color color) {
+    final pressed = _actionActive(action);
+    final label = switch (action) {
+      StoryAction.like => config.likeLabel,
+      StoryAction.dislike => config.dislikeLabel,
+      StoryAction.save => config.saveLabel,
+    };
+    final asset = switch (action) {
+      StoryAction.like =>
+        pressed ? PersonalizationIcons.heartFill : PersonalizationIcons.heart,
+      StoryAction.dislike =>
+        pressed
+            ? PersonalizationIcons.thumbDownFill
+            : PersonalizationIcons.thumbDown,
+      StoryAction.save =>
+        pressed
+            ? PersonalizationIcons.bookmarkFill
+            : PersonalizationIcons.bookmark,
+    };
+    // Палец на кнопке — не палец слайда: ни касания по третям, ни удержания
+    // ([StoryPollPointers]), а свайпы забирает сама кнопка.
+    return Listener(
+      key: ValueKey<String>('story-action-${action.name}'),
+      onPointerDown: (event) => StoryPollPointers.claim(event.pointer),
+      onPointerUp: (event) => StoryPollPointers.release(event.pointer),
+      onPointerCancel: (event) => StoryPollPointers.release(event.pointer),
+      child: Semantics(
+        button: true,
+        toggled: pressed,
+        label: label,
+        excludeSemantics: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: live ? () => onAction?.call(action) : null,
+          onLongPress: () {},
+          onVerticalDragStart: (_) {},
+          onHorizontalDragStart: (_) {},
+          child: Container(
+            width: 40,
+            height: 40,
+            alignment: Alignment.center,
+            decoration: const BoxDecoration(
+              shape: BoxShape.circle,
+              color: Color(0x40000000),
+            ),
+            child: SizedBox.square(
+              dimension: 22,
+              child: Builder(
+                builder: (context) =>
+                    config.iconBuilder?.call(context, asset, 22, color) ??
+                    const SizedBox.shrink(),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -673,18 +902,244 @@ class StorySlideView extends StatelessWidget {
         ],
       ),
     );
-    final polls = _poll(
-      context,
-      slide,
-      bottom:
-          (_hasRow(slide) ? 64 : 16) +
-          (more ? 1 : buttons.length) * _buttonSpace(context),
-    );
+    final bottom =
+        (_hasRow(slide) ? 64 : 16) +
+        (more ? 1 : buttons.length) * _buttonSpace(context);
+    final polls = _poll(context, slide, bottom: bottom);
     return Stack(
       fit: StackFit.expand,
-      children: <Widget>[column, ...polls, ..._bottomRow(slide), _header()],
+      children: <Widget>[
+        column,
+        ...polls,
+        ..._actionBar(bottom: bottom),
+        ..._bottomRow(slide),
+        _header(),
+      ],
     );
   }
+
+  // --- Свободная раскладка ------------------------------------------------------------
+
+  /// Слайд рисует холст свободной раскладки: новая лента, `layout: 2`, не товарный.
+  bool _free(StorySlide slide) =>
+      v3 && slide.isFreeLayout && storyProductElement(slide) == null;
+
+  /// Элемент [element] лежит на холсте слайда: у него есть рамка.
+  bool _onCanvas(StorySlide slide, StoryElement element) =>
+      element.frame != null && _free(slide);
+
+  /// Холст 400×711, вписанный во весь слайд (contain) по центру и масштабированный
+  /// целиком; слои — элементы с рамкой по порядку [StorySlide.elements].
+  Widget _canvas(BuildContext context, StorySlide slide) {
+    final layers = <Widget>[
+      for (final (index, element) in slide.elements.indexed)
+        ?_layer(context, slide, index, element),
+    ];
+    if (layers.isEmpty) return const SizedBox.shrink();
+    return Positioned.fill(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final (rect, scale) = StoryCanvas.fit(constraints.biggest);
+          if (scale <= 0) return const SizedBox.shrink();
+          return Stack(
+            children: <Widget>[
+              Positioned.fromRect(
+                key: const ValueKey<String>('story-canvas'),
+                rect: rect,
+                child: FittedBox(
+                  fit: BoxFit.fill,
+                  alignment: Alignment.topLeft,
+                  child: SizedBox(
+                    width: StoryCanvas.width,
+                    height: StoryCanvas.height,
+                    child: _CanvasScope(
+                      rect: rect,
+                      scale: scale,
+                      slideHeight: constraints.maxHeight,
+                      child: Stack(clipBehavior: Clip.none, children: layers),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  /// Слой холста элемента [element] (номер [index] в слайде); без рамки или нечего
+  /// рисовать — `null`.
+  Widget? _layer(
+    BuildContext context,
+    StorySlide slide,
+    int index,
+    StoryElement element,
+  ) {
+    final frame = element.frame;
+    if (frame == null) return null;
+    const size = Size(StoryCanvas.width, StoryCanvas.height);
+    final rect = frame.rectIn(size);
+    final key = ValueKey<String>('story-layer-$index');
+    switch (element) {
+      case StoryTextBlockElement() when element.text.trim().isNotEmpty:
+        return Positioned(
+          key: key,
+          left: rect.left,
+          top: rect.top,
+          width: rect.width,
+          child: StoryAppear(
+            animation: element.animation,
+            clock: _clock,
+            child: _textBlock(context, element),
+          ),
+        );
+      case StoryButtonElement() when element.title.trim().isNotEmpty:
+        return Positioned.fromRect(
+          key: key,
+          rect: rect,
+          child: StoryAppear(
+            animation: element.animation,
+            clock: _clock,
+            child: PersonalizationButton(
+              label: element.title,
+              iconBuilder: config.iconBuilder,
+              onPressed: live ? () => onButton?.call(element) : null,
+              borderRadius: element.borderRadius,
+              border: _buttonBorder(element),
+            ),
+          ),
+        );
+      case StoryImageElement():
+        final image = storyImage(element.src, config.imageProvider);
+        if (image == null) return null;
+        return Positioned.fromRect(
+          key: key,
+          rect: rect,
+          // Картинка не ссылка: касания идут слайду, как по фону.
+          child: IgnorePointer(
+            child: StoryAppear(
+              animation: element.animation,
+              clock: _clock,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(element.borderRadius),
+                child: Image(
+                  image: image,
+                  fit: element.fit == StoryImageFit.cover
+                      ? BoxFit.cover
+                      : BoxFit.contain,
+                  width: rect.width,
+                  height: rect.height,
+                  errorBuilder: (context, error, stackTrace) =>
+                      const SizedBox.shrink(),
+                ),
+              ),
+            ),
+          ),
+        );
+      case StoryProductsElement() when element.products.isNotEmpty:
+        return Positioned.fromRect(
+          key: key,
+          rect: rect,
+          child: PersonalizationButton(
+            label: sheetOpen
+                ? (element.hideLabel.isNotEmpty
+                      ? element.hideLabel
+                      : config.hideProductsText)
+                : (element.showLabel.isNotEmpty
+                      ? element.showLabel
+                      : config.showProductsText),
+            size: PersonalizationButtonSize.sm,
+            view: PersonalizationButtonView.secondary,
+            rounded: true,
+            iconEnd: sheetOpen
+                ? PersonalizationIcons.angleDown
+                : PersonalizationIcons.angleUp,
+            iconBuilder: config.iconBuilder,
+            onPressed: live ? () => onSheet?.call(!sheetOpen) : null,
+          ),
+        );
+      case StoryPollElement():
+        final polls = _pollsOf(slide);
+        final transport = pollsTransport;
+        final number = polls.indexOf(element);
+        if (transport == null || number < 0) return null;
+        final cardKey = 'poll-${slide.id}-$number';
+        return Positioned.fill(
+          key: key,
+          child: _canvasCard(
+            frame,
+            IgnorePointer(
+              ignoring: !live,
+              child: StoryAppear(
+                animation: element.animation,
+                clock: _clock,
+                child: PersonalizationStoryPoll(
+                  key: ValueKey<String>(cardKey),
+                  poll: element,
+                  storyId: story.id,
+                  slideId: slide.id,
+                  transport: transport,
+                  shopId: pollShopId,
+                  did: pollDid,
+                  texts: pollTexts,
+                  live: live,
+                  onHold: (held) => onPollHold?.call(cardKey, held),
+                ),
+              ),
+            ),
+          ),
+        );
+      case StoryWidgetElement():
+        final send = widgetSend;
+        if (send == null || !StoryWidgetRenderers.draws(element)) return null;
+        final cardKey = 'widget-${slide.id}-${element.uniqid}';
+        return Positioned.fill(
+          key: key,
+          child: _canvasCard(
+            frame,
+            IgnorePointer(
+              ignoring: !live,
+              child: StoryAppear(
+                animation: element.animation,
+                clock: _clock,
+                child: PersonalizationStoryWidget(
+                  key: ValueKey<String>(cardKey),
+                  element: element,
+                  send: (params) => send(element, params),
+                  texts: pollTexts,
+                  live: live,
+                  onHold: (held) => onPollHold?.call(cardKey, held),
+                  onAnswer: (reply, params) =>
+                      onWidgetAnswer?.call(element, reply, params),
+                ),
+              ),
+            ),
+          ),
+        );
+      default:
+        return null;
+    }
+  }
+
+  /// Карточка (опрос, виджет) на холсте: шириной рамки, верх по `frame.y`; не влезает —
+  /// поднимается, чтобы низ был на 16 выше низа холста или открытой клавиатуры.
+  Widget _canvasCard(StoryElementFrame frame, Widget child) => Builder(
+    builder: (context) {
+      final scope = _CanvasScope.of(context);
+      final keyboard = live && scope != null
+          ? MediaQuery.viewInsetsOf(context).bottom
+          : 0.0;
+      // Низ видимой части слайда над клавиатурой — в координатах холста.
+      final visible = keyboard > 0 && scope != null
+          ? (scope.slideHeight - keyboard - scope.rect.top) / scope.scale
+          : double.infinity;
+      return CustomSingleChildLayout(
+        delegate: _CanvasCardLayout(frame: frame, visibleBottom: visible),
+        child: child,
+      );
+    },
+  );
 
   // --- Опрос и место блоков ------------------------------------------------------------
 
@@ -769,17 +1224,21 @@ class StorySlideView extends StatelessWidget {
               ),
               child: IgnorePointer(
                 ignoring: !live,
-                child: PersonalizationStoryPoll(
-                  key: ValueKey<String>(key),
-                  poll: poll,
-                  storyId: story.id,
-                  slideId: slide.id,
-                  transport: transport,
-                  shopId: pollShopId,
-                  did: pollDid,
-                  texts: pollTexts,
-                  live: live,
-                  onHold: (held) => onPollHold?.call(key, held),
+                child: StoryAppear(
+                  animation: poll.animation,
+                  clock: _clock,
+                  child: PersonalizationStoryPoll(
+                    key: ValueKey<String>(key),
+                    poll: poll,
+                    storyId: story.id,
+                    slideId: slide.id,
+                    transport: transport,
+                    shopId: pollShopId,
+                    did: pollDid,
+                    texts: pollTexts,
+                    live: live,
+                    onHold: (held) => onPollHold?.call(key, held),
+                  ),
                 ),
               ),
             );
@@ -797,7 +1256,8 @@ class StorySlideView extends StatelessWidget {
           ),
         ),
       ),
-      for (var i = 0; i < polls.length; i++) card(i, polls[i]),
+      for (var i = 0; i < polls.length; i++)
+        if (!_onCanvas(slide, polls[i])) card(i, polls[i]),
     ];
   }
 
@@ -930,6 +1390,67 @@ class _SlideBlockLayout extends SingleChildLayoutDelegate {
       oldDelegate.keyboard != keyboard ||
       oldDelegate.poll != poll ||
       oldDelegate.row != row;
+}
+
+/// Холст свободной раскладки для карточек на нём: место холста в слайде [rect], масштаб
+/// [scale] и высота слайда [slideHeight] — чтобы пересчитать клавиатуру в px холста.
+class _CanvasScope extends InheritedWidget {
+  const _CanvasScope({
+    required this.rect,
+    required this.scale,
+    required this.slideHeight,
+    required super.child,
+  });
+
+  final Rect rect;
+  final double scale;
+  final double slideHeight;
+
+  static _CanvasScope? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_CanvasScope>();
+
+  @override
+  bool updateShouldNotify(_CanvasScope oldWidget) =>
+      oldWidget.rect != rect ||
+      oldWidget.scale != scale ||
+      oldWidget.slideHeight != slideHeight;
+}
+
+/// Карточка на холсте ([StorySlideView._canvasCard]): ширина и левый край — рамки, верх —
+/// `frame.y`, но низ не ниже низа холста и [visibleBottom] (верх клавиатуры в px холста)
+/// с зазором 16; выше верха холста не поднимается — тогда ниже высотой, прокрутка внутри.
+class _CanvasCardLayout extends SingleChildLayoutDelegate {
+  const _CanvasCardLayout({required this.frame, required this.visibleBottom});
+
+  final StoryElementFrame frame;
+  final double visibleBottom;
+
+  static const double _margin = 16;
+
+  double _limit(Size size) =>
+      math.max(0, math.min(size.height, visibleBottom) - _margin);
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
+    final size = constraints.biggest;
+    final width = size.width * frame.w / 100;
+    return BoxConstraints(
+      minWidth: width,
+      maxWidth: width,
+      maxHeight: _limit(size),
+    );
+  }
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    final top = size.height * frame.y / 100;
+    final y = math.max(0.0, math.min(top, _limit(size) - childSize.height));
+    return Offset(size.width * frame.x / 100, y);
+  }
+
+  @override
+  bool shouldRelayout(_CanvasCardLayout oldDelegate) =>
+      oldDelegate.frame != frame || oldDelegate.visibleBottom != visibleBottom;
 }
 
 /// Шапка `header` и текстовые блоки медиа-слайда: шапка — под строкой крестика

@@ -7,6 +7,23 @@
 /// поэтому пакет отдаёт только пути, а отрисовка остаётся за потребителем
 /// (например flutter_svg). Зависимостей это не добавляет.
 abstract final class PersonalizationIcons {
+  /// Кнопки плеера сторис «Сохранить» и папка «Сохранённые»: закладка контуром /
+  /// залитая (сохранено) — значки веба (viewBox 24).
+  static const String bookmark =
+      'packages/rees46_sdk/assets/icons/bookmark.svg';
+  static const String bookmarkFill =
+      'packages/rees46_sdk/assets/icons/bookmark-fill.svg';
+
+  /// Кнопка плеера сторис «Нравится»: сердце контуром / залитое (стоит лайк).
+  static const String heart = 'packages/rees46_sdk/assets/icons/heart.svg';
+  static const String heartFill =
+      'packages/rees46_sdk/assets/icons/heart-fill.svg';
+
+  /// Кнопка плеера сторис «Не нравится»: палец вниз контуром / залитый.
+  static const String thumbDown =
+      'packages/rees46_sdk/assets/icons/thumb-down.svg';
+  static const String thumbDownFill =
+      'packages/rees46_sdk/assets/icons/thumb-down-fill.svg';
   static const String angleDown =
       'packages/rees46_sdk/assets/icons/angle-down.svg';
   static const String angleLargeRight =
@@ -56,6 +73,8 @@ abstract final class PersonalizationIcons {
     arrowLeft,
     arrowRotateCw,
     arrowsUpDown,
+    bookmark,
+    bookmarkFill,
     checkRosetteFill,
     copy,
     crossLarge,
@@ -63,6 +82,8 @@ abstract final class PersonalizationIcons {
     equalizerHorizontal,
     grid2x2Fill,
     grid2x2,
+    heart,
+    heartFill,
     listFill,
     list,
     magnifier,
@@ -72,5 +93,7 @@ abstract final class PersonalizationIcons {
     speaker,
     speakerOff,
     starFill,
+    thumbDown,
+    thumbDownFill,
   ];
 }
