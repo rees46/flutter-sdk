@@ -27,8 +27,10 @@ import 'popup_v3_view.dart';
 /// появляется после загрузки картинок баннеров (не дольше 3 с). Баннер с персональным
 /// промокодом берёт его из своего списка один раз, пока группа на экране; без кода он не
 /// показывается, как попап. `show` уходит, когда
-/// баннер стал виден на экране, — раз за отрисовку группы; `click` и `close` — как у
-/// попапов, крестик убирает баннер из группы. Новая лента перестраивает группу.
+/// баннер стал виден на экране, — раз за отрисовку группы: после прокрутки, а пока он не
+/// показан — и после каждого кадра приложения (его могла открыть раскладка без
+/// прокрутки); `click` и `close` — как у попапов, крестик убирает баннер из группы.
+/// Новая лента перестраивает группу.
 ///
 /// Работает, когда попапы v3 магазина включены (`sdk.popups.enabled`).
 class PersonalizationBannerGroup extends StatefulWidget {
@@ -283,20 +285,33 @@ class _PersonalizationBannerGroupState extends State<PersonalizationBannerGroup>
     _restartRotation();
   }
 
+  /// Проверка видимости после ближайшего кадра; уже ждёт — не повторяется.
+  bool _checking = false;
+
   void _afterFrame() {
-    WidgetsBinding.instance.addPostFrameCallback((_) => _checkVisible());
+    if (_checking) return;
+    _checking = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checking = false;
+      _checkVisible();
+    });
   }
 
-  /// Баннер на экране стал виден: `show`, раз за отрисовку группы.
+  /// Баннер на экране стал виден: `show`, раз за отрисовку группы. Пока на месте есть
+  /// не показанный баннер, проверка повторяется после каждого следующего кадра: его могла
+  /// вывести на экран раскладка без прокрутки (над ним что-то сжалось). Кадры она не
+  /// заказывает — на неподвижном экране не работает.
   void _checkVisible() {
     final engine = _engine;
     if (!mounted || engine == null || _banners.isEmpty) return;
-    final lifecycle = WidgetsBinding.instance.lifecycleState;
-    if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
-    if (!TickerMode.valuesOf(context).enabled) return;
     final current = _carousel
         ? <_Banner>[_banners[_page.clamp(0, _banners.length - 1)]]
         : _visible;
+    if (current.every((banner) => _shown.contains(banner.popup.id))) return;
+    _afterFrame();
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
+    if (!TickerMode.valuesOf(context).enabled) return;
     for (final banner in current) {
       final id = banner.popup.id;
       if (_shown.contains(id) || !_onScreen(_keys[id])) continue;

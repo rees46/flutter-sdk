@@ -649,6 +649,39 @@ void main() {
       expect(harness.server.events, <String>['1:show']);
     });
 
+    testWidgets('a banner the layout brings on the screen without a scroll '
+        'sends show', (tester) async {
+      final top = ValueNotifier<double>(2000);
+      addTearDown(top.dispose);
+      final harness = await pumpGroup(
+        tester,
+        <Map<String, Object?>>[_banner(1)],
+        wrap: (group) => Stack(
+          children: <Widget>[
+            ValueListenableBuilder<double>(
+              valueListenable: top,
+              builder: (context, value, child) =>
+                  Positioned(top: value, left: 0, right: 0, child: child!),
+              child: group,
+            ),
+          ],
+        ),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      expect(harness.server.events, isEmpty);
+      // Something above it shrank: the group itself is not built again.
+      top.value = 100;
+      await tester.pump();
+      await tester.pump();
+      expect(harness.server.events, <String>['1:show']);
+      top.value = 2000;
+      await tester.pump();
+      top.value = 100;
+      await tester.pump();
+      await tester.pump();
+      expect(harness.server.events, <String>['1:show'], reason: 'once');
+    });
+
     testWidgets('carousel: all by priority, interval, swipe, dots', (
       tester,
     ) async {
