@@ -24,7 +24,9 @@ import 'popup_v3_view.dart';
 ///   точки.
 ///
 /// Ширина — ширина места, высота — по дизайну; пустая группа места не занимает. Группа
-/// появляется после загрузки картинок баннеров (не дольше 3 с). `show` уходит, когда
+/// появляется после загрузки картинок баннеров (не дольше 3 с). Баннер с персональным
+/// промокодом берёт его из своего списка один раз, пока группа на экране; без кода он не
+/// показывается, как попап. `show` уходит, когда
 /// баннер стал виден на экране, — раз за отрисовку группы; `click` и `close` — как у
 /// попапов, крестик убирает баннер из группы. Новая лента перестраивает группу.
 ///
@@ -81,6 +83,9 @@ class _PersonalizationBannerGroupState extends State<PersonalizationBannerGroup>
 
   /// Действия баннеров этой отрисовки: колесо фортуны и приз переживают перерисовку.
   final Map<int, PopupV3Actions> _actions = <int, PopupV3Actions>{};
+
+  /// Персональные промокоды баннеров: один запрос на баннер, пока группа на экране.
+  final Map<int, Future<String?>> _promoCodes = <int, Future<String?>>{};
   ScrollPosition? _scroll;
 
   @override
@@ -102,6 +107,7 @@ class _PersonalizationBannerGroupState extends State<PersonalizationBannerGroup>
       _chosen = null;
       _shown.clear();
       _closed.clear();
+      _promoCodes.clear();
       _disposeActions();
       _attach();
     }
@@ -158,16 +164,32 @@ class _PersonalizationBannerGroupState extends State<PersonalizationBannerGroup>
             !eligible.any((popup) => popup.id == id))
           listed[id]!,
     ]..sort((a, b) => b.priority.compareTo(a.priority));
-    // Группа появляется с картинками (не дольше 3 с).
-    await Future.wait(popups.map(engine.preload));
+    // Группа появляется с картинками (не дольше 3 с) и персональными промокодами.
+    final codes = <int, String>{};
+    await Future.wait(<Future<void>>[
+      ...popups.map(engine.preload),
+      for (final popup in popups)
+        if (popup.needsPromoCode)
+          (_promoCodes[popup.id] ??= engine.promoCodeOf(popup)).then((code) {
+            if (code != null) codes[popup.id] = code;
+          }),
+    ]);
     if (!mounted || load != _loads) return;
     final banners = <_Banner>[];
     for (final popup in popups) {
+      final code = codes[popup.id];
+      if (popup.needsPromoCode && code == null) {
+        engine.log(
+          'banner ${popup.id} of group ${widget.code} skipped: no promo code',
+          always: true,
+        );
+        continue;
+      }
       final design = PopupV3Design.parse(
         popup.design,
         layout: PopupV3Layout.inline,
         types: popupV3ElementBuilders.keys.toSet(),
-        runtime: const <String, String>{},
+        runtime: <String, String>{'promo_code': ?code},
       );
       if (!design.isEmpty) banners.add((popup: popup, design: design));
     }

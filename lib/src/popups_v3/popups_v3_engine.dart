@@ -598,6 +598,10 @@ class PopupsV3Engine {
   /// Действия элементов [popup], показанного не движком (баннер группы).
   PopupV3Actions actionsOf(PopupV3 popup) => _EngineActions(this, popup);
 
+  /// Персональный промокод попапа [popup] из его списка (`promo_code_list_id`); не
+  /// пришёл — `null` (ошибка — в лог).
+  Future<String?> promoCodeOf(PopupV3 popup) => _promoCode(popup);
+
   /// Открыт экран [name] — код, который маркетолог пишет в `target_screens`.
   void screenOpened(String name) {
     final screen = name.trim();

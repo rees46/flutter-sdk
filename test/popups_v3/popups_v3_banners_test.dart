@@ -600,4 +600,94 @@ void main() {
       expect(find.text('Баннер 2'), findsNothing);
     });
   });
+
+  group('PersonalizationBannerGroup: personal promo codes', () {
+    Future<EngineHarness> pumpGroup(
+      WidgetTester tester,
+      List<Map<String, Object?>> popups, {
+      void Function(EngineHarness harness)? before,
+    }) async {
+      final harness = _harness(popups);
+      before?.call(harness);
+      PersonalizationBannerGroup.engineOf = (_) => harness.engine;
+      await harness.engine.start();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: <Widget>[
+                PersonalizationBannerGroup(code: 'home', sdk: harness.sdk),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      return harness;
+    }
+
+    Map<String, Object?> promoBanner(int id) {
+      final banner = _banner(id);
+      banner['promo_code_list_id'] = '77';
+      final design = banner['design'] as Map<String, Object?>;
+      design['elements'] = <Object?>[
+        <String, Object?>{
+          'id': 'el-text',
+          'type': 'text',
+          'rowId': 'row-1',
+          'partIndex': 0,
+          'style': <String, Object?>{'message': 'Код {{promo_code}}'},
+        },
+        <String, Object?>{
+          'id': 'el-promo',
+          'type': 'promoCode',
+          'rowId': 'row-1',
+          'partIndex': 0,
+          'style': <String, Object?>{'promoSource': 'personal'},
+        },
+      ];
+      return banner;
+    }
+
+    List<FakeRequest> promoRequests(EngineHarness harness) =>
+        harness.server.where((r) => r.uri.path == '/promo_codes/fetch');
+
+    testWidgets('a banner with a personal promo code shows the code, asked '
+        'once while the group is on the screen', (tester) async {
+      final harness = await pumpGroup(tester, <Map<String, Object?>>[
+        promoBanner(1),
+      ], before: (harness) => harness.server.promoCode = 'SALE');
+      expect(
+        find.textContaining('Код SALE', findRichText: true),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('{{promo_code}}', findRichText: true),
+        findsNothing,
+      );
+      expect(promoRequests(harness), hasLength(1));
+
+      await harness.engine.refresh(force: true);
+      await tester.pump();
+      await tester.pump();
+      expect(
+        find.textContaining('Код SALE', findRichText: true),
+        findsOneWidget,
+      );
+      expect(promoRequests(harness), hasLength(1));
+    });
+
+    testWidgets('a banner whose promo code does not come is not shown', (
+      tester,
+    ) async {
+      final harness = await pumpGroup(tester, <Map<String, Object?>>[
+        promoBanner(1),
+        _banner(2),
+      ]);
+      expect(find.text('Баннер 2'), findsOneWidget);
+      expect(find.textContaining('Код', findRichText: true), findsNothing);
+      expect(harness.server.events, <String>['2:show']);
+    });
+  });
 }
