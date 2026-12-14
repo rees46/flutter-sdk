@@ -547,17 +547,17 @@ its settings, starts the attempt and gets the prize itself, so new games and
 mechanics need no app release.
 
 ```dart
-await Games.open('wheel', sdk: sdk); // e.g. from the app's own deep link
-Games.close();
+await PersonalizationGames.open('wheel', sdk: sdk); // e.g. from the app's own deep link
+PersonalizationGames.close();
 ```
 
 The "Game" button of a stories slide (feed over API v3: `action: game`,
 `game_code`) and of an in-app popup v3 (`buttonAction: game`, `gameCode`) open the
 game themselves: the stories player pauses and goes on after the game, the popup
 closes. One game is open at a time; the page's button and system back close it.
-The page comes from `https://cdn.<domain of the init's apiDomain>` (`Games.cdnHost`
+The page comes from `https://cdn.<domain of the init's apiDomain>` (`PersonalizationGames.cdnHost`
 to change it) and talks to the dashboard host of the stories feed v3 or the popups
-(`Games.apiHost` to change it). Its events reach the [SDK events](#sdk-events-for-analytics)
+(`PersonalizationGames.apiHost` to change it). Its events reach the [SDK events](#sdk-events-for-analytics)
 listener with `source: game`: `game_open`, `game_start` (`session_id`), `game_finish`
 (`session_id`, `won`, `outcome`, `value`, `score`), `game_close`; `campaign_id` is
 the game's code, `params.source` is `story` / `popup` / `sdk`, `params.source_id` the

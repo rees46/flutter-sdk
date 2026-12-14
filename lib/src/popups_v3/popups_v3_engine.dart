@@ -291,11 +291,15 @@ class PopupsV3Engine {
   static String _platformStream() => PopupsV3Api.streamOf(null);
 
   /// Как открыть игру кнопки «Игра» попапа [popupId] (DEV-4968): по умолчанию
-  /// `Games.open` над приложением; `null` — игр нет, кнопка — ссылка.
+  /// `PersonalizationGames.open` над приложением; `null` — игр нет, кнопка — ссылка.
   Future<bool> Function(String code, int popupId)? openGame;
 
-  Future<bool> _openGame(String code, int popupId) =>
-      Games.open(code, sdk: sdk, source: GameSource.popup, sourceId: popupId);
+  Future<bool> _openGame(String code, int popupId) => PersonalizationGames.open(
+    code,
+    sdk: sdk,
+    source: PersonalizationGameSource.popup,
+    sourceId: popupId,
+  );
 
   /// Показывать ли попапы самим (`enableAutoPopupPresentation` из init); ручной показ
   /// — всегда.

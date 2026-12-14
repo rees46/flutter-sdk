@@ -18,14 +18,14 @@ const int gameProtocol = 1;
 const String gamesPagePath = '/games/index.html';
 
 /// Откуда открыта игра (`source` страницы и событий).
-enum GameSource {
+enum PersonalizationGameSource {
   /// Кнопка слайда сторис.
   story,
 
   /// Кнопка in-app попапа.
   popup,
 
-  /// Вызов приложения (`Games.open`).
+  /// Вызов приложения (`PersonalizationGames.open`).
   sdk;
 
   String get wire => name;
@@ -78,7 +78,7 @@ Uri gamePageUrl({
   required String sid,
   required String code,
   required String apiHost,
-  required GameSource source,
+  required PersonalizationGameSource source,
   Object? sourceId,
   required String platform,
   required String lang,

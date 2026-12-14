@@ -15,7 +15,7 @@ import '../ui/popups_v3/popup_v3_host.dart';
 import '../ui/widgets/stories_api_v3.dart';
 import 'games_protocol.dart';
 
-export 'games_protocol.dart' show GameSource;
+export 'games_protocol.dart' show PersonalizationGameSource;
 
 /// Игры (DEV-4889): HTML5-страница игры с CDN во весь экран поверх приложения, в
 /// WebView. Страница сама ходит в API ЛК — грузит настройки, стартует попытку, получает
@@ -31,7 +31,7 @@ export 'games_protocol.dart' show GameSource;
 /// SdkEventSource.game)`): `game_open`, `game_start` (`session_id`), `game_finish`
 /// (`session_id`, `won`, `outcome`, `value`, `score`), `game_close`; у всех `campaign_id`
 /// — код игры, `params.source` (`story` / `popup` / `sdk`) и `params.source_id`.
-abstract final class Games {
+abstract final class PersonalizationGames {
   /// CDN страницы игры без схемы (`cdn.rees46.ru`). `null` — по API-хосту init
   /// магазина: `api.<домен>` → `cdn.<домен>`, без него — `cdn.rees46.ru`.
   static String? cdnHost;
@@ -71,13 +71,13 @@ abstract final class Games {
     PersonalizationSdk? sdk,
     String? shopId,
     BuildContext? context,
-    GameSource source = GameSource.sdk,
+    PersonalizationGameSource source = PersonalizationGameSource.sdk,
     Object? sourceId,
     VoidCallback? onClose,
   }) async {
     final game = code.trim();
     if (game.isEmpty) {
-      _log('Games.open: empty code', always: true);
+      _log('PersonalizationGames.open: empty code', always: true);
       return false;
     }
     final NavigatorState? fromContext = context != null && context.mounted
@@ -87,7 +87,7 @@ abstract final class Games {
     try {
       instance = sdk ?? REES46.getInstance(shopId);
     } catch (error) {
-      _log('Games.open($game): no SDK — $error', always: true);
+      _log('PersonalizationGames.open($game): no SDK — $error', always: true);
       return false;
     }
     close();
@@ -96,7 +96,7 @@ abstract final class Games {
     try {
       identity = await StoriesApiV3.identity(instance);
     } catch (error) {
-      _log('Games.open($game): no did — $error', always: true);
+      _log('PersonalizationGames.open($game): no did — $error', always: true);
       return false;
     }
     // Пока ждали did, открыли другую игру.
@@ -105,7 +105,10 @@ abstract final class Games {
         ? fromContext
         : PopupV3Host.rootNavigator();
     if (navigator == null || !navigator.mounted) {
-      _log('Games.open($game): the app has no navigator', always: true);
+      _log(
+        'PersonalizationGames.open($game): the app has no navigator',
+        always: true,
+      );
       return false;
     }
     final platform = _platform;
@@ -201,7 +204,7 @@ class _OpenedGame {
   _OpenedGame(this.code, this.source, this.sourceId, this.onClose);
 
   final String code;
-  final GameSource source;
+  final PersonalizationGameSource source;
   final Object? sourceId;
   final VoidCallback? onClose;
   _GameRoute? route;
@@ -238,13 +241,15 @@ class _OpenedGame {
   void finish() {
     if (_closed) return;
     _closed = true;
-    if (identical(Games._current, this)) Games._current = null;
-    Games._log('game $code closed');
+    if (identical(PersonalizationGames._current, this)) {
+      PersonalizationGames._current = null;
+    }
+    PersonalizationGames._log('game $code closed');
     emit('game_close', const <String, Object?>{});
     try {
       onClose?.call();
     } catch (error) {
-      Games._log('game $code: onClose — $error', always: true);
+      PersonalizationGames._log('game $code: onClose — $error', always: true);
     }
   }
 }
@@ -351,13 +356,13 @@ class _GameViewState extends State<GameView> {
       );
       await _page.loadRequest(widget.url);
     } catch (error) {
-      Games._log('game page not loaded — $error', always: true);
+      PersonalizationGames._log('game page not loaded — $error', always: true);
     }
   }
 
   void _send(Map<String, Object?> message) {
     _page.runJavaScript(gameReceiveScript(message)).catchError((Object error) {
-      Games._log('message to the game — $error');
+      PersonalizationGames._log('message to the game — $error');
     });
   }
 
@@ -432,7 +437,8 @@ class _SystemGameDevice implements GameDevice {
   void share(String text, String? url) {
     // iOS делится адресом (`URL`), Android — текстом.
     final ios =
-        (Games.debugPlatform ?? defaultTargetPlatform) == TargetPlatform.iOS;
+        (PersonalizationGames.debugPlatform ?? defaultTargetPlatform) ==
+        TargetPlatform.iOS;
     final content = ios
         ? (url ?? text.trim())
         : <String>[
@@ -453,14 +459,14 @@ class _SystemGameDevice implements GameDevice {
           ),
         )
         .catchError((Object error) {
-          Games._log('game share — $error', always: true);
+          PersonalizationGames._log('game share — $error', always: true);
         });
   }
 
   @override
   void openLink(String url) {
     sdk.openUrl(url).catchError((Object error) {
-      Games._log('game link — $error', always: true);
+      PersonalizationGames._log('game link — $error', always: true);
       return false;
     });
   }

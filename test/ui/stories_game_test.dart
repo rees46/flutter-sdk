@@ -39,8 +39,8 @@ void main() {
 
   setUp(() {
     harness.setUp();
-    Games.reset();
-    Games.debugDevice = (_) => _Device();
+    PersonalizationGames.reset();
+    PersonalizationGames.debugDevice = (_) => _Device();
     web = FakeWebViewPlatform();
     WebViewPlatform.instance = web;
     games = <SdkEvent>[];
@@ -48,7 +48,7 @@ void main() {
   });
 
   tearDown(() {
-    Games.reset();
+    PersonalizationGames.reset();
     harness.tearDown();
   });
 
@@ -106,7 +106,7 @@ void main() {
     final click = harness.got.singleWhere((event) => event.type == 'click');
     expect(click.params['url'], 'https://shop.example/fallback');
     // The game is open over the player, the link is not followed.
-    expect(Games.openCode, 'wheel');
+    expect(PersonalizationGames.openCode, 'wheel');
     expect(harness.api.opened, isEmpty);
     final url = web.last.request!;
     final fields = Uri.splitQueryString(url.fragment);
@@ -121,7 +121,7 @@ void main() {
 
     web.last.post(jsonEncode(gameMessage('close')));
     await harness.settle(tester);
-    expect(Games.isOpen, isFalse);
+    expect(PersonalizationGames.isOpen, isFalse);
     expect(games.map((event) => event.type), <String>[
       'game_open',
       'game_close',
@@ -145,7 +145,7 @@ void main() {
     await harness.open(tester, 'Story 6');
     await tester.tap(find.text('Play'));
     await harness.settle(tester);
-    expect(Games.isOpen, isFalse);
+    expect(PersonalizationGames.isOpen, isFalse);
     expect(harness.api.opened, <String>['https://shop.example/fallback']);
   });
 }

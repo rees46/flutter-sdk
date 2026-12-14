@@ -53,9 +53,10 @@ export '../stories/stories_response.dart'
         StoryWidgetAnswer,
         StoryWidgetResults,
         StoryWidgetReply;
-// Игры (DEV-4968): страница игры во весь экран — `Games.open(code)`, кнопки «Игра» сторис
-// и попапов.
-export '../games/games.dart' show Games, GameSource;
+// Игры (DEV-4968): страница игры во весь экран — `PersonalizationGames.open(code)`,
+// кнопки «Игра» сторис и попапов. Имена — как у нативных SDK.
+export '../games/games.dart'
+    show PersonalizationGames, PersonalizationGameSource;
 // Опросы слайдов: шов транспорта ответов (тесты, офлайн-демо). Карточка и её логика —
 // внутренности просмотра.
 export '../ui/widgets/stories_polls_api.dart'

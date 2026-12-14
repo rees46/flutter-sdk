@@ -1279,11 +1279,11 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
     }
 
     unawaited(
-      Games.open(
+      PersonalizationGames.open(
         button.gameCode,
         sdk: widget.sdk,
         context: context,
-        source: GameSource.story,
+        source: PersonalizationGameSource.story,
         sourceId: _playback.story.id,
         onClose: resume,
       ).then((opened) {

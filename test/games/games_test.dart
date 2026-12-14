@@ -83,7 +83,7 @@ void main() {
         sid: 's',
         code: 'wheel',
         apiHost: 'app.rees46.ru',
-        source: GameSource.story,
+        source: PersonalizationGameSource.story,
         sourceId: 42,
         platform: 'ios',
         lang: 'ru',
@@ -112,7 +112,7 @@ void main() {
         sid: 's',
         code: 'c',
         apiHost: 'app.rees46.ru',
-        source: GameSource.sdk,
+        source: PersonalizationGameSource.sdk,
         platform: 'android',
         lang: 'en',
       );
@@ -264,7 +264,7 @@ void main() {
     });
   });
 
-  group('Games.open', () {
+  group('PersonalizationGames.open', () {
     late FakeWebViewPlatform web;
     late _Device device;
     late HarnessHostApi host;
@@ -272,11 +272,11 @@ void main() {
     late List<SdkEvent> heard;
 
     setUp(() {
-      Games.reset();
+      PersonalizationGames.reset();
       web = FakeWebViewPlatform();
       WebViewPlatform.instance = web;
       device = _Device();
-      Games.debugDevice = (_) => device;
+      PersonalizationGames.debugDevice = (_) => device;
       host = HarnessHostApi();
       sdk = PersonalizationSdk(api: host, shopId: 'shop-1');
       heard = <SdkEvent>[];
@@ -285,7 +285,7 @@ void main() {
     });
 
     tearDown(() {
-      Games.reset();
+      PersonalizationGames.reset();
       SdkEvents.debugReset();
       StoriesApiV3.domain = null;
     });
@@ -315,17 +315,17 @@ void main() {
     ) async {
       final context = await app(tester);
       StoriesApiV3.domain = 'app.example';
-      final opened = Games.open(
+      final opened = PersonalizationGames.open(
         ' wheel ',
         sdk: sdk,
         context: context,
-        source: GameSource.popup,
+        source: PersonalizationGameSource.popup,
         sourceId: 77,
       );
       await tester.pumpAndSettle();
       expect(await opened, isTrue);
-      expect(Games.isOpen, isTrue);
-      expect(Games.openCode, 'wheel');
+      expect(PersonalizationGames.isOpen, isTrue);
+      expect(PersonalizationGames.openCode, 'wheel');
       expect(
         find.byKey(const ValueKey<String>('fake-web-view')),
         findsOneWidget,
@@ -364,8 +364,12 @@ void main() {
           apiDomain: 'api.personaclick.com',
         ),
       );
-      Games.debugPlatform = TargetPlatform.iOS;
-      final first = Games.open('wheel', sdk: sdk, context: context);
+      PersonalizationGames.debugPlatform = TargetPlatform.iOS;
+      final first = PersonalizationGames.open(
+        'wheel',
+        sdk: sdk,
+        context: context,
+      );
       await tester.pumpAndSettle();
       expect(await first, isTrue);
       var url = web.last.request!;
@@ -377,9 +381,13 @@ void main() {
       );
       expect(Uri.splitQueryString(url.fragment)['source'], 'sdk');
 
-      Games.cdnHost = 'https://cdn.own.example/';
-      Games.apiHost = 'app.own.example';
-      final second = Games.open('box', sdk: sdk, context: context);
+      PersonalizationGames.cdnHost = 'https://cdn.own.example/';
+      PersonalizationGames.apiHost = 'app.own.example';
+      final second = PersonalizationGames.open(
+        'box',
+        sdk: sdk,
+        context: context,
+      );
       await tester.pumpAndSettle();
       expect(await second, isTrue);
       url = web.last.request!;
@@ -389,7 +397,7 @@ void main() {
         'https://app.own.example',
       );
       // The new game closed the previous one.
-      expect(Games.openCode, 'box');
+      expect(PersonalizationGames.openCode, 'box');
       expect(
         events().where((event) => event.startsWith('game_close')).toList(),
         <String>['game_close wheel {"source":"sdk"}'],
@@ -405,11 +413,11 @@ void main() {
     ) async {
       final context = await app(tester);
       var closed = 0;
-      final opened = Games.open(
+      final opened = PersonalizationGames.open(
         'wheel',
         sdk: sdk,
         context: context,
-        source: GameSource.story,
+        source: PersonalizationGameSource.story,
         sourceId: '5',
         onClose: () => closed++,
       );
@@ -451,7 +459,7 @@ void main() {
       expect(device.calls, <String>['vibrate 30']);
       page.post(_msg('close'));
       await tester.pumpAndSettle();
-      expect(Games.isOpen, isFalse);
+      expect(PersonalizationGames.isOpen, isFalse);
       expect(closed, 1);
       expect(find.text('App'), findsOneWidget);
       expect(events(), <String>[
@@ -464,12 +472,12 @@ void main() {
     });
 
     testWidgets(
-      'system back, the fallback cross and Games.close close it once',
+      'system back, the fallback cross and PersonalizationGames.close close it once',
       (tester) async {
         final context = await app(tester);
         var closed = 0;
         Future<void> open() async {
-          final opened = Games.open(
+          final opened = PersonalizationGames.open(
             'wheel',
             sdk: sdk,
             context: context,
@@ -482,7 +490,7 @@ void main() {
         await open();
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
-        expect(Games.isOpen, isFalse);
+        expect(PersonalizationGames.isOpen, isFalse);
         expect(closed, 1);
 
         await open();
@@ -491,8 +499,8 @@ void main() {
         expect(closed, 2);
 
         await open();
-        Games.close();
-        Games.close();
+        PersonalizationGames.close();
+        PersonalizationGames.close();
         await tester.pumpAndSettle();
         expect(closed, 3);
         expect(find.text('App'), findsOneWidget);
@@ -505,7 +513,11 @@ void main() {
 
     testWidgets('the page stays on its host', (tester) async {
       final context = await app(tester);
-      final opened = Games.open('wheel', sdk: sdk, context: context);
+      final opened = PersonalizationGames.open(
+        'wheel',
+        sdk: sdk,
+        context: context,
+      );
       await tester.pumpAndSettle();
       expect(await opened, isTrue);
       final page = web.last;
@@ -525,13 +537,20 @@ void main() {
       tester,
     ) async {
       final context = await app(tester);
-      expect(await Games.open('  ', sdk: sdk, context: context), isFalse);
       expect(
-        await Games.open('wheel', shopId: 'nobody', context: context),
+        await PersonalizationGames.open('  ', sdk: sdk, context: context),
+        isFalse,
+      );
+      expect(
+        await PersonalizationGames.open(
+          'wheel',
+          shopId: 'nobody',
+          context: context,
+        ),
         isFalse,
       );
       await tester.pumpAndSettle();
-      expect(Games.isOpen, isFalse);
+      expect(PersonalizationGames.isOpen, isFalse);
       expect(web.controllers, isEmpty);
       expect(heard, isEmpty);
     });
