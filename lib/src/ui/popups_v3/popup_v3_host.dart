@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../games/games.dart';
 import '../../popups_v3/popup_v3.dart';
 import '../../popups_v3/popups_v3_api.dart';
 import '../../popups_v3/popups_v3_engine.dart';
@@ -25,6 +26,10 @@ import 'popup_v3_view.dart';
 /// как баннер. Тост всегда выше окна, боттомшита и баннеров, независимо от порядка
 /// показа. Боттомшит без маршрута и тост закрываются системным «назад» через
 /// [PopEntry] верхнего маршрута.
+///
+/// Игра SDK — над всеми слоями: навигатор держит записи попапов выше маршрутов, поэтому,
+/// пока экран игры над приложением ([GameScreen.covering]), слои попапов не рисуются и
+/// не ловят касания, а после игры возвращаются как были.
 class PopupV3Host implements PopupsV3Presenter {
   PopupV3Host({PopupV3Texts? texts, this.platform, this.clock})
     : _texts = texts;
@@ -107,14 +112,16 @@ class PopupV3Host implements PopupsV3Presenter {
     }
     final shown = PopupV3Shown._(actions);
     final texts = _texts ?? PopupV3Texts.device;
-    Widget content(Widget child) => PopupV3LiveScope(
-      design: design,
-      actions: actions,
-      texts: texts,
-      onClose: shown.close,
-      onDismiss: shown.dismiss,
-      clock: clock ?? PopupsV3Clock.system,
-      child: Material(type: MaterialType.transparency, child: child),
+    Widget content(Widget child) => _UnderGame(
+      child: PopupV3LiveScope(
+        design: design,
+        actions: actions,
+        texts: texts,
+        onClose: shown.close,
+        onDismiss: shown.dismiss,
+        clock: clock ?? PopupsV3Clock.system,
+        child: Material(type: MaterialType.transparency, child: child),
+      ),
     );
     final overlay = navigator.overlay;
     if (overlay == null) return null;
@@ -358,6 +365,25 @@ class PopupV3Host implements PopupsV3Presenter {
 }
 
 typedef _Layer = ({OverlayState overlay, OverlayEntry entry, int level});
+
+/// Слой попапа под экраном игры: пока игра над приложением, не рисуется и не ловит
+/// касания; состояние (поля, колесо, отсчёт) сохраняется, а закрытый за это время попап
+/// успевает убраться.
+class _UnderGame extends StatelessWidget {
+  const _UnderGame({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: GameScreen.covering,
+    builder: (context, covered, child) => Offstage(
+      offstage: covered,
+      child: IgnorePointer(ignoring: covered, child: child),
+    ),
+    child: child,
+  );
+}
 
 /// «Назад» тоста или боттомшита без маршрута на верхнем маршруте [route]: держит
 /// маршрут и закрывает слой. Одно «назад» — один слой: тост раньше боттомшита, новый

@@ -224,8 +224,18 @@ typedef _ListCache = ({
 
 typedef _Open = ({PopupV3 popup, PopupsV3Shown shown, String slot});
 
+/// Попап, отложенный до закрытия игры, и экран, на котором он должен был показаться.
+typedef _AfterGame = ({PopupV3 popup, bool manual, int screen});
+
 /// Движок попапов v3 одного инстанса SDK: загрузка и кеш списка, экраны и триггеры,
 /// частота, очередь на слот, промокод до показа, события.
+///
+/// Пока на экране игра SDK (открывается, открыта или уходит — [GameScreen.busy]),
+/// оверлейные попапы — по триггеру и ручные — не показываются, а ждут её закрытия: тогда
+/// попап показывается, если он всё ещё подходит (тот же экран, передний план, частота и
+/// лимиты), и `show` уходит только при настоящем показе. Смена экрана за время игры
+/// сбрасывает отложенные. Встроенных баннеров это не касается. Веб так не делает — это
+/// отличие мобильных SDK: игра здесь — экран поверх приложения.
 class PopupsV3Engine {
   PopupsV3Engine({
     required this.sdk,
@@ -335,6 +345,7 @@ class PopupsV3Engine {
   final List<({PopupV3 popup, bool manual})> _queue =
       <({PopupV3 popup, bool manual})>[];
   final Map<String, String> _signatures = <String, String>{};
+  final Map<int, _AfterGame> _afterGame = <int, _AfterGame>{};
   Timer? _invalidateTimer;
 
   /// Работает ли движок (хост включил, флаг или принудительное включение).
@@ -352,11 +363,15 @@ class PopupsV3Engine {
   /// Ждут слота.
   List<int> get queuedIds => <int>[for (final item in _queue) item.popup.id];
 
+  /// Ждут закрытия игры.
+  List<int> get afterGameIds => _afterGame.keys.toList();
+
   /// Запустить: загрузить список и поставить триггеры. Повторный вызов — обновить.
   Future<void> start() {
     if (!_active) {
       _active = true;
       PopupsV3Slots.listen(_processQueue);
+      GameScreen.busy.addListener(_onGame);
     }
     return refresh();
   }
@@ -366,6 +381,8 @@ class PopupsV3Engine {
     if (!_active) return;
     _active = false;
     PopupsV3Slots.unlisten(_processQueue);
+    GameScreen.busy.removeListener(_onGame);
+    _afterGame.clear();
     _cancelScreenTimers();
     _invalidateTimer?.cancel();
     _invalidateTimer = null;
@@ -590,6 +607,13 @@ class PopupsV3Engine {
     _screenEvaluated.clear();
     _cancelScreenTimers();
     frequency.newPage();
+    // Отложенные до закрытия игры — для прежнего экрана.
+    for (final id in _afterGame.keys) {
+      _log(
+        'popup $id skipped: the screen changed while a game was on the screen',
+      );
+    }
+    _afterGame.clear();
     if (!_active || !_armed) return;
     for (final popup in _popups.values) {
       _evaluateScreen(popup);
@@ -773,6 +797,10 @@ class PopupsV3Engine {
         }
       }
       if (_countdownEnded(popup)) return;
+      if (GameScreen.busy.value) {
+        _waitForGame(popup, manual);
+        return;
+      }
       final slot = PopupsV3Slots.of(popup);
       if (!PopupsV3Slots.isFree(slot)) {
         _postpone(popup, manual, slot);
@@ -790,8 +818,13 @@ class PopupsV3Engine {
         variables['promo_code'] = code;
       }
       await images;
-      // Пока ждали промокод и картинки, отсчёт мог кончиться, а слот — заняться.
+      // Пока ждали промокод и картинки, отсчёт мог кончиться, открыться игра, а слот —
+      // заняться.
       if (_countdownEnded(popup)) return;
+      if (GameScreen.busy.value) {
+        _waitForGame(popup, manual);
+        return;
+      }
       if (!PopupsV3Slots.isFree(slot)) {
         _postpone(popup, manual, slot);
         return;
@@ -849,6 +882,43 @@ class PopupsV3Engine {
     _log('popup ${popup.id} postponed: $slot is busy');
     if (_queue.any((item) => item.popup.id == popup.id)) return;
     _queue.add((popup: popup, manual: manual));
+  }
+
+  void _waitForGame(PopupV3 popup, bool manual) {
+    _log('popup ${popup.id} postponed: a game is on the screen');
+    _afterGame[popup.id] = (popup: popup, manual: manual, screen: _screenSeq);
+  }
+
+  void _onGame() {
+    if (!GameScreen.busy.value) onGameClosed();
+  }
+
+  /// Игра закрылась: отложенные попапы показываются, если всё ещё подходят — тот же
+  /// экран и передний план; попап триггера — ещё в ленте, частоту и лимиты проверяет
+  /// показ. Игра снова на экране — ждут дальше.
+  void onGameClosed() {
+    if (_afterGame.isEmpty) return;
+    final waiting = _afterGame.values.toList();
+    _afterGame.clear();
+    for (final item in waiting) {
+      final id = item.popup.id;
+      if (item.screen != _screenSeq) {
+        _log(
+          'popup $id skipped: the screen changed while a game was on the screen',
+        );
+      } else if (!_foreground) {
+        _log('popup $id skipped: the app is in the background');
+      } else if (item.manual) {
+        unawaited(_show(item.popup, manual: true));
+      } else {
+        final current = _popups[id];
+        if (current == null) {
+          _log('popup $id skipped: it is no longer in the list');
+        } else {
+          unawaited(_show(current, manual: false));
+        }
+      }
+    }
   }
 
   void _processQueue() {

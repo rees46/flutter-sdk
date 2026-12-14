@@ -555,6 +555,10 @@ The "Game" button of a stories slide (feed over API v3: `action: game`,
 `game_code`) and of an in-app popup v3 (`buttonAction: game`, `gameCode`) open the
 game themselves: the stories player pauses and goes on after the game, the popup
 closes. One game is open at a time; the page's button and system back close it.
+The game lies over the SDK's popups v3: those shown before it stay under it, and
+those that come while it is opening or open — by a trigger or by
+`sdk.popups.show` — wait for it to close and show then if they still fit (the same
+screen, the app in the foreground, their frequency and limits).
 The page comes from `https://cdn.<domain of the init's apiDomain>` (`PersonalizationGames.cdnHost`
 to change it) and talks to the dashboard host of the stories feed v3 or the popups
 (`PersonalizationGames.apiHost` to change it). Its events reach the [SDK events](#sdk-events-for-analytics)

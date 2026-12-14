@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
@@ -31,6 +32,10 @@ export 'games_protocol.dart' show PersonalizationGameSource;
 /// SdkEventSource.game)`): `game_open`, `game_start` (`session_id`), `game_finish`
 /// (`session_id`, `won`, `outcome`, `value`, `score`), `game_close`; у всех `campaign_id`
 /// — код игры, `params.source` (`story` / `popup` / `sdk`) и `params.source_id`.
+///
+/// Игра — над попапами v3 SDK: пока она открывается, открыта или уходит, попапы по
+/// триггерам и ручной `sdk.popups.show` ждут её закрытия, а показанные до неё остаются
+/// под ней и не ловят касания.
 abstract final class PersonalizationGames {
   /// CDN страницы игры без схемы (`cdn.rees46.ru`). `null` — по API-хосту init
   /// магазина: `api.<домен>` → `cdn.<домен>`, без него — `cdn.rees46.ru`.
@@ -51,6 +56,45 @@ abstract final class PersonalizationGames {
 
   static _OpenedGame? _current;
   static int _opening = 0;
+
+  /// Открытие, которое ждёт `did` (его номер в [_opening]); `null` — не ждёт ни одно.
+  static int? _pending;
+  static bool _settling = false;
+
+  /// Игра на экране — [GameScreen]: «на экран» сразу, «ушла» — после кадра, когда её
+  /// маршрут снят с оверлея.
+  static void _syncScreen() {
+    final open = _current != null;
+    final busy = open || _pending != null;
+    if (open) GameScreen.covering.value = true;
+    if (busy) GameScreen.busy.value = true;
+    final leaving =
+        (GameScreen.covering.value && !open) ||
+        (GameScreen.busy.value && !busy);
+    if (!leaving || _settling) return;
+    _settling = true;
+    try {
+      SchedulerBinding.instance
+        ..addPostFrameCallback((_) => _settle())
+        ..ensureVisualUpdate();
+    } catch (_) {
+      // Без привязки Flutter кадров нет — сразу.
+      _settle();
+    }
+  }
+
+  static void _settle() {
+    _settling = false;
+    if (_current == null) GameScreen.covering.value = false;
+    if (_current == null && _pending == null) GameScreen.busy.value = false;
+  }
+
+  /// Открытие [ticket] не состоялось.
+  static void _cancelPending(int ticket) {
+    if (_pending != ticket) return;
+    _pending = null;
+    _syncScreen();
+  }
 
   /// Открыта ли сейчас игра.
   static bool get isOpen => _current != null;
@@ -92,11 +136,15 @@ abstract final class PersonalizationGames {
     }
     close();
     final ticket = ++_opening;
+    // Игра уже открывается: попапы v3 её ждут.
+    _pending = ticket;
+    _syncScreen();
     final StoriesV3Identity identity;
     try {
       identity = await StoriesApiV3.identity(instance);
     } catch (error) {
       _log('PersonalizationGames.open($game): no did — $error', always: true);
+      _cancelPending(ticket);
       return false;
     }
     // Пока ждали did, открыли другую игру.
@@ -109,6 +157,7 @@ abstract final class PersonalizationGames {
         'PersonalizationGames.open($game): the app has no navigator',
         always: true,
       );
+      _cancelPending(ticket);
       return false;
     }
     final platform = _platform;
@@ -140,6 +189,8 @@ abstract final class PersonalizationGames {
     );
     opened.route = route;
     _current = opened;
+    _pending = null;
+    _syncScreen();
     unawaited(navigator.push(route).whenComplete(opened.finish));
     _log('game $game opened (${source.wire})');
     opened.emit('game_open', const <String, Object?>{});
@@ -149,7 +200,9 @@ abstract final class PersonalizationGames {
   /// Закрыть открытую игру (событие `game_close`, колбэк закрытия).
   static void close() {
     _opening++;
+    _pending = null;
     _current?.close();
+    _syncScreen();
   }
 
   static String get _platform =>
@@ -193,11 +246,26 @@ abstract final class PersonalizationGames {
   static void reset() {
     _current = null;
     _opening = 0;
+    _pending = null;
+    _settling = false;
+    GameScreen.busy.value = false;
+    GameScreen.covering.value = false;
     cdnHost = null;
     apiHost = null;
     debugDevice = null;
     debugPlatform = null;
   }
+}
+
+/// Игра SDK на экране — для попапов v3 (не публичное API).
+abstract final class GameScreen {
+  /// Игра открывается (ждёт `did`), открыта или уходит: оверлейные попапы v3 — по
+  /// триггерам и ручные — ждут, пока станет `false`.
+  static final ValueNotifier<bool> busy = ValueNotifier<bool>(false);
+
+  /// Экран игры над приложением (до кадра, в котором его маршрут снят): показанные
+  /// попапы v3 лежат под ним и не ловят касания.
+  static final ValueNotifier<bool> covering = ValueNotifier<bool>(false);
 }
 
 class _OpenedGame {
@@ -243,6 +311,7 @@ class _OpenedGame {
     _closed = true;
     if (identical(PersonalizationGames._current, this)) {
       PersonalizationGames._current = null;
+      PersonalizationGames._syncScreen();
     }
     PersonalizationGames._log('game $code closed');
     emit('game_close', const <String, Object?>{});
