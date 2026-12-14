@@ -914,6 +914,17 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
   /// Наблюдение за стартом видео текущего захода.
   StoriesVideoWatch? _watch;
 
+  /// Отписка наблюдения от байтов кэша и буфера плеера текущего видео. Видео убрали до
+  /// готовности (закрыли, постер) — его `initialize` может не кончиться никогда, и
+  /// отписывает [_disposeVideo].
+  VoidCallback? _videoUnlisten;
+
+  void _stopVideoData() {
+    final unlisten = _videoUnlisten;
+    _videoUnlisten = null;
+    unlisten?.call();
+  }
+
   /// Видео-слайд новой ленты, который тема разрешает показать постером.
   bool _posterAllowed(StorySlide slide) =>
       _byType && storiesPosterAllowed(widget.settings, slide);
@@ -1011,7 +1022,6 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
 
   Future<void> _loadVideo(String url, int generation) async {
     VideoPlayerController? video;
-    VoidCallback? unlisten;
     try {
       final slide = _playback.slide;
       final watched = _posterAllowed(slide);
@@ -1039,7 +1049,7 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
           timer: _timer,
         );
         // Данные видео: байты загрузки в кэш и буфер плеера.
-        unlisten = cache.onData(url, watch.data);
+        final remove = cache.onData(url, watch.data);
         var buffered = Duration.zero;
         final player = video;
         void onBuffer() {
@@ -1052,17 +1062,17 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
         }
 
         player.addListener(onBuffer);
-        final remove = unlisten;
-        unlisten = () {
+        _videoUnlisten = () {
           remove();
           player.removeListener(onBuffer);
         };
       }
       if (file == null) cache.fill(url);
       await video.initialize();
-      unlisten?.call();
-      unlisten = null;
-      if (!_current(generation) || _video != video) return;
+      // Видео уже убрали — его отписал [_disposeVideo].
+      if (_video != video) return;
+      _stopVideoData();
+      if (!_current(generation)) return;
       // Видео готово играть — наблюдение кончилось.
       _watch?.stop();
       await video.setLooping(false);
@@ -1078,9 +1088,9 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
       if (_byType) unawaited(_probeSound(url, file?.path, generation));
       _ready(generation);
     } catch (error) {
-      unlisten?.call();
       // Видео уже заменили постером (или другим заходом) — его ошибка не наша.
       if (video != null && _video != video) return;
+      if (video != null) _stopVideoData();
       debugPrint('PersonalizationStoryViewer: video $url — $error');
       _watch?.stop();
       _failed(generation);
@@ -1146,6 +1156,7 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
   void _disposeVideo() {
     _watch?.stop();
     _watch = null;
+    _stopVideoData();
     final video = _video;
     _video = null;
     _videoReady = false;

@@ -33,6 +33,22 @@ class _NoCache extends StoriesMediaCache {
 
   @override
   void cancel(String url) => cancelled.add(url);
+
+  /// Who still waits for the bytes of a download.
+  int listening = 0;
+
+  @override
+  VoidCallback onData(String url, VoidCallback listener) {
+    listening++;
+    final remove = super.onData(url, listener);
+    var removed = false;
+    return () {
+      if (removed) return;
+      removed = true;
+      listening--;
+      remove();
+    };
+  }
 }
 
 /// A picture that is ready at once: no decoding in the fake time of the tests.
@@ -438,6 +454,61 @@ void main() {
         },
       );
     }
+
+    testWidgets('a video closed before it is ready lets go of its data', (
+      tester,
+    ) async {
+      h.stories.add(harnessStory(5, <Map<String, dynamic>>[_video('501')]));
+      await bar(tester);
+      await h.open(tester, 'Story 5');
+      for (var i = 0; i < 3; i++) {
+        await flush(tester);
+      }
+      expect(videos.created, isNotEmpty);
+      expect(cache.listening, 1);
+      await h.tapCross(tester);
+      for (var i = 0; i < 5; i++) {
+        await flush(tester);
+      }
+      await h.wait(tester, const Duration(seconds: 1));
+      expect(cache.listening, 0);
+    });
+
+    testWidgets('a video that gave way to its poster lets go of its data', (
+      tester,
+    ) async {
+      h.stories.add(harnessStory(5, <Map<String, dynamic>>[_video('501')]));
+      await bar(tester);
+      await h.open(tester, 'Story 5');
+      for (var i = 0; i < 3; i++) {
+        await flush(tester);
+      }
+      expect(cache.listening, 1);
+      await h.wait(tester, const Duration(milliseconds: 3200));
+      for (var i = 0; i < 5; i++) {
+        await flush(tester);
+      }
+      expect(videos.disposed, <int>[0]);
+      expect(cache.listening, 0);
+      await h.tapCross(tester);
+    });
+
+    testWidgets('a video that gets ready lets go of its data', (tester) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      h.stories.add(
+        harnessStory(5, <Map<String, dynamic>>[_video('501', duration: 30)]),
+      );
+      await bar(tester);
+      await h.open(tester, 'Story 5');
+      await flush(tester);
+      expect(cache.listening, 1);
+      videos.ready(0);
+      for (var i = 0; i < 5; i++) {
+        await flush(tester);
+      }
+      expect(cache.listening, 0);
+      await h.tapCross(tester);
+    });
 
     testWidgets('a video that starts plays on, no poster', (tester) async {
       h.stories.add(
