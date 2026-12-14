@@ -98,9 +98,7 @@ class PopupV3BannerGroup {
       rotation: json['rotation'] == 'carousel'
           ? PopupV3BannerRotation.carousel
           : PopupV3BannerRotation.priority,
-      interval: Duration(
-        milliseconds: ((seconds < 1 ? 1 : seconds) * 1000).round(),
-      ),
+      interval: cssSeconds(seconds < 1 ? 1 : seconds),
     );
   }
 }
@@ -265,7 +263,7 @@ class PopupV3 {
     final id = rawId is int
         ? rawId
         : rawId is num
-        ? rawId.toInt()
+        ? (rawId.isFinite ? rawId.toInt() : null)
         : int.tryParse('${rawId ?? ''}'.trim());
     if (id == null) {
       onSkip?.call(rawId, 'no id');
@@ -313,9 +311,7 @@ class PopupV3 {
         _ => PopupV3Placement.center,
       },
       trigger: trigger,
-      triggerDelay: Duration(
-        milliseconds: (seconds < 0 ? 0 : seconds * 1000).round(),
-      ),
+      triggerDelay: cssSeconds(seconds),
       triggerEvent: cssPresent(json['trigger_event'])?.trim(),
       frequency: PopupV3Frequency.parse(json['frequency']),
       cooldownMinutes: cssNum(json['cooldown_minutes'], 0),
@@ -385,9 +381,7 @@ class PopupsV3List {
     }
     final excluded = payload['excluded'];
     return PopupsV3List(
-      ttl: seconds > 0
-          ? Duration(milliseconds: (seconds * 1000).round())
-          : defaultTtl,
+      ttl: seconds > 0 ? cssSeconds(seconds) : defaultTtl,
       popups: popups,
       excluded: excluded is List
           ? <PopupV3Excluded>[

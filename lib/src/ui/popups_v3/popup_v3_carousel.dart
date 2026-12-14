@@ -223,7 +223,7 @@ class _PopupV3CarouselState extends State<PopupV3Carousel> {
     if (_state.autoplay) {
       final interval = math.max(1000, _element.number('slideIntervalMs', 4000));
       _timer = Timer.periodic(
-        Duration(milliseconds: interval.round()),
+        cssSeconds(interval / 1000),
         (_) => _go(const PopupV3CarouselAuto()),
       );
     }

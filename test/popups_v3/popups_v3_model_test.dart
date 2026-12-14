@@ -1,5 +1,9 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rees46_sdk/src/popups_v3/popup_v3.dart';
+import 'package:rees46_sdk/src/popups_v3/popup_v3_values.dart';
+import 'package:rees46_sdk/src/popups_v3/popup_v3_wheel.dart';
 
 import 'fixtures.dart';
 
@@ -129,5 +133,56 @@ void main() {
     expect(popup.matchesScreen('home'), isTrue);
     expect(popup.matchesScreen(null), isFalse);
     expect(PopupV3.tryParse(<String, Object?>{'layout': 'modal'}), isNull);
+  });
+
+  test('numbers beyond a double or a Duration do not break the feed', () {
+    expect(cssNum('1e400', 5), 5);
+    expect(cssNum('-1e400px', 5), 5);
+    expect(cssSeconds(1e300), popupV3LongestTime);
+    expect(cssSeconds(-3), Duration.zero);
+    expect(cssSeconds(1.5), const Duration(milliseconds: 1500));
+
+    // JSON reads 1e400 as an endless number.
+    final list = PopupsV3List.parse(
+      jsonDecode('''{
+        "ttl": "1e400",
+        "popups": [
+          {"id": 1e400, "layout": "modal", "trigger_type": "manual"},
+          {"id": 7, "layout": "inline", "trigger_type": "manual",
+           "trigger_value": 1e300, "cooldown_minutes": "1e400",
+           "priority": "1e400",
+           "show_limits": {"user_day": "1e400", "user_total": 1e300},
+           "banner_group": {"code": "home", "interval_seconds": 1e300}}
+        ]
+      }''')
+          as Map<String, Object?>,
+    );
+    expect(list.ttl, PopupsV3List.defaultTtl);
+    expect(list.popups.map((popup) => popup.id), <int>[7]);
+    expect(list.skipped.values.single, 'no id');
+    final popup = list.popups.single;
+    expect(popup.triggerDelay, popupV3LongestTime);
+    expect(popup.cooldownMinutes, 0);
+    expect(popup.priority, 0);
+    expect(popup.showLimits?.userDay, isNull);
+    expect(popup.showLimits?.userTotal, greaterThan(0));
+    expect(popup.bannerGroup?.interval, popupV3LongestTime);
+    expect(
+      PopupsV3List.parse(<String, Object?>{'ttl': 1e300}).ttl,
+      popupV3LongestTime,
+    );
+
+    expect(
+      PopupV3WheelSpin.parse(
+        jsonDecode('{"sector_index": 1e400}') as Map<String, Object?>,
+      ).sectorIndex,
+      isNull,
+    );
+    expect(
+      PopupV3WheelConfig.parse(<String, Object?>{
+        'wheelSpinDurationMs': '1e300',
+      }).durationMs,
+      popupV3LongestTime.inMilliseconds,
+    );
   });
 }

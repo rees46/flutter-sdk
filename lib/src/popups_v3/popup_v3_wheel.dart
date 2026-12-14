@@ -95,9 +95,9 @@ class PopupV3WheelConfig {
   }) => PopupV3WheelConfig(
     sectors: popupV3WheelSectors(style['wheelSectors']),
     size: cssNum(style['wheelSize'], 280).clamp(120, 560).toDouble(),
-    durationMs: math
-        .max(1000, cssNum(style['wheelSpinDurationMs'], 4000))
-        .round(),
+    durationMs: cssSeconds(
+      math.max(1000, cssNum(style['wheelSpinDurationMs'], 4000)) / 1000,
+    ).inMilliseconds,
     resultTemplate:
         cssPresent(style['wheelResultTemplate']) ?? '{{wheel_prize}}',
     loseTemplate: cssString(style['wheelLoseTemplate']),
@@ -186,7 +186,7 @@ class PopupV3WheelSpin {
   factory PopupV3WheelSpin.parse(Map<Object?, Object?> payload) {
     final raw = payload['sector_index'];
     final index = raw is num
-        ? (raw == raw.roundToDouble() ? raw.toInt() : null)
+        ? (raw.isFinite && raw == raw.roundToDouble() ? raw.toInt() : null)
         : raw is String
         ? int.tryParse(raw.trim())
         : null;

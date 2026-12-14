@@ -1,6 +1,7 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'popup_v3.dart';
+import 'popup_v3_values.dart';
 
 /// Последний показ попапа на устройстве: время (мс эпохи) и сессия.
 typedef PopupV3LastShow = ({int? at, String? sid});
@@ -144,7 +145,7 @@ class PopupsV3FrequencyRules {
     final cooldown = popup.cooldownMinutes;
     if (cooldown > 0 &&
         elapsed != null &&
-        elapsed < Duration(milliseconds: (cooldown * 60000).round())) {
+        elapsed < cssSeconds(cooldown * 60)) {
       return 'cooldown ${_minutes(cooldown)} min';
     }
     switch (popup.frequency) {
