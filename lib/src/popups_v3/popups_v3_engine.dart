@@ -322,6 +322,10 @@ class PopupsV3Engine {
   /// Сброс кеша после смены контекста — с такой задержкой.
   static const Duration invalidateDelay = Duration(seconds: 2);
 
+  /// Лента не пришла (нет сети, 5xx, нет `did`): на переднем плане она запрашивается
+  /// снова через столько, как на Android.
+  static const Duration listRetry = Duration(seconds: 30);
+
   /// Сколько событий `track_event` держать, пока список не пришёл, и как долго.
   static const int bufferLimit = 20;
   static const Duration bufferWindow = Duration(seconds: 10);
@@ -349,6 +353,10 @@ class PopupsV3Engine {
   final Map<String, String> _signatures = <String, String>{};
   final Map<int, _AfterGame> _afterGame = <int, _AfterGame>{};
   Timer? _invalidateTimer;
+  Timer? _retryTimer;
+
+  /// Запросов ленты в очереди и в работе.
+  int _refreshing = 0;
 
   /// Работает ли движок (хост включил, флаг или принудительное включение).
   bool get active => _active;
@@ -388,6 +396,8 @@ class PopupsV3Engine {
     _cancelScreenTimers();
     _invalidateTimer?.cancel();
     _invalidateTimer = null;
+    _retryTimer?.cancel();
+    _retryTimer = null;
     _popups = <int, PopupV3>{};
     _armed = false;
     _queue.clear();
@@ -401,13 +411,32 @@ class PopupsV3Engine {
   }
 
   /// Обновить список: кеш годен — из кеша, иначе запрос. Новая сессия — заново
-  /// триггеры запуска. Запросы идут по одному.
+  /// триггеры запуска. Запросы идут по одному. Не пришёл — снова через [listRetry] на
+  /// переднем плане.
   Future<void> refresh({bool force = false}) {
+    _refreshing++;
     final next = _loading.then((_) => _refresh(force));
-    _loading = next.catchError((Object error) {
-      _log('list not loaded — $error', always: true);
-    });
+    _loading = next
+        .catchError((Object error) {
+          _log('list not loaded — $error', always: true);
+          _retryLater();
+        })
+        .whenComplete(() => _refreshing--);
     return _loading;
+  }
+
+  void _retryLater() {
+    if (!_active || !_foreground) return;
+    _retryTimer?.cancel();
+    _retryTimer = clock.timer(listRetry, () {
+      _retryTimer = null;
+      if (_active && _foreground) unawaited(refresh());
+    });
+  }
+
+  /// Ленты нет или она устарела, и за ней ещё не пошли: пора.
+  void _refreshIfStale() {
+    if (_active && _stale && _refreshing == 0) unawaited(refresh());
   }
 
   Future<void> _refresh(bool force) async {
@@ -455,8 +484,11 @@ class PopupsV3Engine {
         );
       case PopupsV3ListOutcome.failure:
         _log('list request failed: ${result.error}', always: true);
+        _retryLater();
         return;
     }
+    _retryTimer?.cancel();
+    _retryTimer = null;
     _setList(result.list);
   }
 
@@ -553,7 +585,7 @@ class PopupsV3Engine {
   /// Баннеры группы [code], которые можно показать сейчас (частота и лимиты), по
   /// убыванию `priority` (при равных — в порядке ленты). Движок не работает — пусто.
   Future<List<PopupV3>> bannerGroup(String code) async {
-    if (_active && _armed && _stale) unawaited(refresh());
+    _refreshIfStale();
     final candidates = <PopupV3>[
       for (final popup in _popups.values)
         if (popup.isInline && popup.bannerGroup?.code == code) popup,
@@ -617,7 +649,9 @@ class PopupsV3Engine {
     // экрана; ручной показ слота дождётся.
     _queue.removeWhere((item) {
       if (item.manual) return false;
-      _log('popup ${item.popup.id} skipped: the screen changed while it waited');
+      _log(
+        'popup ${item.popup.id} skipped: the screen changed while it waited',
+      );
       return true;
     });
     for (final id in _afterGame.keys) {
@@ -626,12 +660,13 @@ class PopupsV3Engine {
       );
     }
     _afterGame.clear();
+    // Не чаще раза в `ttl` ответа (60 с, если в ленте попап с общим лимитом); ленты
+    // ещё нет (первая не пришла) — тоже: экраны оценятся, когда она придёт.
+    _refreshIfStale();
     if (!_active || !_armed) return;
     for (final popup in _popups.values) {
       _evaluateScreen(popup);
     }
-    // Не чаще раза в `ttl` ответа (60 с, если в ленте попап с общим лимитом).
-    if (_stale) unawaited(refresh());
   }
 
   void _evaluateScreen(PopupV3 popup) {
@@ -671,10 +706,12 @@ class PopupsV3Engine {
     _screenTimers.clear();
   }
 
-  /// Приложение ушло в фон: таймеры «время на экране» сброшены.
+  /// Приложение ушло в фон: таймеры «время на экране» и повтор ленты сброшены.
   void onBackground() {
     _foreground = false;
     _cancelScreenTimers();
+    _retryTimer?.cancel();
+    _retryTimer = null;
   }
 
   /// Приложение вернулось: таймеры «время на экране» заново, список — если сменилась

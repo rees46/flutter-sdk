@@ -740,4 +740,87 @@ void main() {
       expect(harness.presenter.shown, <int>[8]);
     });
   });
+
+  group('the first list did not come', () {
+    Future<EngineHarness> failed() async {
+      final harness = EngineHarness(
+        server: FakeServer(
+          popups: <Map<String, Object?>>[
+            _plain(9, trigger: 'screen_open', screens: <String>['catalog']),
+          ],
+        ),
+      );
+      harness.engine.loadImagesAhead = (_) {};
+      harness.server.listReply = (status: 503, body: 'down');
+      await harness.engine.start();
+      await pumpEventQueue();
+      expect(harness.server.lists, hasLength(1));
+      return harness;
+    }
+
+    test(
+      'asked again after 30 s in the foreground; then its popups work',
+      () async {
+        final harness = await failed();
+        harness.server.listReply = null;
+        harness.clock.advance(const Duration(seconds: 29));
+        await pumpEventQueue();
+        expect(harness.server.lists, hasLength(1));
+        harness.clock.advance(const Duration(seconds: 1));
+        await pumpEventQueue();
+        expect(harness.server.lists, hasLength(2));
+        harness.engine.screenOpened('catalog');
+        await pumpEventQueue();
+        expect(harness.presenter.shown, <int>[9]);
+      },
+    );
+
+    test('still down: asked every 30 s', () async {
+      final harness = await failed();
+      harness.clock.advance(const Duration(seconds: 30));
+      await pumpEventQueue();
+      harness.clock.advance(const Duration(seconds: 30));
+      await pumpEventQueue();
+      expect(harness.server.lists, hasLength(3));
+    });
+
+    test(
+      'a screen opened meanwhile asks for it and is evaluated with it',
+      () async {
+        final harness = await failed();
+        harness.server.listReply = null;
+        harness.clock.advance(const Duration(seconds: 5));
+        harness.engine.screenOpened('catalog');
+        await pumpEventQueue();
+        expect(harness.server.lists, hasLength(2));
+        expect(harness.presenter.shown, <int>[9]);
+        // The retry was not needed.
+        harness.clock.advance(const Duration(minutes: 1));
+        await pumpEventQueue();
+        expect(harness.server.lists, hasLength(2));
+      },
+    );
+
+    test(
+      'in the background: no retry; back in the foreground: at once',
+      () async {
+        final harness = await failed();
+        harness.engine.onBackground();
+        harness.clock.advance(const Duration(minutes: 2));
+        await pumpEventQueue();
+        expect(harness.server.lists, hasLength(1));
+        harness.engine.onForeground();
+        await pumpEventQueue();
+        expect(harness.server.lists, hasLength(2));
+      },
+    );
+
+    test('a stopped engine does not retry', () async {
+      final harness = await failed();
+      harness.engine.stop();
+      harness.clock.advance(const Duration(minutes: 2));
+      await pumpEventQueue();
+      expect(harness.server.lists, hasLength(1));
+    });
+  });
 }
