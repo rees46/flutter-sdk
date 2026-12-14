@@ -109,8 +109,8 @@ abstract final class PersonalizationGames {
   /// [sourceId] попадают в страницу и события игры. [onClose] — после закрытия.
   ///
   /// `true` — экран игры показан. `false` — пустой код, магазин неизвестен, SDK не дал
-  /// `did` за 15 с, навигатора нет или игру сменила другая, пока ждали `did`: ничего не
-  /// открыто. Прежняя игра закрывается.
+  /// `did` за 15 с, адрес страницы не собрался, навигатора нет или игру сменила другая,
+  /// пока ждали `did`: ничего не открыто. Не бросает. Прежняя игра закрывается.
   static Future<bool> open(
     String code, {
     PersonalizationSdk? sdk,
@@ -161,38 +161,59 @@ abstract final class PersonalizationGames {
       _cancelPending(ticket);
       return false;
     }
-    final platform = _platform;
-    final lang = _lang;
-    final url = gamePageUrl(
-      cdnHost: _cdnHost(instance),
-      shopId: identity.shopId,
-      did: identity.did,
-      sid: identity.sid,
-      code: game,
-      apiHost: _apiHost(instance),
-      source: source,
-      sourceId: sourceId,
-      platform: platform,
-      lang: lang,
-      testMode: identity.testMode,
-    );
-    final opened = _OpenedGame(game, source, sourceId, onClose);
-    final route = _GameRoute(
-      builder: (_) => GameView(
-        url: url,
+    final _OpenedGame opened;
+    final _GameRoute route;
+    try {
+      final platform = _platform;
+      final lang = _lang;
+      final url = gamePageUrl(
+        cdnHost: _cdnHost(instance),
+        shopId: identity.shopId,
+        did: identity.did,
+        sid: identity.sid,
+        code: game,
+        apiHost: _apiHost(instance),
+        source: source,
+        sourceId: sourceId,
         platform: platform,
-        locale: lang,
-        device: (debugDevice ?? _SystemGameDevice.new)(instance),
-        emit: opened.emit,
-        onClose: opened.close,
-        onGone: opened.finish,
-      ),
-    );
-    opened.route = route;
+        lang: lang,
+        testMode: identity.testMode,
+      );
+      final page = opened = _OpenedGame(game, source, sourceId, onClose);
+      route = _GameRoute(
+        builder: (_) => GameView(
+          url: url,
+          platform: platform,
+          locale: lang,
+          device: (debugDevice ?? _SystemGameDevice.new)(instance),
+          emit: page.emit,
+          onClose: page.close,
+          onGone: page.finish,
+        ),
+      );
+      opened.route = route;
+    } catch (error) {
+      // Адрес страницы не собрался (хост с портом и т. п.): ничего не открыто.
+      _log('PersonalizationGames.open($game): no page — $error', always: true);
+      _cancelPending(ticket);
+      return false;
+    }
     _current = opened;
     _pending = null;
     _syncScreen();
-    unawaited(navigator.push(route).whenComplete(opened.finish));
+    final Future<void> shown;
+    try {
+      shown = navigator.push(route);
+    } catch (error) {
+      _log(
+        'PersonalizationGames.open($game): not shown — $error',
+        always: true,
+      );
+      if (identical(_current, opened)) _current = null;
+      _syncScreen();
+      return false;
+    }
+    unawaited(shown.whenComplete(opened.finish));
     _log('game $game opened (${source.wire})');
     opened.emit('game_open', const <String, Object?>{});
     return true;

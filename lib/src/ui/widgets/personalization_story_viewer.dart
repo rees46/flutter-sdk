@@ -1294,17 +1294,24 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
 
     unawaited(
       PersonalizationGames.open(
-        button.gameCode,
-        sdk: widget.sdk,
-        context: context,
-        source: PersonalizationGameSource.story,
-        sourceId: _playback.story.id,
-        onClose: resume,
-      ).then((opened) {
-        if (opened) return;
-        resume();
-        if (link.isNotEmpty && mounted) _closeThen(() => _openLink(link));
-      }),
+            button.gameCode,
+            sdk: widget.sdk,
+            context: context,
+            source: PersonalizationGameSource.story,
+            sourceId: _playback.story.id,
+            onClose: resume,
+          )
+          .catchError((Object error) {
+            debugPrint(
+              'PersonalizationStoryViewer: game ${button.gameCode} — $error',
+            );
+            return false;
+          })
+          .then((opened) {
+            if (opened) return;
+            resume();
+            if (link.isNotEmpty && mounted) _closeThen(() => _openLink(link));
+          }),
     );
   }
 

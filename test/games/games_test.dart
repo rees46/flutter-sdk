@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rees46_sdk/rees46_sdk.dart';
 import 'package:rees46_sdk/src/events/sdk_events.dart';
+import 'package:rees46_sdk/src/games/games.dart';
 import 'package:rees46_sdk/src/games/games_protocol.dart';
 import 'package:rees46_sdk/src/popups_v3/popups_v3_engine.dart';
 import 'package:rees46_sdk/src/popups_v3/popups_v3_hooks.dart';
@@ -567,6 +568,26 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(PersonalizationGames.isOpen, isFalse);
+      expect(web.controllers, isEmpty);
+      expect(heard, isEmpty);
+    });
+
+    testWidgets('a page address that cannot be built: false, nothing waits '
+        'for the game', (tester) async {
+      final context = await app(tester);
+      // A host with a port is not a host of the page address.
+      PersonalizationGames.cdnHost = 'cdn.example:8080';
+      final opened = PersonalizationGames.open(
+        'wheel',
+        sdk: sdk,
+        context: context,
+      );
+      expect(GameScreen.busy.value, isTrue);
+      await tester.pumpAndSettle();
+      expect(await opened, isFalse);
+      expect(PersonalizationGames.isOpen, isFalse);
+      expect(GameScreen.busy.value, isFalse);
+      expect(GameScreen.covering.value, isFalse);
       expect(web.controllers, isEmpty);
       expect(heard, isEmpty);
     });

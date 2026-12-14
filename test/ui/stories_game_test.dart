@@ -132,6 +132,28 @@ void main() {
     expect(harness.sent(), contains('view 5/102'));
   });
 
+  testWidgets('a game that cannot be opened: the player goes on and the '
+      'button link opens', (tester) async {
+    // A host with a port is not a host of the page address.
+    PersonalizationGames.cdnHost = 'cdn.example:8080';
+    harness.stories.add(
+      harnessStory(5, <Map<String, dynamic>>[
+        _gameSlide('101', <String, dynamic>{
+          'action': 'game',
+          'game_code': 'wheel',
+          'link': 'https://shop.example/fallback',
+        }),
+      ]),
+    );
+    await harness.bar(tester);
+    await harness.open(tester, 'Story 5');
+    await tester.tap(find.text('Play'));
+    await harness.settle(tester);
+    expect(PersonalizationGames.isOpen, isFalse);
+    expect(harness.sent(), contains('click 5/101'));
+    expect(harness.api.opened, <String>['https://shop.example/fallback']);
+  });
+
   testWidgets('a game button without a code is a link', (tester) async {
     harness.stories.add(
       harnessStory(6, <Map<String, dynamic>>[
