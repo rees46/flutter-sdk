@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +13,53 @@ import 'package:rees46_sdk/src/popups_v3/popups_v3_preload.dart';
 import 'package:rees46_sdk/src/ui/popups_v3/popup_v3_design.dart';
 
 import 'harness.dart';
+
+/// Pictures of the preload: they count their loads and fail while [failing].
+class _Images {
+  _Images(this.image);
+
+  final ui.Image image;
+  int loads = 0;
+  bool failing = false;
+
+  ImageProvider<Object> provider(String url) => _CountedImage(url, this);
+}
+
+class _CountedImage extends ImageProvider<_CountedImage> {
+  const _CountedImage(this.url, this.images);
+
+  final String url;
+  final _Images images;
+
+  @override
+  Future<_CountedImage> obtainKey(ImageConfiguration configuration) =>
+      SynchronousFuture<_CountedImage>(this);
+
+  @override
+  ImageStreamCompleter loadImage(
+    _CountedImage key,
+    ImageDecoderCallback decode,
+  ) {
+    images.loads++;
+    return OneFrameImageStreamCompleter(
+      images.failing
+          ? () async {
+              // As NetworkImage does: a failed image leaves the cache.
+              scheduleMicrotask(() => imageCache.evict(key));
+              throw StateError('404');
+            }()
+          : SynchronousFuture<ImageInfo>(
+              ImageInfo(image: images.image.clone()),
+            ),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) => other is _CountedImage && other.url == url;
+
+  @override
+  int get hashCode => url.hashCode;
+}
 
 /// Попап ленты: окно с текстом [text], крестиком-кнопкой и картинкой [image].
 Map<String, Object?> _popup(
@@ -430,6 +480,50 @@ void main() {
       await tester.runAsync(
         () => popupV3LoadImages(<String>['https://127.0.0.1:1/none.jpg']),
       );
+    });
+
+    testWidgets('the loader keeps no ended load: an image the cache let go '
+        'and one that failed load again', (tester) async {
+      final images = _Images((await tester.runAsync(createTestImage))!);
+      popupV3PreloadImage = images.provider;
+      addTearDown(() => popupV3PreloadImage = NetworkImage.new);
+      imageCache.clear();
+      const urls = <String>['https://cdn.x/kept.jpg'];
+      Future<void> load() => tester.runAsync(() => popupV3LoadImages(urls));
+
+      await load();
+      expect(images.loads, 1);
+      await load();
+      expect(images.loads, 1, reason: 'in the image cache');
+      imageCache.clear();
+      await load();
+      expect(images.loads, 2, reason: 'the cache let it go: loaded again');
+
+      imageCache.clear();
+      images.failing = true;
+      await load();
+      expect(images.loads, 3);
+      await load();
+      expect(images.loads, 4, reason: 'failed: asked again');
+      images.failing = false;
+      await load();
+      expect(images.loads, 5);
+      imageCache.clear();
+    });
+
+    testWidgets('the loader: an error at once is not a loaded image', (
+      tester,
+    ) async {
+      final images = _Images((await tester.runAsync(createTestImage))!);
+      addTearDown(() => popupV3PreloadImage = NetworkImage.new);
+      imageCache.clear();
+      const urls = <String>['https://cdn.x/at-once.jpg'];
+      popupV3PreloadImage = (url) => throw StateError('no image');
+      await tester.runAsync(() => popupV3LoadImages(urls));
+      popupV3PreloadImage = images.provider;
+      await tester.runAsync(() => popupV3LoadImages(urls));
+      expect(images.loads, 1);
+      imageCache.clear();
     });
   });
 

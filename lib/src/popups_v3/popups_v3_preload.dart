@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter/scheduler.dart';
 
@@ -51,7 +52,14 @@ List<String> popupV3ImageUrls(Map<String, Object?> design) {
   return urls;
 }
 
-/// Загрузки по адресу: повторный вопрос ждёт ту же.
+/// Картинка адреса для кеша; тесты подменяют.
+@visibleForTesting
+ImageProvider<Object> Function(String url) popupV3PreloadImage =
+    NetworkImage.new;
+
+/// Загрузки, которые идут, по адресу: повторный вопрос ждёт ту же. Кончилась — адрес
+/// уходит отсюда: загруженную держит кеш картинок (вытеснил — загрузим снова), а
+/// незагрузившуюся спросим снова при следующем показе.
 final Map<String, Future<void>> _loads = <String, Future<void>>{};
 
 /// Загрузить картинки [urls] в кеш картинок; завершается, когда все загружены или не
@@ -63,29 +71,32 @@ Future<void> _load(String url) {
   final known = _loads[url];
   if (known != null) return known;
   final completer = Completer<void>();
-  try {
-    final stream = NetworkImage(url).resolve(ImageConfiguration.empty);
-    late final ImageStreamListener listener;
-    void done() {
-      if (completer.isCompleted) return;
-      completer.complete();
-      stream.removeListener(listener);
-    }
-
-    listener = ImageStreamListener(
-      (_, _) => done(),
-      onError: (_, _) {
-        // Не загрузилась — спросим снова при следующем показе.
-        _loads.remove(url);
-        done();
-      },
-    );
-    stream.addListener(listener);
-  } catch (_) {
-    _loads.remove(url);
+  final loading = _loads[url] = completer.future;
+  ImageStream? stream;
+  ImageStreamListener? listener;
+  void done() {
+    if (completer.isCompleted) return;
     completer.complete();
+    if (identical(_loads[url], loading)) _loads.remove(url);
+    // Ответ может прийти сразу, внутри addListener: тогда отписка — после него.
+    if (listener != null) stream?.removeListener(listener);
   }
-  return _loads[url] = completer.future;
+
+  try {
+    final resolved = stream = popupV3PreloadImage(
+      url,
+    ).resolve(ImageConfiguration.empty);
+    final own = ImageStreamListener(
+      (_, _) => done(),
+      onError: (_, _) => done(),
+    );
+    resolved.addListener(own);
+    listener = own;
+    if (completer.isCompleted) resolved.removeListener(own);
+  } catch (_) {
+    done();
+  }
+  return loading;
 }
 
 /// Загрузка заранее: после кадра, когда приложение свободно (`Priority.idle`), по одной,
