@@ -167,12 +167,13 @@ class REES46 {
         });
   }
 
-  /// Listens to the SDK's events of stories and popups — to forward them to the app's
-  /// analytics, AppMetrica for example. [source] picks one source (`null` — all of
-  /// them). The same listener of the same source is added once. The listener is
-  /// called on the main isolate, as the event happens; an exception it throws goes to
-  /// the SDK's log and breaks nothing. Listening may start before the init: the
-  /// events come whenever a story or a popup is shown. Returns the unsubscribe.
+  /// Listens to the SDK's events of stories, popups and games — to forward them to the
+  /// app's analytics, AppMetrica for example ([SdkEvent] lists the types and their
+  /// params). [source] picks one source (`null` — all of them). The same listener of
+  /// the same source is added once. The listener is called on the main isolate, as
+  /// the event happens; an exception it throws goes to the SDK's log and breaks
+  /// nothing. Listening may start before the init: the events come whenever a story,
+  /// a popup or a game is shown. Returns the unsubscribe.
   ///
   /// ```dart
   /// REES46.addEventListener(

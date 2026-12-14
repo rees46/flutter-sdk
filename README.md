@@ -514,8 +514,8 @@ the system serif or monospace), and the SDK logs one warning per name (code
 
 ## SDK events for analytics
 
-The SDK hands every event of stories and popups to the app's listeners — to forward
-them to its analytics, AppMetrica for example. The format and the names are the web
+The SDK hands every event of stories, popups and games to the app's listeners — to
+forward them to its analytics, AppMetrica for example. The format and the names are the web
 SDK's and the other mobile SDKs':
 
 ```json
@@ -538,8 +538,12 @@ REES46.events(SdkEventSource.popup).listen(print); // the same as a stream
 
 The same listener of the same source is added once; an exception it throws is logged
 and breaks nothing; listening may start before the init. The event and its `params`
-are read-only. `params.text` and `params.comment` of `widget_answer` are the
-visitor's free input and may hold personal data.
+are read-only. A tap on a link campaign of stories is `link_open` with `params.url`.
+`widget_answer` comes in two kinds: a poll of a slide (`mini_poll`, `nps`, `csat`,
+`ces`) has `widget_type`, `widget_code` and `option_ids` / `text` / `rate` /
+`comment`; an interactive widget of a slide (`vote`, …) has `widget_type`,
+`widget_id`, `option_ids` / `value` / `text` and `score`. `params.text` and
+`params.comment` are the visitor's free input and may hold personal data.
 
 ## Games
 

@@ -12,7 +12,7 @@ enum SdkEventSource {
   /// Попапы (инапы) нового конструктора.
   popup('popup'),
 
-  /// Игры. Зарезервирован: событий пока нет.
+  /// Игры: `game_open`, `game_start`, `game_finish`, `game_close`.
   game('game');
 
   const SdkEventSource(this.wire);
@@ -21,7 +21,7 @@ enum SdkEventSource {
   final String wire;
 }
 
-/// Событие сторис или попапа для внешней аналитики (например, AppMetrica) — тот же
+/// Событие сторис, попапа или игры для внешней аналитики (например, AppMetrica) — тот же
 /// формат и те же имена типов, что у веб-SDK и остальных мобильных SDK:
 ///
 /// ```json
@@ -46,25 +46,38 @@ class SdkEvent {
 
   /// Тип: у сторис — `campaign_open`, `slide_view`, `slide_time`, `campaign_complete`,
   /// `close`, `click`, `like`, `dislike`, `unlike`, `favorite`, `unfavorite`, `share`,
-  /// `shared_open`, `widget_answer`; у попапов — `show`, `click`, `close`, `submit`,
-  /// `subscribe`, `prize`.
+  /// `shared_open`, `link_open`, `widget_answer`; у попапов — `show`, `click`, `close`,
+  /// `submit`, `subscribe`, `prize`; у игр — `game_open`, `game_start`, `game_finish`,
+  /// `game_close`.
   final String type;
 
-  /// Код блока сторис; у попапов — `null`.
+  /// Код блока сторис; у попапов и игр — `null`.
   final String? blockId;
 
-  /// Кампания сторис или id попапа: число, если id числовой, иначе строка.
+  /// Кампания сторис, id попапа или код игры: число, если id числовой, иначе строка.
   final Object? campaignId;
 
   /// Слайд кампании: число, если id числовой, иначе строка (`39_0` у товарных
-  /// кампаний); у попапов — `null`.
+  /// кампаний и кампаний-ссылок); у попапов и игр — `null`.
   final Object? slideId;
 
-  /// Параметры события, без пустых значений. Сторис: `slide_time` — `duration` (мс) и
-  /// `progress` (процент просмотра слайда, 0–100); `click` — `url` и `product_id`;
-  /// `widget_answer` — `widget_type`, `widget_code`, `option_ids` / `text` / `rate` /
-  /// `comment` (`text` и `comment` — свободный ввод посетителя, в нём могут быть
-  /// персональные данные). Попапы: `subscribe` — `channel`.
+  /// Параметры события, без пустых значений.
+  ///
+  /// Сторис: `slide_time` — `duration` (мс) и `progress` (процент просмотра слайда,
+  /// 0–100); `click` — `url` и `product_id`; `link_open` (тап на кампанию-ссылку) —
+  /// `url`. `widget_answer` — двух видов:
+  /// - опросы слайда (`mini_poll`, `nps`, `csat`, `ces`): `widget_type`, `widget_code`,
+  ///   `option_ids` / `text` / `rate` / `comment`;
+  /// - интерактивные виджеты слайда API v3 (`vote`, …): `widget_type`, `widget_id`,
+  ///   `option_ids` / `value` / `text`, `score`.
+  ///
+  /// `text` и `comment` — свободный ввод посетителя, в нём могут быть персональные данные.
+  ///
+  /// Попапы: `subscribe` — `channel`.
+  ///
+  /// Игры: у всех — `source` (`story`, `popup`, `sdk`) и `source_id` (кампания сторис
+  /// или id попапа); `game_start` — `session_id`; `game_finish` — `session_id`, `won`,
+  /// `outcome`, `value`, `score`.
   final Map<String, Object> params;
 
   /// Событие картой с ключами JSON: `source`, `type`, `block_id`, `campaign_id`,
