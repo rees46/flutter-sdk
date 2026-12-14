@@ -1,7 +1,11 @@
 // DEV-4921 without UI: the new events of API v3 and their body, the timer of view_time,
 // the last slide of a campaign, `reaction` / `favorite` and `settings` of the feed.
 
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rees46_sdk/rees46_sdk.dart';
+import 'package:rees46_sdk/src/pigeon/personalization_api.g.dart' as pigeon;
 import 'package:rees46_sdk/src/stories/stories_response.dart';
 import 'package:rees46_sdk/src/ui/widgets/stories_api_v3.dart';
 import 'package:rees46_sdk/src/ui/widgets/stories_playback.dart';
@@ -21,7 +25,68 @@ Story _story(String id, int count) => Story(
   ],
 );
 
+class _Ids extends pigeon.PersonalizationHostApi {
+  @override
+  Future<String?> getDid(String? shopId) async => 'did-1';
+
+  @override
+  Future<String> getSid(String? shopId) async => 'sid-1';
+}
+
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('the requests wait for the events of their block', () {
+    late PersonalizationSdk sdk;
+    late List<String> log;
+    late Completer<void> gate;
+
+    setUp(() {
+      sdk = PersonalizationSdk(api: _Ids(), shopId: 'shop');
+      log = <String>[];
+      gate = Completer<void>();
+      StoriesApiV3.send = (method, uri, body) async {
+        if (method == 'POST') {
+          log.add('post');
+          await gate.future;
+          log.add('sent');
+          return (status: 200, body: '{"status":"success"}');
+        }
+        log.add('get ${uri.pathSegments.last}');
+        return (
+          status: 200,
+          body: '{"status":"success","payload":{"id":1,"stories":[]}}',
+        );
+      };
+    });
+
+    for (final folder in <bool>[false, true]) {
+      test(folder ? 'the saved folder' : 'the feed', () async {
+        final saved = StoriesApiV3.track(
+          sdk,
+          'app.example',
+          code: 'block',
+          event: StoriesV3Event.favorite,
+          storyId: '5',
+          slideId: '101',
+        );
+        final request = folder
+            ? StoriesApiV3.saved(sdk, 'app.example', 'block')
+            : StoriesApiV3.feed(sdk, 'app.example', 'block');
+        await pumpEventQueue();
+        expect(log, <String>['post']);
+        gate.complete();
+        await saved;
+        await request;
+        expect(log, <String>[
+          'post',
+          'sent',
+          'get ${folder ? 'saved' : 'block'}',
+        ]);
+      });
+    }
+  });
+
   group('the events of API v3', () {
     test('the names of the contract', () {
       expect(

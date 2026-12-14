@@ -306,14 +306,7 @@ abstract final class StoriesApiV3 {
     String host,
     String code,
   ) async {
-    final pending = _pending['$host/$code'];
-    if (pending != null && pending.isNotEmpty) {
-      try {
-        await Future.wait(pending.toList()).timeout(pendingEventsWait);
-      } on TimeoutException {
-        // Сеть не ответила — лента не ждёт дольше.
-      }
-    }
+    await _eventsSent(host, code);
     final id = await identity(sdk);
     final response = await send(
       'GET',
@@ -325,6 +318,17 @@ abstract final class StoriesApiV3 {
       null,
     );
     return parseResponse(response);
+  }
+
+  /// Не дольше [pendingEventsWait] ждать событий блока [code], которые ещё отправляются.
+  static Future<void> _eventsSent(String host, String code) async {
+    final pending = _pending['$host/$code'];
+    if (pending == null || pending.isEmpty) return;
+    try {
+      await Future.wait(pending.toList()).timeout(pendingEventsWait);
+    } on TimeoutException {
+      // Сеть не ответила — лента не ждёт дольше.
+    }
   }
 
   /// Ответ на виджет [widgetId] (`uniqid`) слайда [slideId] кампании [storyId] блока
@@ -382,12 +386,14 @@ abstract final class StoriesApiV3 {
 
   /// Папка «Сохранённые» блока [code] (`GET /api/v3/storefront/stories/{code}/saved`):
   /// сохранённые посетителем кампании в формате ленты, последние сохранённые первыми; те
-  /// же параметры, что у ленты.
+  /// же параметры, что у ленты. Как и лента, сначала ждёт событий блока, которые ещё
+  /// отправляются: только что сохранённая кампания должна быть в папке.
   static Future<StoriesBlock> saved(
     PersonalizationSdk sdk,
     String host,
     String code,
   ) async {
+    await _eventsSent(host, code);
     final id = await identity(sdk);
     final response = await send(
       'GET',
