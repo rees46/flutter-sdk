@@ -220,6 +220,7 @@ class StoryPollElement extends StoryElement {
     this.answer,
     this.results,
     this.labels = const StoryPollLabels(),
+    this.animation,
   });
 
   final StoryPollType pollType;
@@ -261,6 +262,9 @@ class StoryPollElement extends StoryElement {
   final StoryPollAnswer? answer;
   final StoryPollResults? results;
   final StoryPollLabels labels;
+
+  /// How the card appears on its slide; `null` — at once.
+  final StoryElementAnimation? animation;
 
   /// Элемент из JSON; вид, который кит не рисует, и битый элемент — `null` и запись в
   /// отладочный лог.
@@ -337,6 +341,7 @@ class StoryPollElement extends StoryElement {
         error: label('error'),
         submit: label('submit'),
       ),
+      animation: StoryElementAnimation.fromJson(json),
     );
   }
 }

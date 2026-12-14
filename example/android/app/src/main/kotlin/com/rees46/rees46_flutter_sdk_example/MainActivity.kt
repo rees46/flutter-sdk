@@ -76,12 +76,17 @@ class MainActivity : FlutterActivity() {
 
     /**
      * A VIEW link of the demo scheme, whatever its host and path: a stories "Share" link
-     * (`r46_stories`) or the game's (`rees46flutter://game`). Dart tells them apart.
+     * (`r46_stories`) or the game's (`rees46flutter://game`); or an App Link of the site,
+     * `https://<site>/?r46_stories=…`, that carries a stories campaign. Dart tells them
+     * apart and hands stories links to `PersonalizationStories.handleLink`.
      */
     private fun demoLink(intent: Intent?): String? {
         if (intent?.action != Intent.ACTION_VIEW) return null
         val data = intent.data ?: return null
-        return if (data.scheme.equals(DEMO_SCHEME, ignoreCase = true)) data.toString() else null
+        if (data.scheme.equals(DEMO_SCHEME, ignoreCase = true)) return data.toString()
+        val appLink = data.scheme.equals("https", ignoreCase = true) &&
+            data.getQueryParameter("r46_stories") != null
+        return if (appLink) data.toString() else null
     }
 
     private companion object {

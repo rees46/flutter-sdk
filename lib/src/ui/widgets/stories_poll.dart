@@ -134,6 +134,11 @@ typedef StoryPollPlace = ({
 /// - что показать ([stateOf]): ответ, отправленный с этого же элемента ленты (так веб
 ///   меняет элемент ленты в кэше), > ответ свежей ленты > ответ, отправленный раньше в
 ///   этом процессе с того же места > сохранённое > ничего.
+///
+/// Ответы интерактивных виджетов слайда (`vote`, …) лежат здесь же и так же, как у веба
+/// (`stories-widget/storage.ts`): ключ
+/// `personalization.storiesPolls.<магазин>.stories_widget_<did>_<сторис>_<uniqid>`
+/// ([widgetKeyOf]), та же запись и те же 90 дней ([savedWidget], [writeWidget]).
 class StoryPollStore {
   StoryPollStore({DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
 
@@ -197,8 +202,66 @@ class StoryPollStore {
 
   /// Сохранённая запись опроса [poll]; нет, без `did`, хранилище не открыто, битая —
   /// `null`. Старше [ttl] или без даты — удаляется.
-  StoryPollState? saved(StoryPollElement poll, StoryPollPlace place) {
-    final key = keyOf(poll, place);
+  StoryPollState? saved(StoryPollElement poll, StoryPollPlace place) => _read(
+    keyOf(poll, place),
+    (value) => (
+      answer: StoryPollAnswer.tryParse(value['answer']),
+      results: StoryPollResults.tryParse(value['results']),
+    ),
+  );
+
+  /// Ключ ответа виджета [uniqid] кампании места [place], как у веба; без `did`, магазина
+  /// или `uniqid` — `null`: ответ другого посетителя показывать нельзя.
+  static String? widgetKeyOf(String uniqid, StoryPollPlace place) {
+    if (place.did.isEmpty || place.shopId.isEmpty || uniqid.isEmpty) {
+      return null;
+    }
+    return '$_prefix.${place.shopId}.stories_widget_${place.did}_'
+        '${place.storyId}_$uniqid';
+  }
+
+  /// Сохранённый ответ виджета [element], если он подходит виджету
+  /// ([storyWidgetKnownAnswer]); нет, без `did`, хранилище не открыто, битый — `null`.
+  StoryWidgetState? savedWidget(
+    StoryWidgetElement element,
+    StoryPollPlace place,
+  ) => storyWidgetKnownAnswer(
+    _read(
+      widgetKeyOf(element.uniqid, place),
+      (value) => StoryWidgetState(
+        answer: StoryWidgetAnswer.tryParse(value['answer']),
+        results: StoryWidgetResults.tryParse(value['results']),
+      ),
+    ),
+    element,
+  );
+
+  /// Сервер принял ответ [state] виджета [element]: он пишется на устройство (без `did` —
+  /// никуда). Не бросает.
+  void writeWidget(
+    StoryWidgetElement element,
+    StoryPollPlace place,
+    StoryWidgetState state,
+  ) {
+    final key = widgetKeyOf(element.uniqid, place);
+    if (key == null) return;
+    final String record;
+    try {
+      record = jsonEncode(<String, Object?>{
+        'answer': (state.answer ?? const StoryWidgetAnswer()).toJson(),
+        'results': state.results?.toJson(),
+        'saved_at': _clock().millisecondsSinceEpoch,
+      });
+    } catch (error) {
+      debugPrint('PersonalizationStories: widget answer not saved — $error');
+      return;
+    }
+    unawaited(_save(key, record));
+  }
+
+  /// Запись [key]: `{answer, results, saved_at}` не старше [ttl], прочитанная [parse];
+  /// нет, хранилище не открыто — `null`. Старая, без даты или битая — удаляется.
+  T? _read<T>(String? key, T Function(Map<dynamic, dynamic> value) parse) {
     final preferences = _preferences;
     if (key == null || preferences == null) return null;
     try {
@@ -213,13 +276,10 @@ class StoryPollStore {
         _drop(preferences, key);
         return null;
       }
-      return (
-        answer: StoryPollAnswer.tryParse(value['answer']),
-        results: StoryPollResults.tryParse(value['results']),
-      );
+      return parse(value);
     } catch (error) {
       // Не прочитать — запись удаляется, как устаревшая.
-      debugPrint('PersonalizationStories: saved poll answer dropped — $error');
+      debugPrint('PersonalizationStories: saved answer dropped — $error');
       _drop(preferences, key);
       return null;
     }
@@ -264,7 +324,7 @@ class StoryPollStore {
     try {
       await _preferences?.setString(key, record);
     } catch (error) {
-      debugPrint('PersonalizationStories: poll answer not saved — $error');
+      debugPrint('PersonalizationStories: answer not saved — $error');
     }
   }
 }

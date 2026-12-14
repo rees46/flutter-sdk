@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -5,9 +7,12 @@ import '../../popups_v3/popups_v3_api.dart';
 import '../components/personalization_products_list.dart';
 import '../components/personalization_toast.dart';
 import '../widgets/personalization_recommender_block.dart';
+import 'popup_v3_carousel.dart';
+import 'popup_v3_countdown_view.dart';
 import 'popup_v3_design.dart';
 import 'popup_v3_forms.dart';
 import 'popup_v3_view.dart';
+import 'popup_v3_wheel_view.dart';
 
 /// Рисует содержимое элемента внутри его «коробки»; `null` — элемент не рисуется.
 typedef PopupV3ElementBuilder =
@@ -23,6 +28,9 @@ final Map<String, PopupV3ElementBuilder> popupV3ElementBuilders =
       'button': (context, element) => PopupV3Button(element: element),
       'close': (context, element) => PopupV3Button(element: element),
       'image': _image,
+      'slide': _carousel,
+      'countdown': (context, element) => PopupV3Countdown(element: element),
+      'wheel': (context, element) => PopupV3WheelView(element: element),
       'emailCollector': (context, element) =>
           PopupV3EmailCollector(element: element),
       'form': (context, element) => PopupV3ProfileForm(element: element),
@@ -46,7 +54,7 @@ Widget? _text(BuildContext context, PopupV3Element element) {
   );
 }
 
-/// Кнопка (`link`, `close`, `copy`) и крестик.
+/// Кнопка (`link`, `close`, `copy`, `game`) и крестик.
 class PopupV3Button extends StatelessWidget {
   const PopupV3Button({super.key, required this.element});
 
@@ -59,6 +67,27 @@ class PopupV3Button extends StatelessWidget {
     switch (element.buttonAction) {
       case 'close':
         scope.onClose();
+      case 'game':
+        // Как веб: игра открывается, попап закрывается (событие `close`) — но только
+        // когда игра уже на экране. Игр нет или игра не показалась — попап остаётся,
+        // кнопка работает как ссылка.
+        scope.actions.event(PopupV3Event.click);
+        final href = element.buttonHref(scope.variables);
+        final game = scope.actions.openGame(element.gameCode!);
+        if (game == null) {
+          if (href != null) scope.followLink(href);
+          return;
+        }
+        unawaited(
+          game.then((shown) {
+            if (!context.mounted) return;
+            if (shown) {
+              scope.onClose();
+            } else if (href != null) {
+              scope.followLink(href);
+            }
+          }),
+        );
       case 'copy':
         final text = element.copyText(scope.variables);
         scope.actions.event(PopupV3Event.click);
@@ -182,6 +211,13 @@ class _CrossPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_CrossPainter oldDelegate) => oldDelegate.color != color;
+}
+
+/// Карусель (DEV-4953); без слайдов не рисуется.
+Widget? _carousel(BuildContext context, PopupV3Element element) {
+  final slides = element.style['slides'];
+  if (slides is! List || !slides.any((slide) => slide is Map)) return null;
+  return PopupV3Carousel(element: element);
 }
 
 Widget? _image(BuildContext context, PopupV3Element element) {

@@ -16,6 +16,7 @@ import '../ui/popups_v3/popup_v3_host.dart';
 import '../ui/widgets/stories_api_v3.dart';
 import '../ui/widgets/stories_polls_api.dart';
 import 'popups_v3_api.dart';
+import 'popups_v3_attribution.dart';
 import 'popups_v3_engine.dart';
 import 'popups_v3_frequency.dart';
 import 'popups_v3_hooks.dart';
@@ -50,6 +51,9 @@ class PopupsV3 with WidgetsBindingObserver implements PopupsV3Listener {
     // Автопоказ выключен (в init или на ходу) — триггеры молчат, ручной [show]
     // показывает.
     engine.autoPresentation = () => _sdk.enableAutoPopupPresentation;
+    // `stream` событий: свой поток init приложения или платформа (DEV-4945).
+    engine.stream = () =>
+        PopupsV3Api.streamOf(PopupsV3Hooks.configOf(_sdk.tracking)?.stream);
     PopupsV3Hooks.listen(sdk.tracking, this);
     // Окно одно на экране со старыми попапами: старый ждёт закрытия окна v3, окно v3
     // — закрытия старого.
@@ -74,6 +78,11 @@ class PopupsV3 with WidgetsBindingObserver implements PopupsV3Listener {
   /// нет — выключен. Его же берут запросы сторис и опросов API v3.
   static bool testModeOf(PersonalizationSdk sdk) =>
       _byShop[_shopOf(sdk)]?.testMode ?? false;
+
+  /// Хост ЛК попапов магазина [sdk] ([appHost]) без создания попапов: их ещё нет —
+  /// `null`.
+  static String? appHostOf(PersonalizationSdk sdk) =>
+      _byShop[_shopOf(sdk)]?.appHost;
 
   static String _shopOf(PersonalizationSdk sdk) {
     final own = sdk.shopId;
@@ -191,6 +200,8 @@ class PopupsV3 with WidgetsBindingObserver implements PopupsV3Listener {
         _observing = true;
       }
       engine.apiHost = _apiHost;
+      // The source a popup left in an earlier run (DEV-4945), for the next views.
+      unawaited(PopupsV3Attribution.load(_sdk.shopId ?? ''));
       unawaited(engine.start());
     } else if (engine.active) {
       engine.stop();

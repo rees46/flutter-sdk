@@ -18,6 +18,7 @@ class PersonalizationStoryPreview extends StatelessWidget {
     super.key,
     this.label = '',
     this.image,
+    this.video,
     this.state = PersonalizationStoryCoverState.unviewed,
     this.pinned = false,
     this.segments = 0,
@@ -28,6 +29,9 @@ class PersonalizationStoryPreview extends StatelessWidget {
 
   final String label;
   final ImageProvider? image;
+
+  /// См. [PersonalizationStoryCover.video].
+  final Widget? video;
   final PersonalizationStoryCoverState state;
   final bool pinned;
 
@@ -63,6 +67,7 @@ class PersonalizationStoryPreview extends StatelessWidget {
         children: <Widget>[
           PersonalizationStoryCover(
             image: image,
+            video: video,
             state: state,
             pinned: pinned,
             segments: segments,

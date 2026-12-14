@@ -12,7 +12,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rees46_sdk/rees46_sdk.dart';
 import 'package:rees46_sdk/src/pigeon/personalization_api.g.dart' as pigeon;
 import 'package:rees46_sdk/src/ui/widgets/stories_api_v3.dart';
-import 'package:rees46_sdk/src/v3/personalization_v3.dart';
 import 'package:rees46_sdk/src/ui/widgets/stories_seen_store.dart';
 import 'package:rees46_sdk/src/ui/widgets/stories_slide_view.dart';
 import 'package:rees46_sdk/src/ui/widgets/stories_sound.dart';
@@ -153,9 +152,17 @@ void main() {
 
   tearDown(() => StoriesApiV3.domain = null);
 
+  // The player's own events (DEV-4921: preview_click, view_time, complete, close) are
+  // tested in stories_events_test.dart.
   List<String> sent() => <String>[
     for (final event in events)
-      '${event['event']} ${event['story_id']}/${event['slide_id']}',
+      if (!const <String>{
+        'preview_click',
+        'view_time',
+        'complete',
+        'close',
+      }.contains(event['event']))
+        '${event['event']} ${event['story_id']}/${event['slide_id']}',
   ];
 
   Future<void> bar(WidgetTester tester, {bool v3 = true}) async {

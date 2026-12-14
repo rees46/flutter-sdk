@@ -1,6 +1,6 @@
-// The v3 gate: popups of the new builder and stories over API v3 are reachable only
-// through `src/v3/personalization_v3.dart` — not from the package barrel and not from
-// the kit barrel it exports.
+// v3 is public (DEV-4960): popups of the new builder and stories over API v3 come with
+// the package barrel; `src/v3/personalization_v3.dart`, the former gate, still exports
+// the same names for the apps that imported it directly.
 //
 // Dart has no reflection in Flutter tests, so the export namespaces are read from the
 // sources: export directives with their show/hide, parts, and the public top-level
@@ -14,7 +14,7 @@ const String _root = 'lib/rees46_sdk.dart';
 const String _kit = 'lib/src/ui/personalization_ui.dart';
 const String _v3 = 'lib/src/v3/personalization_v3.dart';
 
-/// What the v3 gate gives the demo.
+/// What v3 gives an app.
 const Set<String> _v3Names = <String>{
   'PopupsV3',
   'PersonalizationPopupsV3',
@@ -34,6 +34,11 @@ const Set<String> _v3Names = <String>{
   'StoryTextBlockV3',
   'StoryPollsTransport',
   'StoryPollReply',
+  'StoryReaction',
+  'StoriesSettings',
+  'StoriesCloseSwipe',
+  'StoriesSlowNetworkVideo',
+  'StoriesViewedOrder',
 };
 
 /// v3 internals no barrel exports.
@@ -44,22 +49,12 @@ const Set<String> _internal = <String>{
   'StoriesPollsApi',
   'PopupsV3Engine',
   'PopupsV3Hooks',
-};
-
-/// Members and parameters of v3 that kit classes must not carry.
-const Set<String> _v3Members = <String>{
-  'apiV3Domain',
-  'ownApiV3Domain',
-  'pollsTransport',
-  'shareUrlTransform',
-  'handleLink',
-  'pollReanswerText',
-  'pollSubmitText',
-  'pollErrorText',
-  'shareLabel',
-  'shareUrl',
-  'shareable',
-  'popups',
+  'SdkEvents',
+  'StoryPollAnswerEvents',
+  'StoriesViewTimer',
+  'setStoryReaction',
+  'setStoryFavorite',
+  'emitSdkEvent',
 };
 
 final RegExp _export = RegExp(r"^export\s+'([^']+)'([^;]*);", multiLine: true);
@@ -132,17 +127,6 @@ Set<String> _namespace(String file) {
   return names;
 }
 
-/// Files reachable through the export directives of [file].
-Set<String> _exportedFiles(String file) {
-  final source = File(file).readAsStringSync();
-  return <String>{
-    file,
-    for (final export in _export.allMatches(source))
-      if (!export.group(1)!.startsWith('dart:'))
-        ..._exportedFiles(_resolve(file, export.group(1)!)),
-  };
-}
-
 /// Names the top-level class [name] in [file] declares: its members (two spaces in)
 /// and the parameters of their signatures (four spaces in, one per line), comments and
 /// bodies left out.
@@ -175,7 +159,7 @@ Set<String> _declaredIn(String file, String name) {
 }
 
 void main() {
-  test('the reader sees the kit, the root and the gate', () {
+  test('the reader sees the kit, the root and the former gate', () {
     final kit = _namespace(_kit);
     expect(
       kit,
@@ -191,67 +175,43 @@ void main() {
     );
     expect(
       _namespace(_root),
-      containsAll(<String>['REES46', 'PersonalizationSdk']),
+      containsAll(<String>[
+        'REES46',
+        'PersonalizationSdk',
+        'SdkEvent',
+        'SdkEventSource',
+        'SdkEventListener',
+      ]),
     );
   });
 
-  test('neither the package barrel nor the kit barrel exports v3', () {
-    for (final barrel in <String>[_root, _kit]) {
-      final names = _namespace(barrel);
-      expect(names.intersection(_v3Names), isEmpty, reason: barrel);
-      expect(names.intersection(_internal), isEmpty, reason: barrel);
-      expect(
-        names.where((name) => name.contains('V3')),
-        isEmpty,
-        reason: barrel,
-      );
-      expect(
-        _exportedFiles(barrel).where((file) => file.contains('popups_v3')),
-        isEmpty,
-        reason: barrel,
-      );
-    }
-  });
-
-  test('the v3 gate exports v3 and no internals', () {
-    final names = _namespace(_v3);
+  test('the package barrel exports v3 and no internals', () {
+    final names = _namespace(_root);
     expect(names, containsAll(_v3Names));
     expect(names.intersection(_internal), isEmpty);
   });
 
-  test('kit classes carry no v3 members', () {
-    const classes = <(String, String)>[
-      (
-        'lib/src/ui/widgets/personalization_stories.dart',
-        'PersonalizationStories',
-      ),
-      (
-        'lib/src/ui/widgets/personalization_story_viewer.dart',
-        'PersonalizationStoryViewer',
-      ),
-      ('lib/src/stories/stories_response.dart', 'Story'),
-      ('lib/src/stories/stories_response.dart', 'StorySlide'),
-      ('lib/src/personalization_sdk.dart', 'PersonalizationSdk'),
-    ];
-    for (final (file, name) in classes) {
-      final declared = _declaredIn(file, name);
-      expect(declared, isNotEmpty, reason: name);
-      expect(declared.intersection(_v3Members), isEmpty, reason: name);
-    }
+  test('the former gate exports the same v3 and no internals', () {
+    final names = _namespace(_v3);
+    expect(names, containsAll(_v3Names));
+    expect(names.intersection(_internal), isEmpty);
+    expect(_namespace(_root), containsAll(names));
   });
 
-  test('the docs of the package barrel do not mention v3', () {
-    for (final file in _exportedFiles(_root)) {
-      final lines = File(file).readAsLinesSync();
-      for (var i = 0; i < lines.length; i++) {
-        final line = lines[i].trimLeft();
-        if (!line.startsWith('///')) continue;
-        expect(
-          RegExp(r'\bv3\b', caseSensitive: false).hasMatch(line),
-          isFalse,
-          reason: '$file:${i + 1}: $line',
-        );
-      }
-    }
+  test('the kit barrel alone stays without v3', () {
+    final names = _namespace(_kit);
+    expect(names.intersection(_v3Names), isEmpty);
+    expect(names.intersection(_internal), isEmpty);
+  });
+
+  test('PersonalizationStories carries handleLink and apiV3Domain', () {
+    final declared = _declaredIn(
+      'lib/src/ui/widgets/personalization_stories.dart',
+      'PersonalizationStories',
+    );
+    expect(
+      declared,
+      containsAll(<String>['handleLink', 'apiV3Domain', 'defaultApiV3Domain']),
+    );
   });
 }

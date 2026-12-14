@@ -1,9 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
+
+import '../init/sdk_init_handler.dart';
 import '../ui/widgets/stories_api_v3.dart';
 import 'popup_v3.dart';
 import 'popup_v3_values.dart';
+import 'popup_v3_wheel.dart';
 
 /// `shop_id`, `did` и `sid`, с которыми идут запросы попапов.
 typedef PopupsV3Identity = ({String shopId, String did, String sid});
@@ -16,7 +20,7 @@ enum PopupV3Event {
   submit('submit'),
   subscribe('subscribe'),
 
-  /// Зарезервировано под колесо фортуны, на mobile не отправляется.
+  /// Приз колеса фортуны (DEV-4955): после результата попытки.
   prize('prize');
 
   const PopupV3Event(this.wire);
@@ -116,18 +120,44 @@ class PopupsV3Api {
     <String>['storefront', 'popups', '$popupId', 'events'],
   );
 
-  /// Тело события: `channel` — только у `subscribe`.
+  /// `POST https://{appHost}/api/v3/storefront/popups/:id/wheel_spins`.
+  static Uri wheelSpinsUri(String appHost, int popupId) => StoriesApiV3.apiUri(
+    appHost,
+    <String>['storefront', 'popups', '$popupId', 'wheel_spins'],
+  );
+
+  /// Тело события: `channel` — только у `subscribe`; `stream` — платформа приложения
+  /// (DEV-4945, отчёт ЛК делит по ней события), не длиннее 64 символов.
   static Map<String, String> eventBody(
     PopupsV3Identity id,
     PopupV3Event event, {
     String? channel,
+    String? stream,
   }) => <String, String>{
     'shop_id': id.shopId,
     'did': id.did,
     'sid': id.sid,
     'event': event.wire,
     if (event == PopupV3Event.subscribe && channel != null) 'channel': channel,
+    if (stream != null && stream.isNotEmpty)
+      'stream': stream.length > maxStream
+          ? stream.substring(0, maxStream)
+          : stream,
   };
+
+  /// Сколько символов `stream` принимает сервер.
+  static const int maxStream = 64;
+
+  /// `stream` событий попапа: свой поток приложения из init, если он не общий
+  /// `flutter`, иначе платформа — `ios` / `android` (то, что сервер ждёт для фильтра
+  /// «Платформа»).
+  static String streamOf(String? configured, {TargetPlatform? platform}) {
+    final own = configured?.trim() ?? '';
+    if (own.isNotEmpty && own != SdkInitHandler.defaultStream) return own;
+    return (platform ?? defaultTargetPlatform) == TargetPlatform.iOS
+        ? 'ios'
+        : 'android';
+  }
 
   /// `GET https://{apiHost}/promo_codes/fetch?shop_id&did&sid&id`.
   static Uri promoUri(String apiHost, PopupsV3Identity id, String listId) =>
@@ -239,11 +269,14 @@ class PopupsV3Api {
     PopupsV3Identity id,
     PopupV3Event event, {
     String? channel,
+    String? stream,
   }) async {
     final pausedUntil = _eventsPausedUntil;
     if (pausedUntil != null && _now().isBefore(pausedUntil)) return null;
     final uri = eventsUri(appHost, popupId);
-    final body = jsonEncode(eventBody(id, event, channel: channel));
+    final body = jsonEncode(
+      eventBody(id, event, channel: channel, stream: stream),
+    );
     for (var attempt = 0; attempt < 2; attempt++) {
       int? status;
       try {
@@ -262,6 +295,51 @@ class PopupsV3Api {
       if (status != null && status < 500) return status;
     }
     return null;
+  }
+
+  /// Попытка колеса фортуны [elementId] попапа [popupId] (DEV-4955): `shop_id, did,
+  /// sid, element_id`, в тестовом режиме — `testmode: true` (попап в статусе `test` без
+  /// него отвечает 404). Без повторов: попытку записывает сервер. 409 `no_prizes` и
+  /// `form_required` (DEV-4972) — свои причины, остальное (429, 404, сеть, не тот ответ)
+  /// — [PopupV3WheelFailure.error].
+  Future<PopupV3WheelReply> wheelSpin(
+    String appHost,
+    int popupId,
+    PopupsV3Identity id,
+    String elementId, {
+    bool testMode = false,
+  }) async {
+    final StoriesV3Response response;
+    try {
+      response = await _send(
+        'POST',
+        wheelSpinsUri(appHost, popupId),
+        jsonEncode(<String, Object>{
+          'shop_id': id.shopId,
+          'did': id.did,
+          'sid': id.sid,
+          'element_id': elementId,
+          if (testMode) 'testmode': true,
+        }),
+      ).timeout(requestTimeout);
+    } catch (_) {
+      return const PopupV3WheelReply.failed(PopupV3WheelFailure.error);
+    }
+    final json = _json(response.body);
+    final payload = json?['payload'];
+    if (response.status >= 200 &&
+        response.status < 300 &&
+        json?['status'] == 'success' &&
+        payload is Map) {
+      return PopupV3WheelReply.success(PopupV3WheelSpin.parse(payload));
+    }
+    final message = json?['message'];
+    final failure = response.status == 409 && message == 'no_prizes'
+        ? PopupV3WheelFailure.noPrizes
+        : response.status == 409 && message == 'form_required'
+        ? PopupV3WheelFailure.formRequired
+        : PopupV3WheelFailure.error;
+    return PopupV3WheelReply.failed(failure, status: response.status);
   }
 
   /// Персональный промокод из списка [listId]; нет кода, ошибка или нет ответа за

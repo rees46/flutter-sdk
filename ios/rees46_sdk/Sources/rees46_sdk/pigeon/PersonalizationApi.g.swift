@@ -4618,6 +4618,12 @@ protocol PersonalizationHostApi {
   /// The native SDKs never show a popup themselves under the plugin, so they never
   /// report one either: Dart does, once it is on screen.
   func trackPopupShown(popupId: Int64, shopId: String?, completion: @escaping (Result<Void, Error>) -> Void)
+  /// An event of the shop's queue as the tracking methods send theirs — the native
+  /// `queueEvent(path, body)` of the bridges: [path] `push`, `push/custom`, `track/…`,
+  /// [bodyJson] the event's own fields as a JSON object; the queue adds the common
+  /// fields. Products of a popup (`recommended_by=popup`, DEV-4970) go through it: the
+  /// native source types do not have `popup`.
+  func trackQueueEvent(path: String, bodyJson: String, shopId: String?, completion: @escaping (Result<Void, Error>) -> Void)
   func productsGetInfo(itemId: String, shopId: String?, completion: @escaping (Result<ProductWire?, Error>) -> Void)
   func productsGetList(request: ProductsListRequestWire, shopId: String?, completion: @escaping (Result<ProductsListResponseWire, Error>) -> Void)
   func productsGetCounters(itemId: String, shopId: String?, completion: @escaping (Result<ProductCountersResponseWire, Error>) -> Void)
@@ -4734,6 +4740,16 @@ protocol PersonalizationHostApi {
   /// list (Android `MediaMetadataRetriever`, iOS `AVURLAsset`); null when it cannot be
   /// read.
   func storiesVideoHasAudio(source: String, completion: @escaping (Result<Bool?, Error>) -> Void)
+  /// The platform knows the network is slow for stories video: data saver (Android Data
+  /// Saver on a metered network, iOS Low Data Mode) or a 2G radio network of the active
+  /// connection (Android GPRS/EDGE/CDMA/1xRTT/iDEN/GSM, iOS GPRS/EDGE/CDMA1x); 3G is not
+  /// slow. The stories viewer then shows video slides by their posters.
+  func storiesSlowNetwork(completion: @escaping (Result<Bool, Error>) -> Void)
+  /// The network is slow for the video previews of the feed (`avatar_video`): what
+  /// [storiesSlowNetwork] says or a 3G radio network of the active connection (Android
+  /// UMTS/HSPA/EV-DO/eHRPD/TD-SCDMA, iOS WCDMA/HSDPA/HSUPA/EV-DO/eHRPD), as
+  /// `effectiveType: 3g` of the web. The feed then shows the avatar pictures.
+  func storiesSlowNetworkForPreview(completion: @escaping (Result<Bool, Error>) -> Void)
   /// Opens the system settings where the user turns notifications on for the app: the
   /// app's notification settings on Android, the app's page in Settings on iOS. What the
   /// native popups do for their push-subscription button.
@@ -5229,6 +5245,30 @@ class PersonalizationHostApiSetup {
       }
     } else {
       trackPopupShownChannel.setMessageHandler(nil)
+    }
+    /// An event of the shop's queue as the tracking methods send theirs — the native
+    /// `queueEvent(path, body)` of the bridges: [path] `push`, `push/custom`, `track/…`,
+    /// [bodyJson] the event's own fields as a JSON object; the queue adds the common
+    /// fields. Products of a popup (`recommended_by=popup`, DEV-4970) go through it: the
+    /// native source types do not have `popup`.
+    let trackQueueEventChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.personalization_flutter_sdk.PersonalizationHostApi.trackQueueEvent\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      trackQueueEventChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let pathArg = args[0] as! String
+        let bodyJsonArg = args[1] as! String
+        let shopIdArg: String? = nilOrValue(args[2])
+        api.trackQueueEvent(path: pathArg, bodyJson: bodyJsonArg, shopId: shopIdArg) { result in
+          switch result {
+          case .success:
+            reply(wrapResult(nil))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      trackQueueEventChannel.setMessageHandler(nil)
     }
     let productsGetInfoChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.personalization_flutter_sdk.PersonalizationHostApi.productsGetInfo\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
@@ -6703,6 +6743,44 @@ class PersonalizationHostApiSetup {
       }
     } else {
       storiesVideoHasAudioChannel.setMessageHandler(nil)
+    }
+    /// The platform knows the network is slow for stories video: data saver (Android Data
+    /// Saver on a metered network, iOS Low Data Mode) or a 2G radio network of the active
+    /// connection (Android GPRS/EDGE/CDMA/1xRTT/iDEN/GSM, iOS GPRS/EDGE/CDMA1x); 3G is not
+    /// slow. The stories viewer then shows video slides by their posters.
+    let storiesSlowNetworkChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.personalization_flutter_sdk.PersonalizationHostApi.storiesSlowNetwork\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      storiesSlowNetworkChannel.setMessageHandler { _, reply in
+        api.storiesSlowNetwork { result in
+          switch result {
+          case .success(let res):
+            reply(wrapResult(res))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      storiesSlowNetworkChannel.setMessageHandler(nil)
+    }
+    /// The network is slow for the video previews of the feed (`avatar_video`): what
+    /// [storiesSlowNetwork] says or a 3G radio network of the active connection (Android
+    /// UMTS/HSPA/EV-DO/eHRPD/TD-SCDMA, iOS WCDMA/HSDPA/HSUPA/EV-DO/eHRPD), as
+    /// `effectiveType: 3g` of the web. The feed then shows the avatar pictures.
+    let storiesSlowNetworkForPreviewChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.personalization_flutter_sdk.PersonalizationHostApi.storiesSlowNetworkForPreview\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      storiesSlowNetworkForPreviewChannel.setMessageHandler { _, reply in
+        api.storiesSlowNetworkForPreview { result in
+          switch result {
+          case .success(let res):
+            reply(wrapResult(res))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      storiesSlowNetworkForPreviewChannel.setMessageHandler(nil)
     }
     /// Opens the system settings where the user turns notifications on for the app: the
     /// app's notification settings on Android, the app's page in Settings on iOS. What the

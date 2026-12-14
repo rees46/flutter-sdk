@@ -53,7 +53,7 @@ class StoryHeaderElement extends StoryElement {
 /// replaces the alpha of a colour that has its own; `font_type` is read
 /// regardless of case, `monospace` too. Behind the v3 gate, not the kit's.
 extension StoryTextBlockV3 on StoryTextBlockElement {
-  /// The server sent `font_size`; without it API v3 takes the kit's body text size.
+  /// The server sent a valid `font_size`; otherwise API v3 takes the kit's body text size.
   bool get hasFontSize => _hasFontSize;
 
   /// A valid `text_background_color_opacity` came: it replaces the alpha of a colour that

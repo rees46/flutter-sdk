@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rees46_sdk/src/personalization_sdk.dart';
 import 'package:rees46_sdk/src/popups_v3/popup_v3.dart';
@@ -25,6 +27,52 @@ Map<String, Object?> _popup(
   int id, [
   Map<String, Object?> changes = const {},
 ]) => <String, Object?>{..._listPopups()[id]!, ...changes};
+
+/// A modal of [trigger] with a text, a promo code of list [promoList] and a background
+/// [image], for the rules that need no fixture.
+Map<String, Object?> _plain(
+  int id, {
+  String trigger = 'manual',
+  List<String> screens = const <String>[],
+  String? promoList,
+  String? image,
+}) => <String, Object?>{
+  'id': id,
+  'layout': 'modal',
+  'placement': 'center',
+  'trigger_type': trigger,
+  'frequency': 'every_page',
+  'cooldown_minutes': 0,
+  'promo_code_list_id': promoList,
+  'target_screens': screens,
+  'design': <String, Object?>{
+    'frameStyle': <String, Object?>{'bgColor': '#ffffff', 'bgImageUrl': ?image},
+    'rows': <Object?>[
+      <String, Object?>{
+        'id': 'row-1',
+        'columns': <Object?>[100],
+        'cells': <Object?>[<String, Object?>{}],
+      },
+    ],
+    'elements': <Object?>[
+      <String, Object?>{
+        'id': 'el-text',
+        'type': 'text',
+        'rowId': 'row-1',
+        'partIndex': 0,
+        'style': <String, Object?>{'message': 'Попап $id'},
+      },
+      if (promoList != null)
+        <String, Object?>{
+          'id': 'el-promo',
+          'type': 'promoCode',
+          'rowId': 'row-1',
+          'partIndex': 0,
+          'style': <String, Object?>{'promoSource': 'personal'},
+        },
+    ],
+  },
+};
 
 Future<EngineHarness> _started(List<Map<String, Object?>> popups) async {
   final harness = EngineHarness(server: FakeServer(popups: popups));
@@ -160,6 +208,41 @@ void main() {
         contains('/api/v3/storefront/popups/516'),
       );
       expect(harness.storage.shows[516], isNull);
+    });
+
+    test('manual, like the web (DEV-4957): not checked against the frequency '
+        'and not counted — an automatic show after it still goes', () async {
+      // Автоматический показ записан — ручной всё равно показывает и ничего не пишет.
+      final shown = await _started(<Map<String, Object?>>[_popup(512)]);
+      expect(shown.presenter.shown, <int>[512]);
+      shown.presenter.close(512);
+      await pumpEventQueue();
+      final recorded = shown.storage.shows[512];
+      final counted = shown.storage.counts[512];
+      await shown.engine.show(512);
+      await pumpEventQueue();
+      expect(shown.presenter.shown, <int>[512, 512]);
+      expect(shown.storage.shows[512], recorded);
+      expect(shown.storage.counts[512], counted);
+      shown.presenter.close(512);
+      await pumpEventQueue();
+
+      // Сначала ручной: тот же попап потом показывается сам.
+      final manual = await _started(<Map<String, Object?>>[
+        _popup(512, <String, Object?>{
+          'target_screens': <String>['product'],
+        }),
+      ]);
+      expect(manual.presenter.shown, isEmpty);
+      await manual.engine.show(512);
+      await pumpEventQueue();
+      manual.presenter.close(512);
+      await pumpEventQueue();
+      expect(manual.storage.shows, isEmpty);
+      expect(manual.storage.counts, isEmpty);
+      manual.engine.screenOpened('product');
+      await pumpEventQueue();
+      expect(manual.presenter.shown, <int>[512, 512]);
     });
 
     test(
@@ -530,6 +613,214 @@ void main() {
       first.presenter.close(512);
       await pumpEventQueue();
       expect(second.presenter.shown, <int>[712]);
+    });
+  });
+
+  group('a trigger popup off its screen', () {
+    EngineHarness harness0(List<Map<String, Object?>> popups) {
+      final harness = EngineHarness(server: FakeServer(popups: popups));
+      harness.engine.loadImagesAhead = (_) {};
+      return harness;
+    }
+
+    test('a screen change drops the trigger popups waiting for the slot; a '
+        'manual one keeps waiting', () async {
+      final harness = harness0(<Map<String, Object?>>[
+        _plain(7, trigger: 'screen_open', screens: <String>['catalog']),
+        _plain(8),
+      ]);
+      final other = Object();
+      PopupsV3Slots.take(PopupsV3Slots.modal, other);
+      await harness.engine.start();
+      harness.engine.screenOpened('catalog');
+      await harness.engine.show(8);
+      await pumpEventQueue();
+      expect(harness.engine.queuedIds, <int>[7, 8]);
+
+      harness.engine.screenOpened('cart');
+      expect(harness.engine.queuedIds, <int>[8]);
+      PopupsV3Slots.release(PopupsV3Slots.modal, other);
+      await pumpEventQueue();
+      expect(harness.presenter.shown, <int>[8]);
+      expect(harness.server.events, <String>['8:show']);
+    });
+
+    /// Popup 7 of screen `catalog` with an image that loads until [images] completes.
+    Future<EngineHarness> preparing(Completer<void> images) async {
+      final harness = harness0(<Map<String, Object?>>[
+        _plain(
+          7,
+          trigger: 'screen_open',
+          screens: <String>['catalog'],
+          image: 'https://cdn.rees46.ru/7.png',
+        ),
+      ]);
+      harness.engine.loadImages = (_) => images.future;
+      await harness.engine.start();
+      harness.engine.screenOpened('catalog');
+      await pumpEventQueue();
+      return harness;
+    }
+
+    for (final (name, change) in <(String, void Function(EngineHarness))>[
+      ('another screen', (h) => h.engine.screenOpened('cart')),
+      ('the background', (h) => h.engine.onBackground()),
+      ('the engine stopped', (h) => h.engine.stop()),
+      (
+        'no automatic presentation',
+        (h) => h.engine.autoPresentation = () => false,
+      ),
+      (
+        'out of the list',
+        (h) {
+          h.server.popups = <Map<String, Object?>>[];
+          unawaited(h.engine.refresh(force: true));
+        },
+      ),
+    ]) {
+      test('its images loaded after $name: not shown, no show', () async {
+        final images = Completer<void>();
+        final harness = await preparing(images);
+        change(harness);
+        await pumpEventQueue();
+        images.complete();
+        await pumpEventQueue();
+        expect(harness.presenter.shown, isEmpty);
+        expect(harness.server.events, isEmpty);
+      });
+    }
+
+    test('its promo code came after another screen: not shown', () async {
+      final harness = harness0(<Map<String, Object?>>[
+        _plain(
+          7,
+          trigger: 'screen_open',
+          screens: <String>['catalog'],
+          promoList: '5',
+        ),
+      ]);
+      harness.server.promoCode = 'SALE';
+      final promo = harness.server.promoGate = Completer<void>();
+      harness.engine.loadImages = (_) async {};
+      await harness.engine.start();
+      harness.engine.screenOpened('catalog');
+      await pumpEventQueue();
+      harness.engine.screenOpened('cart');
+      promo.complete();
+      await pumpEventQueue();
+      expect(harness.presenter.shown, isEmpty);
+      expect(harness.server.events, isEmpty);
+    });
+
+    test(
+      'the same screen and the foreground: shown once its images load',
+      () async {
+        final images = Completer<void>();
+        final harness = await preparing(images);
+        images.complete();
+        await pumpEventQueue();
+        expect(harness.presenter.shown, <int>[7]);
+      },
+    );
+
+    test('a manual show is shown on any screen once its images load', () async {
+      final images = Completer<void>();
+      final harness = harness0(<Map<String, Object?>>[
+        _plain(8, image: 'https://cdn.rees46.ru/8.png'),
+      ]);
+      harness.engine.loadImages = (_) => images.future;
+      await harness.engine.start();
+      harness.engine.screenOpened('catalog');
+      final shown = harness.engine.show(8);
+      await pumpEventQueue();
+      harness.engine.screenOpened('cart');
+      harness.engine.onBackground();
+      images.complete();
+      await shown;
+      expect(harness.presenter.shown, <int>[8]);
+    });
+  });
+
+  group('the first list did not come', () {
+    Future<EngineHarness> failed() async {
+      final harness = EngineHarness(
+        server: FakeServer(
+          popups: <Map<String, Object?>>[
+            _plain(9, trigger: 'screen_open', screens: <String>['catalog']),
+          ],
+        ),
+      );
+      harness.engine.loadImagesAhead = (_) {};
+      harness.server.listReply = (status: 503, body: 'down');
+      await harness.engine.start();
+      await pumpEventQueue();
+      expect(harness.server.lists, hasLength(1));
+      return harness;
+    }
+
+    test(
+      'asked again after 30 s in the foreground; then its popups work',
+      () async {
+        final harness = await failed();
+        harness.server.listReply = null;
+        harness.clock.advance(const Duration(seconds: 29));
+        await pumpEventQueue();
+        expect(harness.server.lists, hasLength(1));
+        harness.clock.advance(const Duration(seconds: 1));
+        await pumpEventQueue();
+        expect(harness.server.lists, hasLength(2));
+        harness.engine.screenOpened('catalog');
+        await pumpEventQueue();
+        expect(harness.presenter.shown, <int>[9]);
+      },
+    );
+
+    test('still down: asked every 30 s', () async {
+      final harness = await failed();
+      harness.clock.advance(const Duration(seconds: 30));
+      await pumpEventQueue();
+      harness.clock.advance(const Duration(seconds: 30));
+      await pumpEventQueue();
+      expect(harness.server.lists, hasLength(3));
+    });
+
+    test(
+      'a screen opened meanwhile asks for it and is evaluated with it',
+      () async {
+        final harness = await failed();
+        harness.server.listReply = null;
+        harness.clock.advance(const Duration(seconds: 5));
+        harness.engine.screenOpened('catalog');
+        await pumpEventQueue();
+        expect(harness.server.lists, hasLength(2));
+        expect(harness.presenter.shown, <int>[9]);
+        // The retry was not needed.
+        harness.clock.advance(const Duration(minutes: 1));
+        await pumpEventQueue();
+        expect(harness.server.lists, hasLength(2));
+      },
+    );
+
+    test(
+      'in the background: no retry; back in the foreground: at once',
+      () async {
+        final harness = await failed();
+        harness.engine.onBackground();
+        harness.clock.advance(const Duration(minutes: 2));
+        await pumpEventQueue();
+        expect(harness.server.lists, hasLength(1));
+        harness.engine.onForeground();
+        await pumpEventQueue();
+        expect(harness.server.lists, hasLength(2));
+      },
+    );
+
+    test('a stopped engine does not retry', () async {
+      final harness = await failed();
+      harness.engine.stop();
+      harness.clock.advance(const Duration(minutes: 2));
+      await pumpEventQueue();
+      expect(harness.server.lists, hasLength(1));
     });
   });
 }

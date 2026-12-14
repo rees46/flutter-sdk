@@ -8,13 +8,15 @@ import '../personalization_theme.dart';
 ///
 /// [count] отрезков равной ширины, высота 2, шаг 2, скругление 1. Дорожка — Line/Generic,
 /// заливка — Text/Secondary. Отрезки до [current] залиты целиком, текущий — на
-/// [progress] (0…1), после него — пустые.
+/// [progress] (0…1), после него — пустые. Слайды [skipped] (их перешагнул переход
+/// виджета) пустые и до текущего.
 class PersonalizationStoryProgress extends StatelessWidget {
   const PersonalizationStoryProgress({
     super.key,
     required this.count,
     this.current = 0,
     this.progress = 0,
+    this.skipped = const <int>{},
   });
 
   final int count;
@@ -24,6 +26,9 @@ class PersonalizationStoryProgress extends StatelessWidget {
 
   /// Сколько показано из текущего слайда, 0…1.
   final double progress;
+
+  /// Индексы перешагнутых слайдов: остаются пустыми.
+  final Set<int> skipped;
 
   static const double height = 2;
 
@@ -46,7 +51,7 @@ class PersonalizationStoryProgress extends StatelessWidget {
                     alignment: AlignmentDirectional.centerStart,
                     child: FractionallySizedBox(
                       widthFactor: i < current
-                          ? 1
+                          ? (skipped.contains(i) ? 0 : 1)
                           : i == current
                           ? progress.clamp(0, 1).toDouble()
                           : 0,

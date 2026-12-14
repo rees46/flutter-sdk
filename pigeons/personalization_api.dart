@@ -1735,6 +1735,14 @@ abstract class PersonalizationHostApi {
   @async
   void trackPopupShown(int popupId, String? shopId);
 
+  /// An event of the shop's queue as the tracking methods send theirs — the native
+  /// `queueEvent(path, body)` of the bridges: [path] `push`, `push/custom`, `track/…`,
+  /// [bodyJson] the event's own fields as a JSON object; the queue adds the common
+  /// fields. Products of a popup (`recommended_by=popup`, DEV-4970) go through it: the
+  /// native source types do not have `popup`.
+  @async
+  void trackQueueEvent(String path, String bodyJson, String? shopId);
+
   // endregion
 
   // region products
@@ -2239,6 +2247,20 @@ abstract class PersonalizationHostApi {
   /// read.
   @async
   bool? storiesVideoHasAudio(String source);
+
+  /// The platform knows the network is slow for stories video: data saver (Android Data
+  /// Saver on a metered network, iOS Low Data Mode) or a 2G radio network of the active
+  /// connection (Android GPRS/EDGE/CDMA/1xRTT/iDEN/GSM, iOS GPRS/EDGE/CDMA1x); 3G is not
+  /// slow. The stories viewer then shows video slides by their posters.
+  @async
+  bool storiesSlowNetwork();
+
+  /// The network is slow for the video previews of the feed (`avatar_video`): what
+  /// [storiesSlowNetwork] says or a 3G radio network of the active connection (Android
+  /// UMTS/HSPA/EV-DO/eHRPD/TD-SCDMA, iOS WCDMA/HSDPA/HSUPA/EV-DO/eHRPD), as
+  /// `effectiveType: 3g` of the web. The feed then shows the avatar pictures.
+  @async
+  bool storiesSlowNetworkForPreview();
 
   /// Opens the system settings where the user turns notifications on for the app: the
   /// app's notification settings on Android, the app's page in Settings on iOS. What the

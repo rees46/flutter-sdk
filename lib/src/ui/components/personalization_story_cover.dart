@@ -4,7 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import '../personalization_colors.dart';
 import '../personalization_theme.dart';
-import 'personalization_favorites_badge.dart';
+import 'personalization_pinned_badge.dart';
 import 'personalization_story_shimmer.dart';
 
 /// Состояние обложки сторис.
@@ -23,7 +23,8 @@ enum PersonalizationStoryCoverState { unviewed, viewed, skeleton }
 /// Круг 88. Кольцо — обводка 4 внутрь; картинка — круг 76 с отступом 6, то есть между
 /// ними зазор 2. Цвет кольца: Button/Primary у непросмотренной, Semantic/Warning у
 /// закреплённой — всегда, и после просмотра, Semantic/Neutral Subtle у просмотренной
-/// незакреплённой. Закреплённой в правом нижнем углу (x62, y62) — метка Favorites 24:
+/// незакреплённой. Закреплённой в правом нижнем углу (x62, y62) — метка «Закреплена» 24
+/// ([PersonalizationPinnedBadge], в макете — Favorites):
 /// звезда на Semantic/Warning, тоже всегда. У заглушки кольцо и картинка переливаются
 /// градиентом (см. [PersonalizationStoryShimmer]).
 ///
@@ -37,6 +38,7 @@ class PersonalizationStoryCover extends StatelessWidget {
   const PersonalizationStoryCover({
     super.key,
     this.image,
+    this.video,
     this.state = PersonalizationStoryCoverState.unviewed,
     this.pinned = false,
     this.segments = 0,
@@ -46,6 +48,11 @@ class PersonalizationStoryCover extends StatelessWidget {
 
   /// Картинку даёт хост — кит не тянет сеть.
   final ImageProvider? image;
+
+  /// Видео-превью поверх [image], в том же круге 76 (вписано cover): кольцо, метка и
+  /// «просмотрено» — как у картинки. Видео даёт хост; пока оно не готово, пусть рисует
+  /// пустое место — видна картинка-постер.
+  final Widget? video;
   final PersonalizationStoryCoverState state;
 
   /// Закреплена магазином: кольцо Semantic/Warning и звезда — и после просмотра.
@@ -93,6 +100,9 @@ class PersonalizationStoryCover extends StatelessWidget {
   }
 
   static const double _imageInset = 6;
+
+  Widget? _image() =>
+      image == null ? null : Image(image: image!, fit: BoxFit.cover);
   static const double _badgeOffset = 62;
 
   @override
@@ -148,9 +158,12 @@ class PersonalizationStoryCover extends StatelessWidget {
                 child: ColoredBox(
                   // Заглушка до загрузки — Neutral 50, как у картинки товара.
                   color: colors.neutral50,
-                  child: image == null
-                      ? null
-                      : Image(image: image!, fit: BoxFit.cover),
+                  child: video == null
+                      ? _image()
+                      : Stack(
+                          fit: StackFit.expand,
+                          children: <Widget>[?_image(), video!],
+                        ),
                 ),
               ),
             ),
@@ -159,7 +172,7 @@ class PersonalizationStoryCover extends StatelessWidget {
             Positioned(
               left: _badgeOffset,
               top: _badgeOffset,
-              child: PersonalizationFavoritesBadge(iconBuilder: iconBuilder),
+              child: PersonalizationPinnedBadge(iconBuilder: iconBuilder),
             ),
         ],
       ),

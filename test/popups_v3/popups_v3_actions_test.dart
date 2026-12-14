@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rees46_sdk/rees46_sdk.dart';
+import 'package:rees46_sdk/src/events/sdk_events.dart';
 import 'package:rees46_sdk/src/popups_v3/popups_v3_engine.dart';
-import 'package:rees46_sdk/src/ui/components/personalization_product.dart';
 
 import 'fixtures.dart';
 import 'harness.dart';
@@ -173,7 +174,10 @@ void main() {
     expect(shown.actions.openLink('javascript:alert(1)'), isFalse);
     expect(shown.actions.openLink('  '), isFalse);
     await pumpEventQueue();
-    expect(shown.harness.host.opened, <String>['https://demo.rees46.ru/']);
+    // The address the app gets carries the popup's order attribution (DEV-4945).
+    expect(shown.harness.host.opened, <String>[
+      'https://demo.rees46.ru/?recommended_by=popup&recommended_code=9103',
+    ]);
     final handled = <String>[];
     shown.harness.engine.onLink = (url) {
       handled.add(url);
@@ -181,7 +185,9 @@ void main() {
     };
     expect(shown.actions.openLink('rees46demo://sale'), isTrue);
     await pumpEventQueue();
-    expect(handled, <String>['rees46demo://sale']);
+    expect(handled, <String>[
+      'rees46demo://sale?recommended_by=popup&recommended_code=9103',
+    ]);
     expect(shown.harness.host.opened, hasLength(1));
   });
 
@@ -193,8 +199,8 @@ void main() {
     expect(shown.actions.openLink('https://demo.rees46.ru/b'), isFalse);
     await pumpEventQueue();
     expect(shown.harness.host.opened, <String>[
-      'https://demo.rees46.ru/a',
-      'https://demo.rees46.ru/b',
+      'https://demo.rees46.ru/a?recommended_by=popup&recommended_code=9103',
+      'https://demo.rees46.ru/b?recommended_by=popup&recommended_code=9103',
     ]);
     expect(shown.harness.engine.openIds, <int>[9103]);
   });
@@ -203,7 +209,9 @@ void main() {
     final shown = await _shown('element-recommendation.json');
     expect(shown.actions.openProduct(fakeProduct), isFalse);
     await pumpEventQueue();
-    expect(shown.harness.host.opened, <String>[fakeProduct.url!]);
+    expect(shown.harness.host.opened, <String>[
+      '${fakeProduct.url!}?recommended_by=popup&recommended_code=9110',
+    ]);
 
     final taken = <String>[];
     shown.harness.engine.onProductClick = (product) {
@@ -253,8 +261,9 @@ void main() {
     );
     await pumpEventQueue();
     expect(links, <String>[
-      'rees46demo://product/868',
-      'https://demo.rees46.ru/product/868',
+      'rees46demo://product/868?recommended_by=popup&recommended_code=9110',
+      'https://demo.rees46.ru/product/868'
+          '?recommended_by=popup&recommended_code=9110',
     ]);
     expect(shown.harness.host.opened, isEmpty);
   });
@@ -265,5 +274,38 @@ void main() {
     await pumpEventQueue();
     expect(shown.harness.server.events, <String>['9101:show', '9101:close']);
     expect(shown.harness.engine.openIds, isEmpty);
+  });
+
+  test('the listeners of SDK events get every event of the popup', () async {
+    final got = <SdkEvent>[];
+    final off = REES46.addEventListener(got.add, source: SdkEventSource.popup);
+    addTearDown(SdkEvents.debugReset);
+    final shown = await _shown('element-email-collector.json');
+    await shown.actions.subscribeEmail(
+      email: 'demo+flutter@rees46.test',
+      consentFields: const <String>['email_bulk'],
+    );
+    shown.harness.presenter.close(9106);
+    await pumpEventQueue();
+    expect(
+      got.map((event) => '${event.campaignId}:${event.type}'),
+      shown.harness.server.events,
+    );
+    expect(got.map((event) => event.type), <String>[
+      'show',
+      'subscribe',
+      'submit',
+      'close',
+    ]);
+    expect(got.every((event) => event.campaignId == 9106), isTrue);
+    expect(got.every((event) => event.blockId == null), isTrue);
+    expect(got.every((event) => event.slideId == null), isTrue);
+    // `channel` only with `subscribe`.
+    expect(got[1].params, <String, Object>{'channel': 'email'});
+    expect(
+      got.where((event) => event.type != 'subscribe').map((e) => e.params),
+      everyElement(isEmpty),
+    );
+    off();
   });
 }

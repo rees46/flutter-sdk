@@ -6640,6 +6640,42 @@ class PersonalizationHostApi {
     }
   }
 
+  /// An event of the shop's queue as the tracking methods send theirs — the native
+  /// `queueEvent(path, body)` of the bridges: [path] `push`, `push/custom`, `track/…`,
+  /// [bodyJson] the event's own fields as a JSON object; the queue adds the common
+  /// fields. Products of a popup (`recommended_by=popup`, DEV-4970) go through it: the
+  /// native source types do not have `popup`.
+  Future<void> trackQueueEvent(
+    String path,
+    String bodyJson,
+    String? shopId,
+  ) async {
+    final String pigeonVar_channelName =
+        'dev.flutter.pigeon.personalization_flutter_sdk.PersonalizationHostApi.trackQueueEvent$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel =
+        BasicMessageChannel<Object?>(
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[path, bodyJson, shopId],
+    );
+    final List<Object?>? pigeonVar_replyList =
+        await pigeonVar_sendFuture as List<Object?>?;
+    if (pigeonVar_replyList == null) {
+      throw _createConnectionError(pigeonVar_channelName);
+    } else if (pigeonVar_replyList.length > 1) {
+      throw PlatformException(
+        code: pigeonVar_replyList[0]! as String,
+        message: pigeonVar_replyList[1] as String?,
+        details: pigeonVar_replyList[2],
+      );
+    } else {
+      return;
+    }
+  }
+
   Future<ProductWire?> productsGetInfo(String itemId, String? shopId) async {
     final String pigeonVar_channelName =
         'dev.flutter.pigeon.personalization_flutter_sdk.PersonalizationHostApi.productsGetInfo$pigeonVar_messageChannelSuffix';
@@ -9279,6 +9315,74 @@ class PersonalizationHostApi {
       );
     } else {
       return (pigeonVar_replyList[0] as bool?);
+    }
+  }
+
+  /// The platform knows the network is slow for stories video: data saver (Android Data
+  /// Saver on a metered network, iOS Low Data Mode) or a 2G radio network of the active
+  /// connection (Android GPRS/EDGE/CDMA/1xRTT/iDEN/GSM, iOS GPRS/EDGE/CDMA1x); 3G is not
+  /// slow. The stories viewer then shows video slides by their posters.
+  Future<bool> storiesSlowNetwork() async {
+    final String pigeonVar_channelName =
+        'dev.flutter.pigeon.personalization_flutter_sdk.PersonalizationHostApi.storiesSlowNetwork$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel =
+        BasicMessageChannel<Object?>(
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final List<Object?>? pigeonVar_replyList =
+        await pigeonVar_sendFuture as List<Object?>?;
+    if (pigeonVar_replyList == null) {
+      throw _createConnectionError(pigeonVar_channelName);
+    } else if (pigeonVar_replyList.length > 1) {
+      throw PlatformException(
+        code: pigeonVar_replyList[0]! as String,
+        message: pigeonVar_replyList[1] as String?,
+        details: pigeonVar_replyList[2],
+      );
+    } else if (pigeonVar_replyList[0] == null) {
+      throw PlatformException(
+        code: 'null-error',
+        message: 'Host platform returned null value for non-null return value.',
+      );
+    } else {
+      return (pigeonVar_replyList[0] as bool?)!;
+    }
+  }
+
+  /// The network is slow for the video previews of the feed (`avatar_video`): what
+  /// [storiesSlowNetwork] says or a 3G radio network of the active connection (Android
+  /// UMTS/HSPA/EV-DO/eHRPD/TD-SCDMA, iOS WCDMA/HSDPA/HSUPA/EV-DO/eHRPD), as
+  /// `effectiveType: 3g` of the web. The feed then shows the avatar pictures.
+  Future<bool> storiesSlowNetworkForPreview() async {
+    final String pigeonVar_channelName =
+        'dev.flutter.pigeon.personalization_flutter_sdk.PersonalizationHostApi.storiesSlowNetworkForPreview$pigeonVar_messageChannelSuffix';
+    final BasicMessageChannel<Object?> pigeonVar_channel =
+        BasicMessageChannel<Object?>(
+          pigeonVar_channelName,
+          pigeonChannelCodec,
+          binaryMessenger: pigeonVar_binaryMessenger,
+        );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final List<Object?>? pigeonVar_replyList =
+        await pigeonVar_sendFuture as List<Object?>?;
+    if (pigeonVar_replyList == null) {
+      throw _createConnectionError(pigeonVar_channelName);
+    } else if (pigeonVar_replyList.length > 1) {
+      throw PlatformException(
+        code: pigeonVar_replyList[0]! as String,
+        message: pigeonVar_replyList[1] as String?,
+        details: pigeonVar_replyList[2],
+      );
+    } else if (pigeonVar_replyList[0] == null) {
+      throw PlatformException(
+        code: 'null-error',
+        message: 'Host platform returned null value for non-null return value.',
+      );
+    } else {
+      return (pigeonVar_replyList[0] as bool?)!;
     }
   }
 

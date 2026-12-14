@@ -1,6 +1,11 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../core/sdk_logs.dart';
 import '../../stories/stories_response.dart';
 import '../components/personalization_product.dart';
 import '../components/personalization_story_price.dart';
@@ -338,7 +343,10 @@ TextAlign storyTextAlign(String value) => switch (value.trim().toLowerCase()) {
 /// заготовка макета для этого кегля ([PersonalizationStoryTextBlock.presetLineHeight]).
 /// Новая лента ([newFeed]): `font_type` без учёта регистра и `monospace` тоже; без
 /// `font_size` — кегль основного текста кита ([PersonalizationTypography.baseDefault]), а
-/// не 14.
+/// не 14; конечный кегль ограничен диапазоном 8–96. Шрифт проекта `font_family` —
+/// семейство Flutter с этим именем, запасные — шрифт `font_type`, как без него: так нет
+/// шрифта в приложении — текст тем же кеглем рисуется базовым семейством
+/// ([StoriesFonts.check] пишет об этом в лог раз на имя).
 PersonalizationStoryTextBlock storyTextBlock(
   StoryTextBlockElement element, {
   bool newFeed = false,
@@ -355,8 +363,12 @@ PersonalizationStoryTextBlock storyTextBlock(
     ),
     _ => (null, null),
   };
-  final fontSize = newFeed && !element.hasFontSize
-      ? PersonalizationTypography.baseDefault.fontSize!
+  final project = newFeed ? element.fontFamily : '';
+  if (project.isNotEmpty) StoriesFonts.check(project);
+  final fontSize = newFeed
+      ? element.hasFontSize && element.fontSize.isFinite
+            ? element.fontSize.clamp(8.0, 96.0)
+            : PersonalizationTypography.baseDefault.fontSize!
       : element.fontSize;
   return PersonalizationStoryTextBlock(
     text: element.text,
@@ -378,9 +390,62 @@ PersonalizationStoryTextBlock storyTextBlock(
     textAlign: storyTextAlign(element.textAlign),
     bold: element.bold,
     italic: element.italic,
-    fontFamily: family,
-    fontFamilyFallback: fallback,
+    fontFamily: project.isNotEmpty ? project : family,
+    // Шрифт проекта без запасных — запасной шрифт темы ([PersonalizationStoryTextBlock]).
+    fontFamilyFallback: project.isNotEmpty && family != null
+        ? <String>[family, ...?fallback]
+        : fallback,
   );
+}
+
+/// Шрифты проекта текстовых блоков сторис (`font_family`): SDK их не ставит — приложение
+/// встраивает шрифт под тем же семейством (`fonts:` в pubspec.yaml). Нет такого семейства
+/// среди шрифтов приложения (`FontManifest.json`) — предупреждение в лог, раз на имя: текст
+/// рисуется запасным (`font_type`), если это не системный шрифт платформы.
+abstract final class StoriesFonts {
+  /// Откуда читать `FontManifest.json`. Тесты подменяют.
+  @visibleForTesting
+  static AssetBundle bundle = rootBundle;
+
+  static Future<Set<String>?>? _declared;
+  static final Set<String> _checked = <String>{};
+
+  /// Проверить семейство [family]; второй раз то же имя не проверяется.
+  static void check(String family) {
+    if (!_checked.add(family)) return;
+    unawaited(_check(family));
+  }
+
+  static Future<void> _check(String family) async {
+    final declared = await (_declared ??= _load());
+    // Список не прочитать — молчим: ложное предупреждение хуже никакого.
+    if (declared == null || declared.contains(family)) return;
+    final message =
+        'font_family "$family" is not a font of the app: the text uses font_type '
+        'unless the platform has this font';
+    debugPrint('PersonalizationStories: $message');
+    SdkLogs.log(LogLevel.warning, 'stories_v3', message);
+  }
+
+  static Future<Set<String>?> _load() async {
+    try {
+      final manifest = jsonDecode(await bundle.loadString('FontManifest.json'));
+      if (manifest is! List) return null;
+      return <String>{
+        for (final font in manifest)
+          if (font is Map && font['family'] is String) font['family'] as String,
+      };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Забыть проверенные имена и прочитанный список — для тестов.
+  @visibleForTesting
+  static void reset() {
+    _declared = null;
+    _checked.clear();
+  }
 }
 
 /// Фон текстового блока новой ленты: цвет ([parseStoryCssColor]) с непрозрачностью
@@ -395,10 +460,34 @@ Color? _newFeedBackground(StoryTextBlockElement element) {
 
 /// Сторис, которые можно показать: со слайдами (C16) и без повторов id — сервер иногда
 /// отдаёт одну сторис дважды; остаётся первая, иначе просмотренность по id склеивается.
+/// Кампания-ссылка ([StoryCampaignType.link]) слайдов не имеет: остаётся, только если у
+/// неё есть ссылка для этой платформы ([storyCampaignLink]).
 List<Story> playableStories(Iterable<Story> stories) {
   final ids = <String>{};
   return <Story>[
     for (final story in stories)
-      if (story.slides.isNotEmpty && ids.add(story.id)) story,
+      if ((isLinkCampaign(story)
+              ? storyCampaignLink(story).isNotEmpty
+              : story.slides.isNotEmpty) &&
+          ids.add(story.id))
+        story,
   ];
 }
+
+/// Кампания-ссылка: тап на превью ведёт по ссылке, плеер её не показывает.
+bool isLinkCampaign(Story story) => story.type == StoryCampaignType.link;
+
+/// Ссылка кампании-ссылки для текущей платформы: диплинк платформы (`link_android` /
+/// `link_ios`), без него — `link` сайта; не кампания-ссылка или ссылки нет — пусто.
+String storyCampaignLink(Story story) {
+  if (!isLinkCampaign(story)) return '';
+  final own = switch (defaultTargetPlatform) {
+    TargetPlatform.android => story.linkAndroid,
+    TargetPlatform.iOS => story.linkIos,
+    _ => '',
+  };
+  return own.isNotEmpty ? own : story.link;
+}
+
+/// Виртуальный слайд кампании-ссылки в событиях: `{story_id}_0`, как в вебе.
+String storyLinkSlideId(Story story) => '${story.id}_0';

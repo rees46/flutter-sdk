@@ -186,6 +186,7 @@ void main() {
         'web_push_digest',
         'slider',
         'agent_search',
+        'popup',
       ]);
     });
   });

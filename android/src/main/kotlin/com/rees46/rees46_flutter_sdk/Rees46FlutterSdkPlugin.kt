@@ -416,6 +416,10 @@ class Rees46FlutterSdkPlugin :
     override fun trackPopupShown(popupId: Long, shopId: String?, callback: (Result<Unit>) -> Unit) =
         call(shopId, callback) { it.tracking.queued.popupShown(popupId.toInt(), done(callback)) }
 
+    /** An event Dart built — a product of a popup (`recommended_by=popup`) — through the shop's queue. */
+    override fun trackQueueEvent(path: String, bodyJson: String, shopId: String?, callback: (Result<Unit>) -> Unit) =
+        call(shopId, callback) { it.queueEvent(path, JSONObject(bodyJson), done(callback)) }
+
     // endregion
 
     // region products, collections, recommendations
@@ -1021,6 +1025,12 @@ class Rees46FlutterSdkPlugin :
 
     override fun storiesVideoHasAudio(source: String, callback: (Result<Boolean?>) -> Unit) =
         storiesVideoAudio.hasAudio(source, callback)
+
+    override fun storiesSlowNetwork(callback: (Result<Boolean>) -> Unit) =
+        callback(Result.success(StoriesNetwork.isSlow(applicationContext)))
+
+    override fun storiesSlowNetworkForPreview(callback: (Result<Boolean>) -> Unit) =
+        callback(Result.success(StoriesNetwork.isSlowForPreview(applicationContext)))
 
     // endregion
 
