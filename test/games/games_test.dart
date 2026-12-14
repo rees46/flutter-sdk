@@ -359,10 +359,7 @@ void main() {
       final context = await app(tester);
       PopupsV3Hooks.initialized(
         sdk.tracking,
-        const SdkInitConfig(
-          shopId: 'shop-1',
-          apiDomain: 'api.personaclick.com',
-        ),
+        const SdkInitConfig(shopId: 'shop-1', apiDomain: 'api.rees46.ru'),
       );
       PersonalizationGames.debugPlatform = TargetPlatform.iOS;
       final first = PersonalizationGames.open(
@@ -373,7 +370,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(await first, isTrue);
       var url = web.last.request!;
-      expect(url.host, 'cdn.personaclick.com');
+      expect(url.host, 'cdn.rees46.ru');
       expect(Uri.splitQueryString(url.fragment)['platform'], 'ios');
       expect(
         Uri.splitQueryString(url.fragment)['api'],
@@ -381,8 +378,9 @@ void main() {
       );
       expect(Uri.splitQueryString(url.fragment)['source'], 'sdk');
 
-      PersonalizationGames.cdnHost = 'https://cdn.own.example/';
-      PersonalizationGames.apiHost = 'app.own.example';
+      // Hosts of their own, other than the SDK's cdn.rees46.ru and app.rees46.ru.
+      PersonalizationGames.cdnHost = 'https://cdn.test.rees46.ru/';
+      PersonalizationGames.apiHost = 'app.test.rees46.ru';
       final second = PersonalizationGames.open(
         'box',
         sdk: sdk,
@@ -391,10 +389,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(await second, isTrue);
       url = web.last.request!;
-      expect(url.host, 'cdn.own.example');
+      expect(url.host, 'cdn.test.rees46.ru');
       expect(
         Uri.splitQueryString(url.fragment)['api'],
-        'https://app.own.example',
+        'https://app.test.rees46.ru',
       );
       // The new game closed the previous one.
       expect(PersonalizationGames.openCode, 'box');
@@ -406,6 +404,24 @@ void main() {
         find.byKey(const ValueKey<String>('fake-web-view')),
         findsOneWidget,
       );
+
+      // Another API host of the init: its CDN, not the default one.
+      PersonalizationGames.cdnHost = null;
+      PopupsV3Hooks.initialized(
+        sdk.tracking,
+        const SdkInitConfig(
+          shopId: 'shop-1',
+          apiDomain: 'https://api.test.rees46.ru/',
+        ),
+      );
+      final third = PersonalizationGames.open(
+        'quiz',
+        sdk: sdk,
+        context: context,
+      );
+      await tester.pumpAndSettle();
+      expect(await third, isTrue);
+      expect(web.last.request!.host, 'cdn.test.rees46.ru');
     });
 
     testWidgets('the bridge: ready → init, the game events, close', (
