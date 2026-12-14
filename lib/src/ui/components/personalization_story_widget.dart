@@ -39,19 +39,39 @@ abstract final class StoryWidgetRenderers {
 
 /// Card of a `widget` element: see the file comment. [onAnswer] — the server took the
 /// answer [params] (`null` — it returned the previous one with `409`, nothing is new).
+///
+/// The answer taken is kept on the device by the shop [shopId], the device [did], the
+/// campaign [storyId] and the widget, as the web keeps it ([StoryPollStore]); a feed
+/// without an answer shows the kept one. The feed's answer wins.
 class PersonalizationStoryWidget extends StatefulWidget {
   const PersonalizationStoryWidget({
     super.key,
     required this.element,
     required this.send,
+    this.storyId = '',
+    this.slideId = '',
+    this.shopId = '',
+    this.did = '',
     this.texts = const StoryPollTexts(),
     this.live = true,
     this.onHold,
     this.onAnswer,
+    this.store,
   });
 
   final StoryWidgetElement element;
   final StoryWidgetSend send;
+
+  /// Where the answer is kept: the campaign and the slide.
+  final String storyId;
+  final String slideId;
+
+  /// The shop and the device (`did`) of the kept answers; no device — not kept.
+  final String shopId;
+  final String did;
+
+  /// The answers on the device; `null` — [StoryPollStore.instance].
+  final StoryPollStore? store;
 
   /// Texts of the host; `labels` of the widget win.
   final StoryPollTexts texts;
@@ -67,7 +87,43 @@ class PersonalizationStoryWidget extends StatefulWidget {
 
 class _PersonalizationStoryWidgetState
     extends State<PersonalizationStoryWidget> {
-  late StoryWidgetState _state = storyWidgetStateOf(widget.element);
+  late StoryWidgetState _state = _initial();
+
+  /// Something happened to the card: the kept answer that comes late is not shown.
+  bool _touched = false;
+
+  StoryPollStore get _store => widget.store ?? StoryPollStore.instance;
+
+  StoryPollPlace get _place => (
+    shopId: widget.shopId,
+    did: widget.did,
+    storyId: widget.storyId,
+    slideId: widget.slideId,
+  );
+
+  /// The answer taken in this process, the feed's, the one kept on the device, none.
+  StoryWidgetState _initial() {
+    final element = widget.element;
+    final taken = storyWidgetRemembered(element);
+    if (taken != null || element.answer != null) {
+      return storyWidgetStateOf(element);
+    }
+    final saved = _store.savedWidget(element, _place);
+    if (saved == null && !_store.ready && widget.did.isNotEmpty) {
+      // The device storage is not open yet: the kept answer comes later, if the card
+      // is not touched by then.
+      unawaited(
+        _store.load().then((_) {
+          if (!mounted || _touched || widget.element != element) return;
+          if (storyWidgetRemembered(element) != null) return;
+          final kept = _store.savedWidget(element, _place);
+          if (kept != null) setState(() => _state = kept);
+        }),
+      );
+    }
+    return saved ??
+        StoryWidgetState(answer: element.answer, results: element.results);
+  }
 
   /// "Answer again": the form over an answered widget.
   bool _editing = false;
@@ -110,7 +166,8 @@ class _PersonalizationStoryWidgetState
   void didUpdateWidget(PersonalizationStoryWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.element != widget.element) {
-      _state = storyWidgetStateOf(widget.element);
+      _touched = false;
+      _state = _initial();
       _editing = false;
     }
   }
@@ -130,6 +187,7 @@ class _PersonalizationStoryWidgetState
   }
 
   void _down(PointerDownEvent event) {
+    _touched = true;
     StoryPollPointers.claim(event.pointer);
     _pointers.add(event.pointer);
     _sync();
@@ -168,8 +226,10 @@ class _PersonalizationStoryWidgetState
         ? reply.answer!
         : params;
     final state = StoryWidgetState(answer: answer, results: reply.results);
-    // The slide is built again from the same feed when it is shown again.
+    // The slide is built again from the same feed when it is shown again; a new feed
+    // without the answer takes it from the device.
     storyWidgetRemember(element, state);
+    _store.writeWidget(element, _place, state);
     if (mounted) {
       setState(() {
         _state = state;

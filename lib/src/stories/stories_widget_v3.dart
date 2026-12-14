@@ -50,6 +50,14 @@ class StoryWidgetAnswer {
   bool get isNotEmpty =>
       optionIds.isNotEmpty || (text ?? '').isNotEmpty || value != null;
 
+  /// The answer as the feed sends it (`option_ids`, `value`, `text`, `score`).
+  Map<String, Object> toJson() => <String, Object>{
+    if (optionIds.isNotEmpty) 'option_ids': optionIds,
+    'value': ?value,
+    'text': ?text,
+    'score': ?score,
+  };
+
   /// The answer of [value]; not a map — `null`.
   static StoryWidgetAnswer? tryParse(Object? value) {
     if (value is! Map) return null;
@@ -87,6 +95,19 @@ class StoryWidgetResults {
     }
     return 0;
   }
+
+  /// The shares as the feed sends them; a percent that is not a number — 0.
+  Map<String, Object> toJson() => <String, Object>{
+    'total': total,
+    'options': <Map<String, Object>>[
+      for (final option in options)
+        <String, Object>{
+          'id': option.id,
+          'count': option.count,
+          'percent': option.percent.isFinite ? option.percent : 0,
+        },
+    ],
+  };
 
   static StoryWidgetResults? tryParse(Object? value) {
     if (value is! Map) return null;
@@ -223,8 +244,9 @@ class StoryWidgetReply {
   );
 }
 
-/// The answer of a widget shown on the slide: from the feed, then the one the server took
-/// in this process. Kept with the element until the feed is loaded again.
+/// The answer of a widget shown on the slide: the one the server took in this process
+/// (kept with the element until the feed is loaded again), the feed's, the one kept on
+/// the device.
 class StoryWidgetState {
   const StoryWidgetState({this.answer, this.results});
 
@@ -263,8 +285,25 @@ String? storyWidgetGotoOf(
 
 /// The state of [element]: the answer taken in this process, else the feed's.
 StoryWidgetState storyWidgetStateOf(StoryWidgetElement element) =>
-    _widgetStates[element] ??
+    storyWidgetRemembered(element) ??
     StoryWidgetState(answer: element.answer, results: element.results);
+
+/// The answer of [element] taken in this process; none — `null`.
+StoryWidgetState? storyWidgetRemembered(StoryWidgetElement element) =>
+    _widgetStates[element];
+
+/// The saved answer [state] fits [element], as the web's `knownAnswer`: the options may
+/// have changed since, and an answer with options none of which is in the widget is
+/// dropped (`null`) — the form is shown again.
+StoryWidgetState? storyWidgetKnownAnswer(
+  StoryWidgetState? state,
+  StoryWidgetElement element,
+) {
+  final ids = state?.answer?.optionIds ?? const <String>[];
+  if (state == null || ids.isEmpty) return state;
+  final known = <String>{for (final option in element.options) option.id};
+  return ids.any(known.contains) ? state : null;
+}
 
 /// Keep the answer [state] of [element] until the feed is loaded again.
 void storyWidgetRemember(StoryWidgetElement element, StoryWidgetState state) =>

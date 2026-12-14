@@ -482,7 +482,9 @@ again" with `allow_reanswer`. The answer goes to `widget_answers` of API v3, the
 paused while the visitor touches the card and while the answer is sent, the listeners of
 SDK events get `widget_answer` (`widget_type`, `widget_id`, `option_ids`, `value`, `text`,
 `score`), and an option with a transition opens its slide (in 0.4 s, 1.5 s with the
-shares; "back" returns to the widget). A widget of an unknown type is not drawn.
+shares; "back" returns to the widget). The answer is kept on the device for 90 days by the
+shop, the `did`, the campaign and the widget, as on the web: a feed without an answer
+shows the kept one, the feed's answer wins. A widget of an unknown type is not drawn.
 
 ### Project fonts in text blocks
 

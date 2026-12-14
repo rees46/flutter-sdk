@@ -14,7 +14,8 @@ import 'package:rees46_sdk/src/stories/stories_response.dart'
 import 'package:rees46_sdk/src/ui/components/personalization_story_poll.dart';
 import 'package:rees46_sdk/src/ui/widgets/stories_api_v3.dart';
 import 'package:rees46_sdk/src/ui/widgets/stories_poll.dart'
-    show StoryPollTexts;
+    show StoryPollStore, StoryPollTexts;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'stories_v3_harness.dart';
 
@@ -241,6 +242,9 @@ void main() {
 
     setUp(() {
       h.setUp();
+      // Every test starts on a device without kept answers.
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      StoryPollStore.instance = StoryPollStore();
       answers.clear();
       answerUris.clear();
       hold = null;
@@ -449,6 +453,96 @@ void main() {
       await h.tapCross(tester);
     });
 
+    group('the answer on the device', () {
+      const key = 'personalization.storiesPolls.shop.stories_widget_did-1_5_w1';
+
+      Future<void> device(Map<String, Object> values) async {
+        SharedPreferences.setMockInitialValues(values);
+        StoryPollStore.instance = StoryPollStore();
+        await StoryPollStore.instance.load();
+      }
+
+      String kept(List<String> options) => jsonEncode(<String, Object?>{
+        'answer': <String, Object?>{'option_ids': options},
+        'results': null,
+        'saved_at': DateTime.now().millisecondsSinceEpoch,
+      });
+
+      testWidgets('kept by shop, did, campaign and widget; a new feed without '
+          'an answer shows it', (tester) async {
+        await device(<String, Object>{});
+        h.stories.add(
+          harnessStory(5, <Map<String, dynamic>>[
+            _slide('101', <Map<String, dynamic>>[_vote()]),
+          ]),
+        );
+        await open(tester);
+        await tester.tap(option('a'));
+        await tester.pump();
+        await tester.pump();
+        final preferences = await SharedPreferences.getInstance();
+        expect(preferences.getKeys(), <String>{key});
+        final record =
+            jsonDecode(preferences.getString(key)!) as Map<String, dynamic>;
+        expect(record['answer'], <String, dynamic>{
+          'option_ids': <Object?>['a'],
+          'score': 0,
+        });
+        expect(record['saved_at'], isA<int>());
+        await h.tapCross(tester);
+
+        // A new feed: new elements without the answer.
+        await open(tester);
+        expect(lit(tester, 'a'), isTrue);
+        expect(lit(tester, 'b'), isFalse);
+        await tester.tap(option('b'), warnIfMissed: false);
+        await tester.pump();
+        expect(answers, hasLength(1), reason: 'answered');
+        await h.tapCross(tester);
+      });
+
+      testWidgets('the feed answer wins; a kept answer of options the widget '
+          'no longer has is dropped', (tester) async {
+        await device(<String, Object>{
+          key: kept(<String>['a']),
+        });
+        h.stories.add(
+          harnessStory(5, <Map<String, dynamic>>[
+            _slide('101', <Map<String, dynamic>>[
+              _vote(
+                answer: <String, dynamic>{
+                  'option_ids': <String>['b'],
+                },
+              ),
+            ]),
+          ]),
+        );
+        await open(tester);
+        expect(lit(tester, 'b'), isTrue);
+        expect(lit(tester, 'a'), isFalse);
+        await h.tapCross(tester);
+
+        await device(<String, Object>{
+          key: kept(<String>['z']),
+        });
+        h.stories
+          ..clear()
+          ..add(
+            harnessStory(5, <Map<String, dynamic>>[
+              _slide('101', <Map<String, dynamic>>[_vote()]),
+            ]),
+          );
+        await open(tester);
+        expect(lit(tester, 'a'), isFalse);
+        expect(lit(tester, 'b'), isFalse);
+        await tester.tap(option('b'));
+        await tester.pump();
+        expect(answers, hasLength(1), reason: 'the form is back');
+        await tester.pump();
+        await h.tapCross(tester);
+      });
+    });
+
     testWidgets('409 with the previous answer: shown, no event; an error: '
         'the error text, no event', (tester) async {
       reply = (body) => (
@@ -542,10 +636,10 @@ void main() {
         expect(lit(tester, 'a'), isTrue);
         await h.tapCross(tester);
 
-        // The feed loaded again — the answer is the feed's (none).
+        // The feed loaded again without the answer — the one kept on the device.
         await h.bar(tester);
         await h.open(tester, 'Story 5');
-        expect(lit(tester, 'a'), isFalse);
+        expect(lit(tester, 'a'), isTrue);
         await h.tapCross(tester);
       },
     );
