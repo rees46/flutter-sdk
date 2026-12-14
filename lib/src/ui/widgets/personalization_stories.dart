@@ -1034,8 +1034,16 @@ class _PersonalizationStoriesState extends State<PersonalizationStories> {
   Future<void> _open(int index) async {
     final sdk = _sdk;
     if (_presenting || index < 0 || index >= _stories.length) return;
-    if (isLinkCampaign(_stories[index])) return _followLink(_stories[index]);
     _presenting = true;
+    // Пока кампания-ссылка шлёт события перед переходом, второй тап не повторяет
+    // ни события, ни переход.
+    if (isLinkCampaign(_stories[index])) {
+      try {
+        return await _followLink(_stories[index]);
+      } finally {
+        _presenting = false;
+      }
+    }
     try {
       await _present(
         context,

@@ -1,12 +1,15 @@
 // Link campaigns of the feed of API v3 (DEV-4942): a tap on the preview follows the link,
 // the player does not open them and skips them.
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rees46_sdk/rees46_sdk.dart';
 import 'package:rees46_sdk/src/stories/stories_response.dart'
     show parseStoriesBlockV3;
+import 'package:rees46_sdk/src/ui/widgets/stories_api_v3.dart';
 import 'package:rees46_sdk/src/ui/widgets/stories_support.dart';
 
 import 'stories_v3_harness.dart';
@@ -136,6 +139,39 @@ void main() {
       find.byType(PersonalizationStoryPreview),
     );
     expect(preview.state, PersonalizationStoryCoverState.viewed);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('a second tap while the link waits for its events does nothing', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    h.stories.add(_linkStory(7, android: 'app://tariff'));
+    final links = <String>[];
+    await h.bar(tester, onLinkClick: links.add);
+    final hold = Completer<void>();
+    final send = StoriesApiV3.send;
+    StoriesApiV3.send = (method, uri, body) async {
+      if (method == 'POST') await hold.future;
+      return send(method, uri, body);
+    };
+    await tester.tap(find.text('Story 7'));
+    await tester.pump();
+    await tester.tap(find.text('Story 7'));
+    await tester.pump();
+    hold.complete();
+    await h.settle(tester);
+    expect(h.sent(), <String>[
+      'preview_click 7/7_0',
+      'view 7/7_0',
+      'click 7/7_0',
+    ]);
+    expect(h.heard(), <String>['link_open 7/7_0']);
+    expect(links, <String>['app://tariff']);
+    // Followed: the next tap follows it again.
+    await tester.tap(find.text('Story 7'));
+    await h.settle(tester);
+    expect(links, <String>['app://tariff', 'app://tariff']);
     debugDefaultTargetPlatformOverride = null;
   });
 
