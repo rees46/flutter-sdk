@@ -225,6 +225,9 @@ class FakeServer {
   /// Пока не завершён, ответы на события не приходят.
   Completer<void>? eventsGate;
 
+  /// Пока не завершён, промокод не приходит.
+  Completer<void>? promoGate;
+
   Future<StoriesV3Response> send(String method, Uri uri, String? body) async {
     requests.add((
       method: method,
@@ -279,6 +282,8 @@ class FakeServer {
       );
     }
     if (path == '/promo_codes/fetch') {
+      final gate = promoGate;
+      if (gate != null) await gate.future;
       final code = promoCode;
       return code == null
           ? (

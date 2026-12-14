@@ -613,7 +613,13 @@ class PopupsV3Engine {
     _screenEvaluated.clear();
     _cancelScreenTimers();
     frequency.newPage();
-    // Отложенные до закрытия игры — для прежнего экрана.
+    // Попапы триггеров, ждущие слота, и отложенные до закрытия игры — для прежнего
+    // экрана; ручной показ слота дождётся.
+    _queue.removeWhere((item) {
+      if (item.manual) return false;
+      _log('popup ${item.popup.id} skipped: the screen changed while it waited');
+      return true;
+    });
     for (final id in _afterGame.keys) {
       _log(
         'popup $id skipped: the screen changed while a game was on the screen',
@@ -824,6 +830,13 @@ class PopupsV3Engine {
         variables['promo_code'] = code;
       }
       await images;
+      // Попап триггера готовился (промокод, картинки — до 3 с) и мог перестать
+      // подходить; его триггер сработает снова, когда подойдёт.
+      final unfit = manual ? null : _unfit(popup);
+      if (unfit != null) {
+        _log('popup $id skipped: $unfit while it was prepared');
+        return;
+      }
       // Пока ждали промокод и картинки, отсчёт мог кончиться, открыться игра, а слот —
       // заняться.
       if (_countdownEnded(popup)) return;
@@ -874,6 +887,20 @@ class PopupsV3Engine {
     } finally {
       _showing.remove(id);
     }
+  }
+
+  /// Почему попап триггера [popup] сейчас не показать: движок остановлен, приложение в
+  /// фоне, экран не из целевых, попапа больше нет в ленте, хост выключил автопоказ;
+  /// подходит — `null`.
+  String? _unfit(PopupV3 popup) {
+    if (!_active) return 'the engine stopped';
+    if (!_foreground) return 'the app went to the background';
+    if (!popup.matchesScreen(_screen)) {
+      return 'screen $_screen is not in ${popup.targetScreens}';
+    }
+    if (!_popups.containsKey(popup.id)) return 'it left the list';
+    if (!autoPresentation()) return 'automatic popup presentation went off';
+    return null;
   }
 
   /// Отсчёт попапа закончился до показа (DEV-4954): попап не показывается, `show` не
