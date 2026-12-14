@@ -596,13 +596,19 @@ void main() {
       await harness.engine.start();
       await pumpEventQueue();
       final actions = harness.presenter.actions[901]!;
-      expect(actions.openGame('wheel'), isTrue);
-      await pumpEventQueue();
+      expect(await actions.openGame('wheel'), isTrue);
       expect(games, <String>['wheel 901']);
 
-      // No games: the button falls back to its link.
+      // The game is not shown, or opening it failed: the button falls back to its
+      // link.
+      harness.engine.openGame = (code, popupId) async => false;
+      expect(await actions.openGame('wheel'), isFalse);
+      harness.engine.openGame = (code, popupId) => throw StateError('no game');
+      expect(await actions.openGame('wheel'), isFalse);
+
+      // No games: the button is a link.
       harness.engine.openGame = null;
-      expect(actions.openGame('wheel'), isFalse);
+      expect(actions.openGame('wheel'), isNull);
     });
   });
 }

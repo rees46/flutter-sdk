@@ -123,9 +123,11 @@ abstract interface class PopupV3Actions {
   /// закрывается без события `close`; ушла системе — остаётся.
   bool openLink(String url);
 
-  /// Кнопка «Игра»: открыть игру [code] с `source=popup` и id попапа. `true` — игра
-  /// открывается (попап закрывается), `false` — игр нет, кнопка работает как ссылка.
-  bool openGame(String code);
+  /// Кнопка «Игра»: открыть игру [code] с `source=popup` и id попапа. `null` — игр нет,
+  /// кнопка работает как ссылка. Иначе завершается, когда ясно, показана ли игра:
+  /// `true` — игра на экране (попап закрывается), `false` — не показана (попап остаётся,
+  /// открывается запасная ссылка кнопки).
+  Future<bool>? openGame(String code);
 
   /// Нажатие на товар блока рекомендаций: сначала обработчику хоста, не открыл он —
   /// ссылка товара ([openLink]). `true` — товар или его ссылку открыл хост, попап
@@ -1168,20 +1170,20 @@ class _EngineActions implements PopupV3Actions {
   }
 
   @override
-  bool openGame(String code) {
+  Future<bool>? openGame(String code) {
     final open = engine.openGame;
-    if (open == null) return false;
+    if (open == null) return null;
     engine.log('popup ${popup.id} opens game $code');
-    unawaited(
-      open(code, popup.id).then(
-        (opened) {
-          if (!opened) engine.log('game $code not opened', always: true);
-        },
-        onError: (Object error) =>
-            engine.log('game $code — $error', always: true),
-      ),
+    return Future<bool>.sync(() => open(code, popup.id)).then(
+      (opened) {
+        if (!opened) engine.log('game $code not opened', always: true);
+        return opened;
+      },
+      onError: (Object error) {
+        engine.log('game $code — $error', always: true);
+        return false;
+      },
     );
-    return true;
   }
 
   @override

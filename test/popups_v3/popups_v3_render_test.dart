@@ -54,13 +54,21 @@ class RecordingActions implements PopupV3Actions {
     return hostOpensLinks;
   }
 
-  /// Что ответит [openGame]: игра открывается.
+  /// Что ответит [openGame]: игры есть.
   bool gamesAvailable = true;
 
+  /// Показалась ли игра; пока [gameGate] не завершён, ответа нет.
+  bool gameShown = true;
+  Completer<void>? gameGate;
+
   @override
-  bool openGame(String code) {
+  Future<bool>? openGame(String code) {
     calls.add('game $code');
-    return gamesAvailable;
+    if (!gamesAvailable) return null;
+    final gate = gameGate;
+    return gate == null
+        ? Future<bool>.value(gameShown)
+        : gate.future.then((_) => gameShown);
   }
 
   /// Что ответит [openProduct]: товар открыл хост.
@@ -423,17 +431,38 @@ void main() {
           'linkHref': 'https://demo.rees46.ru/fallback',
           ...extra,
         });
-    var pumped = await _pump(tester, game());
+    // The popup closes once the game is on the screen, not before.
+    final gate = Completer<void>();
+    var pumped = await _pump(
+      tester,
+      game(),
+      actions: RecordingActions()..gameGate = gate,
+    );
     await tester.tap(find.text('Играть'));
+    await tester.pump();
     expect(pumped.actions.events, <String>['click']);
     expect(pumped.actions.calls, <String>['game wheel']);
+    expect(pumped.closes, isEmpty);
+    gate.complete();
+    await tester.pump();
     expect(pumped.closes, <String>['close']);
     expect(pumped.actions.links, isEmpty);
 
-    // No games: the fallback link of the button.
-    final actions = RecordingActions()..gamesAvailable = false;
+    // The game is not shown: the popup stays, the fallback link of the button.
+    var actions = RecordingActions()..gameShown = false;
     pumped = await _pump(tester, game(), actions: actions);
     await tester.tap(find.text('Играть'));
+    await tester.pump();
+    expect(actions.events, <String>['click']);
+    expect(actions.calls, <String>['game wheel']);
+    expect(actions.links, <String>['https://demo.rees46.ru/fallback']);
+    expect(pumped.closes, isEmpty);
+
+    // No games: the fallback link of the button.
+    actions = RecordingActions()..gamesAvailable = false;
+    pumped = await _pump(tester, game(), actions: actions);
+    await tester.tap(find.text('Играть'));
+    await tester.pump();
     expect(actions.calls, <String>['game wheel']);
     expect(actions.links, <String>['https://demo.rees46.ru/fallback']);
     expect(pumped.closes, isEmpty);

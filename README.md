@@ -554,7 +554,8 @@ PersonalizationGames.close();
 The "Game" button of a stories slide (feed over API v3: `action: game`,
 `game_code`) and of an in-app popup v3 (`buttonAction: game`, `gameCode`) open the
 game themselves: the stories player pauses and goes on after the game, the popup
-closes. One game is open at a time; the page's button and system back close it.
+closes once the game is on the screen; a game that cannot be shown leaves the popup
+and opens the button's link instead. One game is open at a time; the page's button and system back close it.
 The game lies over the SDK's popups v3: those shown before it stay under it, and
 those that come while it is opening or open — by a trigger or by
 `sdk.popups.show` — wait for it to close and show then if they still fit (the same

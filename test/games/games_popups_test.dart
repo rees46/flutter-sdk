@@ -38,6 +38,7 @@ Map<String, Object?> _popup(
   String trigger = 'manual',
   List<String> screens = const <String>[],
   String? image,
+  bool game = false,
 }) => <String, Object?>{
   'id': id,
   'layout': layout,
@@ -63,6 +64,19 @@ Map<String, Object?> _popup(
         'partIndex': 0,
         'style': <String, Object?>{'message': 'Попап $id'},
       },
+      if (game)
+        <String, Object?>{
+          'id': 'el-game',
+          'type': 'button',
+          'rowId': 'row-1',
+          'partIndex': 0,
+          'style': <String, Object?>{
+            'buttonText': 'Играть',
+            'buttonAction': 'game',
+            'gameCode': 'wheel',
+            'linkHref': 'https://demo.rees46.ru/fallback',
+          },
+        },
     ],
   },
 };
@@ -82,8 +96,19 @@ PopupsV3Engine _hostEngine(EngineHarness harness) {
   return engine;
 }
 
+/// The bridge whose `did` for the game ([gameDid]) comes apart from the engine's.
+class _GameDidHost extends FakeHostApi {
+  String? gameDid = 'DID123';
+
+  @override
+  Future<String?> getDid(String? shopId) async => gameDid;
+}
+
 EngineHarness _harness(List<Map<String, Object?>> popups) {
-  final harness = EngineHarness(server: FakeServer(popups: popups));
+  final harness = EngineHarness(
+    server: FakeServer(popups: popups),
+    host: _GameDidHost(),
+  );
   harness.engine.loadImages = (_) async {};
   harness.engine.loadImagesAhead = (_) {};
   return harness;
@@ -279,7 +304,7 @@ void main() {
         _popup(7, trigger: 'screen_open', screens: <String>['home']),
       ]);
       await harness.engine.start();
-      harness.host.did = null;
+      (harness.host as _GameDidHost).gameDid = null;
       final opened = PersonalizationGames.open(
         'wheel',
         sdk: harness.sdk,
@@ -291,7 +316,7 @@ void main() {
       expect(harness.presenter.shown, isEmpty);
       expect(harness.engine.afterGameIds, <int>[7]);
 
-      harness.host.did = 'DID123';
+      (harness.host as _GameDidHost).gameDid = 'DID123';
       await tester.pumpAndSettle(const Duration(seconds: 1));
       expect(await opened, isTrue);
       expect(harness.presenter.shown, isEmpty);
@@ -307,7 +332,7 @@ void main() {
       _popup(7, trigger: 'screen_open', screens: <String>['home']),
     ]);
     await harness.engine.start();
-    harness.host.did = null;
+    (harness.host as _GameDidHost).gameDid = null;
     final opened = PersonalizationGames.open('wheel', sdk: harness.sdk);
     await tester.pump();
     harness.engine.screenOpened('home');
@@ -349,4 +374,51 @@ void main() {
       expect(harness.presenter.shown, <int>[7]);
     },
   );
+
+  testWidgets('the game button of a popup closes the popup once the game is on '
+      'the screen, not while it is opening', (tester) async {
+    await app(tester);
+    final harness = _harness(<Map<String, Object?>>[_popup(5, game: true)]);
+    final engine = _hostEngine(harness);
+    await engine.start();
+    await engine.show(5);
+    await tester.pumpAndSettle();
+    (harness.host as _GameDidHost).gameDid = null;
+    await tester.tap(find.text('Играть'));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(engine.openIds, <int>[5]);
+    expect(harness.server.events, <String>['5:show', '5:click']);
+
+    (harness.host as _GameDidHost).gameDid = 'DID123';
+    await tester.pumpAndSettle(const Duration(milliseconds: 200));
+    expect(PersonalizationGames.isOpen, isTrue);
+    expect(engine.openIds, isEmpty);
+    expect(harness.server.events, <String>['5:show', '5:click', '5:close']);
+
+    await closeGame(tester);
+    expect(find.text('Попап 5', skipOffstage: false), findsNothing);
+  });
+
+  testWidgets('a game that cannot be shown leaves the popup of its button and '
+      'opens the fallback link', (tester) async {
+    await app(tester);
+    final harness = _harness(<Map<String, Object?>>[_popup(5, game: true)]);
+    final engine = _hostEngine(harness);
+    await engine.start();
+    await engine.show(5);
+    await tester.pumpAndSettle();
+    (harness.host as _GameDidHost).gameDid = null;
+    await tester.tap(find.text('Играть'));
+    // No did for 15 s: the game is not opened.
+    await tester.pump(const Duration(seconds: 16));
+    await tester.pumpAndSettle();
+    expect(PersonalizationGames.isOpen, isFalse);
+    expect(engine.openIds, <int>[5]);
+    expect(find.text('Попап 5').hitTestable(), findsOneWidget);
+    expect(
+      harness.host.opened.single,
+      startsWith('https://demo.rees46.ru/fallback'),
+    );
+    expect(harness.server.events, <String>['5:show', '5:click']);
+  });
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -66,15 +68,26 @@ class PopupV3Button extends StatelessWidget {
       case 'close':
         scope.onClose();
       case 'game':
-        // Как веб: игра открывается, попап закрывается (событие `close`). Игры нет —
+        // Как веб: игра открывается, попап закрывается (событие `close`) — но только
+        // когда игра уже на экране. Игр нет или игра не показалась — попап остаётся,
         // кнопка работает как ссылка.
         scope.actions.event(PopupV3Event.click);
-        if (scope.actions.openGame(element.gameCode!)) {
-          scope.onClose();
+        final href = element.buttonHref(scope.variables);
+        final game = scope.actions.openGame(element.gameCode!);
+        if (game == null) {
+          if (href != null) scope.followLink(href);
           return;
         }
-        final href = element.buttonHref(scope.variables);
-        if (href != null) scope.followLink(href);
+        unawaited(
+          game.then((shown) {
+            if (!context.mounted) return;
+            if (shown) {
+              scope.onClose();
+            } else if (href != null) {
+              scope.followLink(href);
+            }
+          }),
+        );
       case 'copy':
         final text = element.copyText(scope.variables);
         scope.actions.event(PopupV3Event.click);
