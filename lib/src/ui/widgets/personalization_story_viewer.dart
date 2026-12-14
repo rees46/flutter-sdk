@@ -661,8 +661,10 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
   }
 
   /// Вперёд по таймеру или тапу. С последнего слайда сторис — досмотр: `complete` с
-  /// её последним слайдом, как в вебе. Свайп на следующую сторис — не досмотр.
+  /// её последним слайдом, как в вебе. Свайп на следующую сторис — не досмотр. Просмотр
+  /// уже закрывается — никуда: досмотр уже ушёл.
   StoriesStep _forward() {
+    if (_closing) return StoriesStep.none;
     final story = _playback.story;
     final last = _playback.atLastSlide;
     final step = _playback.next();
@@ -1126,7 +1128,8 @@ class _PersonalizationStoryViewerState extends State<PersonalizationStoryViewer>
 
   void _onVideo() {
     final video = _video;
-    if (video == null) return;
+    // Закрытие ставит видео на паузу, и плеер снова зовёт слушателя с тем же концом.
+    if (video == null || _closing) return;
     final value = video.value;
     if (value.hasError) {
       video.removeListener(_onVideo);

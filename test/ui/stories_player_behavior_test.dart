@@ -12,6 +12,7 @@ import 'package:rees46_sdk/rees46_sdk.dart';
 import 'package:rees46_sdk/src/ui/widgets/stories_media_cache.dart';
 import 'package:rees46_sdk/src/ui/widgets/stories_player_behavior.dart';
 import 'package:rees46_sdk/src/ui/widgets/stories_sound.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
 
 import 'fake_videos.dart';
@@ -400,6 +401,43 @@ void main() {
       expect(videos.disposed, isEmpty);
       await h.tapCross(tester);
     });
+
+    for (final last in <bool>[true, false]) {
+      testWidgets(
+        'the video of the last slide of the ${last ? 'last' : 'first'} '
+        'story ends: one complete',
+        (tester) async {
+          // The sound choice comes from the device before the video plays.
+          SharedPreferences.setMockInitialValues(<String, Object>{});
+          h.settings = <String, dynamic>{'slow_network_video': 'video'};
+          h.stories.add(harnessStory(5, <Map<String, dynamic>>[_video('501')]));
+          if (!last) {
+            h.stories.add(
+              harnessStory(6, <Map<String, dynamic>>[harnessSlide('601')]),
+            );
+          }
+          await bar(tester);
+          await h.open(tester, 'Story 5');
+          await flush(tester);
+          videos.ready(0);
+          for (var i = 0; i < 5; i++) {
+            await flush(tester);
+          }
+          await h.wait(tester, const Duration(milliseconds: 300));
+          expect(videos.calls, contains('play 0'));
+          videos.complete(0);
+          for (var i = 0; i < 5; i++) {
+            await flush(tester);
+          }
+          await h.settle(tester);
+          expect(
+            h.sent().where((event) => event.startsWith('complete')).toList(),
+            <String>['complete 5/501'],
+          );
+          if (!last) await h.tapCross(tester);
+        },
+      );
+    }
 
     testWidgets('a video that starts plays on, no poster', (tester) async {
       h.stories.add(

@@ -55,6 +55,10 @@ class FakeVideos extends VideoPlayerPlatform {
     ),
   );
 
+  /// Player [id] played to its end.
+  void complete(int id) =>
+      _events[id]!.add(VideoEvent(eventType: VideoEventType.completed));
+
   /// Player [id] failed.
   void fail(int id) => _events[id]!.addError(
     PlatformException(code: 'VideoError', message: 'cannot play'),
