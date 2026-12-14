@@ -73,8 +73,9 @@ PopupV3Element _element(Map<String, Object?> style) =>
 
 Future<({RecordingActions actions, List<String> closes})> _pump(
   WidgetTester tester,
-  Map<String, Object?> style,
-) async {
+  Map<String, Object?> style, {
+  TextDirection direction = TextDirection.ltr,
+}) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -84,22 +85,25 @@ Future<({RecordingActions actions, List<String> closes})> _pump(
   final design = _design(popup);
   await tester.pumpWidget(
     MaterialApp(
-      home: Scaffold(
-        body: PopupV3Scope(
-          design: design,
-          actions: actions,
-          texts: PopupV3Texts.ru,
-          onClose: () => closes.add('close'),
-          onDismiss: () => closes.add('dismiss'),
-          child: Material(
-            type: MaterialType.transparency,
-            child: Center(
-              child: PopupV3FrameView(
-                design: design,
-                layout: PopupV3Layout.modal,
-                screen: const Size(390, 844),
-                maxWidth: 360,
-                maxHeight: 700,
+      home: Directionality(
+        textDirection: direction,
+        child: Scaffold(
+          body: PopupV3Scope(
+            design: design,
+            actions: actions,
+            texts: PopupV3Texts.ru,
+            onClose: () => closes.add('close'),
+            onDismiss: () => closes.add('dismiss'),
+            child: Material(
+              type: MaterialType.transparency,
+              child: Center(
+                child: PopupV3FrameView(
+                  design: design,
+                  layout: PopupV3Layout.modal,
+                  screen: const Size(390, 844),
+                  maxWidth: 360,
+                  maxHeight: 700,
+                ),
               ),
             ),
           ),
@@ -303,6 +307,42 @@ void main() {
       expect(_current(tester), 'Два');
       expect(result.actions.events, isEmpty);
       expect(result.actions.links, isEmpty);
+    });
+
+    testWidgets('right to left: the first slide is on screen, the next one '
+        'comes from the left by a swipe to the right, "previous" is on the '
+        'right', (tester) async {
+      await _pump(tester, <String, Object?>{
+        'slides': _three,
+        'slideAutoplay': false,
+      }, direction: TextDirection.rtl);
+      final carousel = tester.getRect(find.byType(PopupV3Carousel));
+      expect(_current(tester), 'Один');
+      expect(
+        tester.getCenter(find.bySemanticsLabel('Предыдущий слайд')).dx,
+        greaterThan(carousel.center.dx),
+      );
+      expect(
+        tester.getCenter(find.bySemanticsLabel('Следующий слайд')).dx,
+        lessThan(carousel.center.dx),
+      );
+      await tester.drag(find.byType(PopupV3Carousel), const Offset(120, 0));
+      await tester.pumpAndSettle();
+      expect(_current(tester), 'Два');
+      // The first slide is to the right of the second one now.
+      expect(
+        tester.getCenter(find.text('Один')).dx,
+        greaterThan(carousel.right),
+      );
+      await tester.tap(find.bySemanticsLabel('Следующий слайд'));
+      await tester.pumpAndSettle();
+      expect(_current(tester), 'Три');
+      await tester.drag(find.byType(PopupV3Carousel), const Offset(-120, 0));
+      await tester.pumpAndSettle();
+      expect(_current(tester), 'Два');
+      await tester.tap(find.bySemanticsLabel('Предыдущий слайд'));
+      await tester.pumpAndSettle();
+      expect(_current(tester), 'Один');
     });
 
     testWidgets('autoplay goes around by the interval and stops after a '

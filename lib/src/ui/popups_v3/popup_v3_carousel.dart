@@ -188,7 +188,9 @@ int popupV3CarouselSwipeStep(double dx, double dy) {
 
 /// Лента карусели: слайды высотой `slideHeight`, стрелки по бокам, точки снизу,
 /// кнопка у нижнего края слайда. Лента не идёт за пальцем, листается по отпусканию,
-/// как на сайте; с «Уменьшить движение» — без анимации.
+/// как на сайте; с «Уменьшить движение» — без анимации. Справа налево (RTL) лента
+/// зеркальна: первый слайд у правого края, следующий приходит слева, свайп вправо —
+/// к следующему, «назад» — справа.
 class PopupV3Carousel extends StatefulWidget {
   const PopupV3Carousel({super.key, required this.element});
 
@@ -257,6 +259,7 @@ class _PopupV3CarouselState extends State<PopupV3Carousel> {
     final radius = math.max(0.0, element.number('borderRadius', 12));
     final borderWidth = math.max(0.0, element.number('borderWidth', 0));
     final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final rtl = Directionality.of(context) == TextDirection.rtl;
     final index = _state.index.clamp(0, math.max(0, count - 1));
     final arrows = count > 1 && _flag('slideShowArrows');
     final dots = count > 1 && _flag('slideShowDots');
@@ -279,17 +282,22 @@ class _PopupV3CarouselState extends State<PopupV3Carousel> {
                 _dragStart = null;
                 if (start == null) return;
                 final delta = _dragAt - start;
-                final step = popupV3CarouselSwipeStep(delta.dx, delta.dy);
+                // Справа налево следующий слайд лежит слева: к нему — свайп вправо.
+                final step = popupV3CarouselSwipeStep(
+                  rtl ? -delta.dx : delta.dx,
+                  delta.dy,
+                );
                 if (step != 0) _go(PopupV3CarouselSwipeMove(step));
               },
               child: Stack(
                 children: <Widget>[
-                  AnimatedPositioned(
+                  AnimatedPositionedDirectional(
                     duration: reduceMotion
                         ? Duration.zero
                         : const Duration(milliseconds: 320),
                     curve: Curves.ease,
-                    left: -index * width,
+                    // Ряд слайдов идёт от начала строки: справа налево первый — справа.
+                    start: -index * width,
                     top: 0,
                     bottom: 0,
                     width: width * count,
@@ -313,15 +321,15 @@ class _PopupV3CarouselState extends State<PopupV3Carousel> {
                   ),
                   if (arrows) ...<Widget>[
                     _arrow(
-                      '‹',
+                      rtl ? '›' : '‹',
                       scope.texts.previous,
-                      left: 8,
+                      start: 8,
                       onTap: () => _go(const PopupV3CarouselArrow(-1)),
                     ),
                     _arrow(
-                      '›',
+                      rtl ? '‹' : '›',
                       scope.texts.next,
-                      right: 8,
+                      end: 8,
                       onTap: () => _go(const PopupV3CarouselArrow(1)),
                     ),
                   ],
@@ -392,15 +400,16 @@ class _PopupV3CarouselState extends State<PopupV3Carousel> {
     );
   }
 
+  /// Стрелка у начала ([start]) или конца ([end]) строки.
   Widget _arrow(
     String glyph,
     String label, {
-    double? left,
-    double? right,
+    double? start,
+    double? end,
     required VoidCallback onTap,
-  }) => Positioned(
-    left: left,
-    right: right,
+  }) => PositionedDirectional(
+    start: start,
+    end: end,
     top: 0,
     bottom: 0,
     child: Center(
