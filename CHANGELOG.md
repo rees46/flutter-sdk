@@ -1,3 +1,36 @@
+# [2.3.0](https://github.com/rees46/flutter-sdk/compare/v2.2.0...v2.3.0) (2026-12-14)
+
+
+### Bug Fixes
+
+* **games:** a game that cannot be opened returns false instead of throwing ([0a6493c](https://github.com/rees46/flutter-sdk/commit/0a6493c931bd6032f68b6226964a4bf95e59e201))
+* **games:** a vibration of NaN or an endless length does not break the bridge ([25ceb19](https://github.com/rees46/flutter-sdk/commit/25ceb1991f12884bb0a35eb6b5830fda8001b664))
+* **popups:** a banner of a group with a personal promo code takes the code from its list once while the group is on the screen and shows it in place of {{promo_code}}; without a code it is skipped, as a popup is ([9acfd8b](https://github.com/rees46/flutter-sdk/commit/9acfd8bdf6294483c22bbb57e5c9f15dcd55cee7))
+* **popups:** a banner the layout brings on the screen without a scroll sends show ([0c295ec](https://github.com/rees46/flutter-sdk/commit/0c295ecc358223cd4aaa48bb7a0c65a798a1cbb3))
+* **popups:** a carousel of a banner group keeps the banner on the screen by its id when the feed comes again, in the order of the feed for equal priorities, and goes on rotating from it without a new interval when the banners are the same — it jumped to another banner on each refresh ([c936f78](https://github.com/rees46/flutter-sdk/commit/c936f78891088de516d45af0863dce75318e1ef5))
+* **popups:** a popup of a trigger is not shown on another screen or in the background — a screen change drops the trigger popups waiting for the slot, and one whose images or promo code came after the app left its screen, went to the background, stopped the engine or the automatic presentation, or after it left the list, is skipped with no show; a manual show is shown as before ([2681702](https://github.com/rees46/flutter-sdk/commit/2681702f1bc1e2d14854fd4984d7d6d1e988960d))
+* **popups:** a popup that comes while a game of the SDK is opening, open or leaving the screen, by a trigger or by show(id), waits for the game to close and shows then if it still fits — the same screen, the app in the foreground, its frequency and limits — sending show only when it is on the screen; the popups shown before the game stay under it and take no touches, as the navigator kept their overlay entries over the game's route ([7ddcaeb](https://github.com/rees46/flutter-sdk/commit/7ddcaeb4769e957b8305e5976f7211a67f3d6f59))
+* **popups:** a popup's game button closes the popup once the game is on the screen, and a game that cannot be shown opens the button's fallback link with the popup still there — the popup closed at the tap, before the game was opened, and nothing followed when it was not ([d041c64](https://github.com/rees46/flutter-sdk/commit/d041c64263c81e221f2d176a121dbc80d6a7a699))
+* **popups:** a popups v3 list that did not come — no network, 5xx, no did — is asked again after 30 s in the foreground, and a screen or a banner group asks for a missing or stale list too, so the engine no longer stays without popups until the app goes to the background after its first list failed ([8801475](https://github.com/rees46/flutter-sdk/commit/88014751780522468fb4760e742a71ab98df2ca4))
+* **popups:** numbers beyond a double or a Duration do not break the feed ([189c003](https://github.com/rees46/flutter-sdk/commit/189c00357e5e684c07f15dd283e3f5e49c19474f))
+* **popups:** the carousel of a popup mirrors right to left ([c3a0aef](https://github.com/rees46/flutter-sdk/commit/c3a0aefbf313e326f6f9b00aa11e27a0682a611e))
+* **popups:** the image preload keeps only the loads in flight ([79191af](https://github.com/rees46/flutter-sdk/commit/79191af56c9b979d8cac256c85dcec8f18bfdc67))
+* **stories:** a second tap on a link campaign that is still sending its events does nothing ([2d869dc](https://github.com/rees46/flutter-sdk/commit/2d869dc59e13f76e6517ebf79e1ff956c3c2ebdc))
+* **stories:** a video taken away before it is ready lets go of the download bytes ([cdbbaba](https://github.com/rees46/flutter-sdk/commit/cdbbaba92f8a03a0f84b02f81119ff8924ddb7f1))
+* **stories:** clamp v3 text font size to 8–96 ([5dbe40b](https://github.com/rees46/flutter-sdk/commit/5dbe40bda300fca252a2109b01236416e3635b9b))
+* **stories:** the answer of a slide widget is kept on the device, as poll answers are ([0da5db7](https://github.com/rees46/flutter-sdk/commit/0da5db7033f8a738dba9444dcc576e9c9cc79992))
+* **stories:** the end of the video of the last slide sends complete once ([344122a](https://github.com/rees46/flutter-sdk/commit/344122a75090a9b0853c9038d236092ba77fbc66))
+* **stories:** the saved folder waits for the events of its block, as the feed does ([6c54f6a](https://github.com/rees46/flutter-sdk/commit/6c54f6a1557a7869e24c465e4d51b705112c0253))
+
+
+### Features
+
+* **games:** games of the dashboard open full screen through PersonalizationGames and PersonalizationGameSource, named as in the native SDKs; this release makes public the stories over API v3, the popups v3 and the games ([769d027](https://github.com/rees46/flutter-sdk/commit/769d02777a292db0b60ec46500aaad600b805714))
+
+
+
+
+
 # [2.2.0](https://github.com/rees46/flutter-sdk/compare/v2.1.0...v2.2.0) (2026-11-24)
 
 
