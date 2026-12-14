@@ -214,9 +214,9 @@ class GameBridge {
       case 'vibrate':
         if (!capabilities.vibrate) return;
         final raw = payload['ms'];
-        final ms = (raw is num ? raw : num.tryParse('${raw ?? ''}') ?? 0)
-            .round()
-            .clamp(0, vibrateMaxMs);
+        final value = raw is num ? raw : num.tryParse('${raw ?? ''}') ?? 0;
+        // Как `Number(ms) || 0` у веба: NaN — 0, бесконечность — предел.
+        final ms = value.isNaN ? 0 : value.clamp(0, vibrateMaxMs).round();
         if (ms > 0) device.vibrate(ms);
       case 'share':
         if (!capabilities.share) return;

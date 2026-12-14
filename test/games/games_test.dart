@@ -219,6 +219,16 @@ void main() {
         ..receive(_msg('vibrate', <String, Object?>{'ms': '80'}))
         ..receive(_msg('vibrate', <String, Object?>{'ms': 0}))
         ..receive(_msg('vibrate'))
+        // As the web reads `Number(ms) || 0`: no number is nothing, an endless
+        // one is the limit, and none of them breaks the bridge.
+        ..receive(_msg('vibrate', <String, Object?>{'ms': 'NaN'}))
+        ..receive(_msg('vibrate', <String, Object?>{'ms': '-1e999'}))
+        ..receive(_msg('vibrate', <String, Object?>{'ms': 'Infinity'}))
+        ..receive(
+          _msg('vibrate', <String, Object?>{
+            'ms': 0,
+          }).replaceFirst('"ms":0', '"ms":1e999'),
+        )
         ..receive(
           _msg('share', <String, Object?>{
             'text': 'Мой приз',
@@ -242,6 +252,8 @@ void main() {
         'vibrate 200',
         'vibrate 1000',
         'vibrate 80',
+        'vibrate 1000',
+        'vibrate 1000',
         'share Мой приз|https://shop.example/game',
         'share Только текст|null',
         'link https://shop.example/a',
