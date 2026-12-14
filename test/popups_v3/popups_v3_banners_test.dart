@@ -874,10 +874,13 @@ void main() {
         for (final id in <int>[1, 2, 3])
           _banner(id, rotation: 'carousel', interval: 2),
       ]);
-      await tester.pump(const Duration(seconds: 2));
-      await tester.pumpAndSettle();
-      expect(find.text('Баннер 2'), findsOneWidget);
+      for (var turn = 0; turn < 2; turn++) {
+        await tester.pump(const Duration(seconds: 2));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('Баннер 3'), findsOneWidget);
 
+      // The first one leaves: the third stays on the screen, now the second page.
       harness.server.popups = <Map<String, Object?>>[
         for (final id in <int>[2, 3])
           _banner(id, rotation: 'carousel', interval: 2),
@@ -886,7 +889,8 @@ void main() {
       await tester.pump();
       await tester.pump();
       await tester.pumpAndSettle();
-      expect(find.text('Баннер 2'), findsOneWidget);
+      expect(find.text('Баннер 3'), findsOneWidget);
+      expect(find.text('Баннер 2'), findsNothing);
     });
   });
 }
