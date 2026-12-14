@@ -155,15 +155,25 @@ class _PersonalizationBannerGroupState extends State<PersonalizationBannerGroup>
         if (popup.isInline && popup.bannerGroup?.code == widget.code)
           popup.id: popup,
     };
-    final popups = <PopupV3>[
-      for (final popup in eligible)
-        if (!_closed.contains(popup.id)) popup,
-      for (final id in _shown)
-        if (listed[id] != null &&
-            !_closed.contains(id) &&
-            !eligible.any((popup) => popup.id == id))
-          listed[id]!,
-    ]..sort((a, b) => b.priority.compareTo(a.priority));
+    // По убыванию `priority`, при равных — в порядке ленты: так же при каждой ленте.
+    final order = <int, int>{
+      for (final (index, id) in listed.keys.indexed) id: index,
+    };
+    final popups =
+        <PopupV3>[
+          for (final popup in eligible)
+            if (!_closed.contains(popup.id)) popup,
+          for (final id in _shown)
+            if (listed[id] != null &&
+                !_closed.contains(id) &&
+                !eligible.any((popup) => popup.id == id))
+              listed[id]!,
+        ]..sort((a, b) {
+          final byPriority = b.priority.compareTo(a.priority);
+          return byPriority != 0
+              ? byPriority
+              : (order[a.id] ?? 0).compareTo(order[b.id] ?? 0);
+        });
     // Группа появляется с картинками (не дольше 3 с) и персональными промокодами.
     final codes = <int, String>{};
     await Future.wait(<Future<void>>[
@@ -193,12 +203,27 @@ class _PersonalizationBannerGroupState extends State<PersonalizationBannerGroup>
       );
       if (!design.isEmpty) banners.add((popup: popup, design: design));
     }
+    // Карусель держит баннер на экране по id; тот же состав — ни сдвига, ни нового
+    // отсчёта смены.
+    final current = _banners.isEmpty
+        ? null
+        : _banners[_page.clamp(0, _banners.length - 1)].popup.id;
+    final same =
+        banners.length == _banners.length &&
+        banners.indexed.every(
+          (entry) => entry.$2.popup.id == _banners[entry.$1].popup.id,
+        );
     setState(() {
       _banners = banners;
       _choose();
-      if (_page >= banners.length) _page = 0;
+      final at = banners.indexWhere((banner) => banner.popup.id == current);
+      if (at >= 0) {
+        _page = at;
+      } else if (_page >= banners.length) {
+        _page = 0;
+      }
     });
-    _restartRotation();
+    if (!same || _rotate == null) _restartRotation();
     _afterFrame();
   }
 

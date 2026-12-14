@@ -690,4 +690,76 @@ void main() {
       expect(harness.server.events, <String>['2:show']);
     });
   });
+
+  group('PersonalizationBannerGroup: a carousel and a new feed', () {
+    Future<EngineHarness> pumpGroup(
+      WidgetTester tester,
+      List<Map<String, Object?>> popups, {
+      void Function(EngineHarness harness)? before,
+    }) async {
+      final harness = _harness(popups);
+      before?.call(harness);
+      PersonalizationBannerGroup.engineOf = (_) => harness.engine;
+      await harness.engine.start();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: <Widget>[
+                PersonalizationBannerGroup(code: 'home', sdk: harness.sdk),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      return harness;
+    }
+
+    testWidgets('a carousel keeps the banner on the screen when the feed '
+        'comes again', (tester) async {
+      final harness = await pumpGroup(tester, <Map<String, Object?>>[
+        for (final id in <int>[1, 2, 3])
+          _banner(id, rotation: 'carousel', interval: 2)
+            ..['frequency'] = 'once_session',
+      ]);
+      expect(find.text('Баннер 1'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(find.text('Баннер 2'), findsOneWidget);
+
+      await harness.engine.refresh(force: true);
+      await tester.pump();
+      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(find.text('Баннер 2'), findsOneWidget);
+      // The rotation goes on from it, in the order of the feed.
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(find.text('Баннер 3'), findsOneWidget);
+    });
+
+    testWidgets('a carousel keeps its banner by id when one leaves the feed', (
+      tester,
+    ) async {
+      final harness = await pumpGroup(tester, <Map<String, Object?>>[
+        for (final id in <int>[1, 2, 3])
+          _banner(id, rotation: 'carousel', interval: 2),
+      ]);
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(find.text('Баннер 2'), findsOneWidget);
+
+      harness.server.popups = <Map<String, Object?>>[
+        for (final id in <int>[2, 3])
+          _banner(id, rotation: 'carousel', interval: 2),
+      ];
+      await harness.engine.refresh(force: true);
+      await tester.pump();
+      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(find.text('Баннер 2'), findsOneWidget);
+    });
+  });
 }
