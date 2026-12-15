@@ -12,7 +12,7 @@ enum PersonalizationHeartBadgeSize { md, lg }
 /// Product/Details (817:19561).
 /// Пустое — заливка Background/Generic с рамкой 2 внутрь Line/Generic, отмеченное —
 /// Semantic/Danger. Метка закреплённой сторис со звездой — другой компонент,
-/// `PersonalizationFavoritesBadge`.
+/// `PersonalizationPinnedBadge`.
 ///
 /// Рисуется само, по геометрии иконки heart-fill: рамку внутрь перекраской иконки не
 /// получить. Состояние держит хост; без [onChanged] сердце не нажимается.
