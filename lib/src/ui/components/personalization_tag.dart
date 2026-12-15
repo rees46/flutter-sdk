@@ -12,7 +12,8 @@ enum PersonalizationTagView { primary, secondary }
 /// В макете только размер MD, поэтому размера в API нет.
 ///
 /// Крестик удаления отдаётся как путь к SVG-ассету в [iconAsset]: пакет не
-/// рисует SVG сам, отрисовку выбирает потребитель.
+/// рисует SVG сам, отрисовку выбирает потребитель. Через [iconBuilder] тег сам
+/// красит крестик: Text/Light Hint у primary, Text/Hint у secondary.
 class PersonalizationTag extends StatelessWidget {
   const PersonalizationTag({
     super.key,
@@ -20,6 +21,7 @@ class PersonalizationTag extends StatelessWidget {
     this.view = PersonalizationTagView.primary,
     this.onRemove,
     this.removeIconBuilder,
+    this.iconBuilder,
   });
 
   final String label;
@@ -31,6 +33,16 @@ class PersonalizationTag extends StatelessWidget {
   /// Как нарисовать крестик 16x16 из [iconAsset]. Не задан — место под иконку
   /// остаётся пустым, но отступы сохраняются.
   final Widget Function(BuildContext context, String asset)? removeIconBuilder;
+
+  /// Как нарисовать крестик заданного размера и цвета; цвет выбирает тег по виду.
+  /// Задан и [removeIconBuilder] — рисует тот.
+  final Widget Function(
+    BuildContext context,
+    String asset,
+    double size,
+    Color color,
+  )?
+  iconBuilder;
 
   /// Ассет крестика для [removeIconBuilder].
   static const String iconAsset = PersonalizationIcons.cross;
@@ -79,7 +91,14 @@ class PersonalizationTag extends StatelessWidget {
               child: SizedBox(
                 width: 16,
                 height: 16,
-                child: removeIconBuilder?.call(context, iconAsset),
+                child:
+                    removeIconBuilder?.call(context, iconAsset) ??
+                    iconBuilder?.call(
+                      context,
+                      iconAsset,
+                      16,
+                      isPrimary ? colors.textLightHint : colors.textHint,
+                    ),
               ),
             ),
           ],

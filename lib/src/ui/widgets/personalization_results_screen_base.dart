@@ -208,6 +208,8 @@ abstract class PersonalizationResultsScreenBase<P> extends StatefulWidget {
     this.layout = PersonalizationProductsLayout.grid,
     this.imageAspect = PersonalizationProductImageAspect.square,
     this.onBack,
+    this.backLabel = 'Back',
+    this.showEmptyIcon = true,
     this.onSortTap,
     this.onProductTap,
     this.onProductAction,
@@ -235,6 +237,9 @@ abstract class PersonalizationResultsScreenBase<P> extends StatefulWidget {
     this.facetValueTitle,
     this.showValueCounts = true,
     this.iconBuilder,
+    this.favoriteIds = const <String>{},
+    this.onFavoriteChanged,
+    this.favoriteLabel = 'Favorites',
   });
 
   final PersonalizationSdk? sdk;
@@ -275,6 +280,13 @@ abstract class PersonalizationResultsScreenBase<P> extends StatefulWidget {
   final PersonalizationProductImageAspect imageAspect;
 
   final VoidCallback? onBack;
+
+  /// Подпись кнопки «назад» заголовка для скринридера.
+  final String backLabel;
+
+  /// Лупа над текстом пустой выдачи. Без [iconBuilder] кит рисует её сам; `false` —
+  /// без лупы. Над ошибкой её нет в любом случае.
+  final bool showEmptyIcon;
   final VoidCallback? onSortTap;
   final ValueChanged<P>? onProductTap;
   final ValueChanged<P>? onProductAction;
@@ -324,6 +336,16 @@ abstract class PersonalizationResultsScreenBase<P> extends StatefulWidget {
   /// Число товаров рядом со значением фильтра — «Значение (N)», где ответ его несёт.
   /// В тегах применённых фильтров числа нет.
   final bool showValueCounts;
+
+  /// Id товаров в избранном; рисуется, когда задан [onFavoriteChanged].
+  final Set<String> favoriteIds;
+
+  /// Нажато сердце на карточке: товар ответа и состояние, в которое оно переходит. Что в
+  /// избранном, держит хост — в [favoriteIds]. `null` — карточки без сердец.
+  final void Function(P product, bool isFavorite)? onFavoriteChanged;
+
+  /// Подпись сердца для скринридера.
+  final String favoriteLabel;
 
   final Widget Function(
     BuildContext context,
@@ -406,6 +428,14 @@ abstract class PersonalizationResultsScreenState<
 
   PersonalizationProduct card(P product);
   String idOf(P product);
+
+  /// Поле под заголовком: у выдачи поиска 8 (Title/Page/Search results, 151:4931), у
+  /// категории 0. Под ним поле ленты 16.
+  double get titleBottom => 0;
+
+  /// Стрелка подкатегорий в заголовке и её подпись; у экрана без подкатегорий её нет.
+  VoidCallback? get onSubcategories => null;
+  String get subcategoriesLabel => '';
 
   /// Инстанс SDK экрана, `null` — не нашёлся.
   PersonalizationSdk? get sdk => _sdk;
@@ -822,6 +852,7 @@ abstract class PersonalizationResultsScreenState<
             : PersonalizationProductsLayout.list;
       }),
       onBack: widget.onBack,
+      backLabel: widget.backLabel,
       onFilters: () => setState(() => _filterSections = _buildSections()),
       onSort: widget.onSortTap,
       showFiltersButton: widget.showFilters,
@@ -835,14 +866,22 @@ abstract class PersonalizationResultsScreenState<
         suffix: widget.foundSuffix,
       ),
       filters: _appliedTags(),
+      onSubcategories: onSubcategories,
+      subcategoriesLabel: subcategoriesLabel,
       iconBuilder: widget.iconBuilder,
     );
 
     final catalog = PersonalizationCatalog(
       controller: _scroll,
-      // Поля экрана — поля ленты: карточки прокручиваются под ними.
-      padding: const EdgeInsets.all(16),
-      header: header,
+      // Поля экрана — поля ленты: карточки прокручиваются под ними. Над заголовком
+      // поля нет, как в макете: заголовок сразу под шапкой хоста.
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      header: titleBottom == 0
+          ? header
+          : Padding(
+              padding: EdgeInsets.only(bottom: titleBottom),
+              child: header,
+            ),
       layout: _layout,
       products: <PersonalizationProduct>[
         for (final product in _products) card(product),
@@ -853,6 +892,7 @@ abstract class PersonalizationResultsScreenState<
           ? errorText
           : (_answered ? widget.emptyText : null),
       emptyActionText: firstPageFailed ? retryText : null,
+      emptyIcon: widget.showEmptyIcon && !firstPageFailed,
       onEmptyAction: _retry,
       loading: _loading,
       count: _products.isEmpty
@@ -875,6 +915,16 @@ abstract class PersonalizationResultsScreenState<
         final product = _find(card.id);
         if (product != null) widget.onProductAction?.call(product);
       },
+      favoriteIds: widget.favoriteIds,
+      onFavoriteChanged: widget.onFavoriteChanged == null
+          ? null
+          : (card, isFavorite) {
+              final product = _find(card.id);
+              if (product != null) {
+                widget.onFavoriteChanged?.call(product, isFavorite);
+              }
+            },
+      favoriteLabel: widget.favoriteLabel,
       iconBuilder: widget.iconBuilder,
     );
 
@@ -892,8 +942,9 @@ abstract class PersonalizationResultsScreenState<
             ColoredBox(
               color: colors.backgroundGeneric,
               // Экран фильтров на всю высоту: заголовок и кнопки на месте, прокручиваются секции.
+              // Над заголовком поля нет, как над заголовком выдачи.
               child: Padding(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                 child: PersonalizationFilters(
                   title: widget.filtersTitle,
                   sections: filterSections,

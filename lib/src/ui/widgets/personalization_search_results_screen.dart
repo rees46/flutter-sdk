@@ -66,6 +66,8 @@ class PersonalizationSearchResultsScreen
     super.layout,
     super.imageAspect,
     super.onBack,
+    super.backLabel,
+    super.showEmptyIcon,
     super.onSortTap,
     super.onProductTap,
     super.onProductAction,
@@ -93,6 +95,9 @@ class PersonalizationSearchResultsScreen
     super.facetValueTitle,
     super.showValueCounts,
     super.iconBuilder,
+    super.favoriteIds,
+    super.onFavoriteChanged,
+    super.favoriteLabel,
   });
 
   /// Поисковая фраза; смена перезапрашивает первую страницу. Она же заголовок, когда
@@ -129,6 +134,9 @@ class _PersonalizationSearchResultsScreenState
 
   @override
   String get defaultTitle => widget.query;
+
+  @override
+  double get titleBottom => 8;
 
   /// Каждая новая выдача — новый поиск: фраза, фильтры, сортировка.
   @override

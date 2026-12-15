@@ -4,6 +4,7 @@ import '../personalization_theme.dart';
 import '../personalization_icons.dart';
 import 'personalization_button.dart';
 import 'personalization_button_group.dart';
+import 'personalization_icon_button.dart';
 import 'personalization_tag.dart';
 import 'personalization_title.dart';
 
@@ -33,13 +34,19 @@ class PersonalizationSearchResults {
   final String suffix;
 }
 
-/// Заголовок выдачи поиска.
+/// Заголовок выдачи поиска и экрана категории.
 ///
-/// Источник: Figma Mobile SDK UI Kit, секция Title (167:3802), символ Search results (167:3807).
-/// Три ряда: заголовок с кнопкой «назад» и переключателем вида, строка с фильтром,
-/// сортировкой и числом найденного, ряд применённых фильтров-тегов.
-/// Два нижних ряда в макете скрываемые (showResults, showFilters) — здесь они
-/// прячутся сами, когда данных нет.
+/// Источник: Figma Mobile SDK UI Kit, символы Title/Page/Search results (167:3807) и
+/// Title/Page/Category (733:20353).
+/// Три ряда через 4: заголовок 20/32 с ghost-кнопкой «назад» `angle-large-left`; ряд
+/// выдачи 40 — ghost-кнопки фильтров и сортировки через 4, через 12 число найденного
+/// 14/20 Text/Secondary и в конце переключатель вида (плитка / список); ряд применённых
+/// фильтров-тегов через 4, крестик Text/Hint. Ряд без содержимого не рисуется; ряд
+/// выдачи остаётся ради переключателя, даже когда числа и кнопок нет.
+/// Поля по краям (16 по бокам) даёт контейнер: экраны кита кладут заголовок в поля ленты.
+///
+/// С [onSubcategories] справа от заголовка — стрелка вниз Text/Hint: подкатегории на
+/// экране категории.
 ///
 /// Собран из готовых компонентов: [PersonalizationTitle], [PersonalizationButton],
 /// [PersonalizationButtonGroup], [PersonalizationTag].
@@ -57,6 +64,9 @@ class PersonalizationSearchResultsTitle extends StatelessWidget {
     this.results,
     this.filters = const <PersonalizationSearchFilter>[],
     this.iconBuilder,
+    this.onSubcategories,
+    this.subcategoriesLabel = 'Subcategories',
+    this.backLabel = 'Back',
   });
 
   final String title;
@@ -73,6 +83,15 @@ class PersonalizationSearchResultsTitle extends StatelessWidget {
   final bool showSortButton;
   final PersonalizationSearchResults? results;
   final List<PersonalizationSearchFilter> filters;
+
+  /// Нажата стрелка справа от заголовка. `null` — без стрелки.
+  final VoidCallback? onSubcategories;
+
+  /// Подпись стрелки для скринридера.
+  final String subcategoriesLabel;
+
+  /// Подпись кнопки «назад» для скринридера.
+  final String backLabel;
 
   final Widget Function(
     BuildContext context,
@@ -95,76 +114,93 @@ class PersonalizationSearchResultsTitle extends StatelessWidget {
       package: theme.fontFamily.package,
       color: colors.textSecondary,
     );
-    final TextStyle strong = regular.copyWith(fontWeight: FontWeight.w600);
+    final TextStyle strong = regular.copyWith(
+      fontWeight: FontWeight.w600,
+      fontFamily: theme.fontFamily.familyFor(FontWeight.w600),
+    );
+    final results = this.results;
+    final count = results?.count;
+    final bool filtersButton = results != null && showFiltersButton;
+    final bool sortButton = results != null && showSortButton;
+
+    Widget ghost(String icon, VoidCallback? onPressed) => PersonalizationButton(
+      size: PersonalizationButtonSize.md,
+      view: PersonalizationButtonView.ghost,
+      iconStart: icon,
+      iconBuilder: iconBuilder,
+      onPressed: onPressed,
+    );
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
+      spacing: 4,
       children: <Widget>[
         PersonalizationTitle(
           title: title,
-          leading: PersonalizationButton(
-            size: PersonalizationButtonSize.md,
-            view: PersonalizationButtonView.ghost,
-            iconStart: PersonalizationIcons.arrowLeft,
-            iconBuilder: iconBuilder,
+          leading: PersonalizationIconButton(
+            icon: PersonalizationIcons.angleLargeLeft,
+            label: backLabel,
             onPressed: onBack,
+            iconBuilder: iconBuilder,
           ),
-          trailing: PersonalizationButtonGroup(
-            items: const <PersonalizationButtonGroupItem>[
-              PersonalizationButtonGroupItem(
-                icon: PersonalizationIcons.grid2x2,
-                activeIcon: PersonalizationIcons.grid2x2Fill,
+          onSubcategories: onSubcategories,
+          subcategoriesLabel: subcategoriesLabel,
+          iconBuilder: iconBuilder,
+        ),
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 40),
+          child: Row(
+            children: <Widget>[
+              if (filtersButton || sortButton) ...<Widget>[
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 4,
+                  children: <Widget>[
+                    if (filtersButton)
+                      ghost(
+                        PersonalizationIcons.equalizerHorizontal,
+                        onFilters,
+                      ),
+                    if (sortButton)
+                      ghost(PersonalizationIcons.arrowsUpDown, onSort),
+                  ],
+                ),
+                const SizedBox(width: 12),
+              ],
+              Expanded(
+                child: count == null
+                    ? const SizedBox.shrink()
+                    // Без префикса — просто «N товаров», как в заголовке категории.
+                    : Wrap(
+                        spacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: <Widget>[
+                          if (results!.prefix.isNotEmpty)
+                            Text(results.prefix, style: regular),
+                          Text('$count', style: strong),
+                          Text(results.suffix, style: strong),
+                        ],
+                      ),
               ),
-              PersonalizationButtonGroupItem(
-                icon: PersonalizationIcons.list,
-                activeIcon: PersonalizationIcons.listFill,
+              const SizedBox(width: 12),
+              PersonalizationButtonGroup(
+                items: const <PersonalizationButtonGroupItem>[
+                  PersonalizationButtonGroupItem(
+                    icon: PersonalizationIcons.grid2x2,
+                  ),
+                  PersonalizationButtonGroupItem(
+                    icon: PersonalizationIcons.list,
+                  ),
+                ],
+                selectedIndex: selectedViewIndex,
+                onSelected: onViewChanged,
+                iconBuilder: iconBuilder,
               ),
             ],
-            selectedIndex: selectedViewIndex,
-            onSelected: onViewChanged,
-            iconBuilder: iconBuilder,
           ),
         ),
-        if (results != null) ...<Widget>[
-          const SizedBox(height: 8),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              if (showFiltersButton)
-                PersonalizationButton(
-                  size: PersonalizationButtonSize.md,
-                  view: PersonalizationButtonView.ghost,
-                  iconStart: PersonalizationIcons.equalizerHorizontal,
-                  iconBuilder: iconBuilder,
-                  onPressed: onFilters,
-                ),
-              if (showFiltersButton && showSortButton) const SizedBox(width: 4),
-              if (showSortButton)
-                PersonalizationButton(
-                  size: PersonalizationButtonSize.md,
-                  view: PersonalizationButtonView.ghost,
-                  iconStart: PersonalizationIcons.arrowsUpDown,
-                  iconBuilder: iconBuilder,
-                  onPressed: onSort,
-                ),
-              if (showFiltersButton || showSortButton)
-                const SizedBox(width: 12),
-              if (results!.count != null) ...<Widget>[
-                // Без префикса — просто «N товаров», как в заголовке категории.
-                if (results!.prefix.isNotEmpty) ...<Widget>[
-                  Text(results!.prefix, style: regular),
-                  const SizedBox(width: 4),
-                ],
-                Text('${results!.count}', style: strong),
-                const SizedBox(width: 4),
-                Text(results!.suffix, style: strong),
-              ],
-            ],
-          ),
-        ],
-        if (filters.isNotEmpty) ...<Widget>[
-          const SizedBox(height: 8),
+        if (filters.isNotEmpty)
           Wrap(
             spacing: 4,
             runSpacing: 4,
@@ -176,16 +212,11 @@ class PersonalizationSearchResultsTitle extends StatelessWidget {
                   onRemove: filter.onRemove,
                   removeIconBuilder: iconBuilder == null
                       ? null
-                      : (BuildContext context, String asset) => iconBuilder!(
-                          context,
-                          asset,
-                          16,
-                          colors.textPrimary,
-                        ),
+                      : (BuildContext context, String asset) =>
+                            iconBuilder!(context, asset, 16, colors.textHint),
                 ),
             ],
           ),
-        ],
       ],
     );
   }

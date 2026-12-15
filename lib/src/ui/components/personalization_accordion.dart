@@ -7,6 +7,7 @@ import '../personalization_icons.dart';
 ///
 /// Источник: Figma Mobile SDK UI Kit, секция List (241:10565), фрейм Accordion (241:10575).
 /// Два варианта — Expanded=False и True, отличаются только направлением шеврона.
+/// Подпись 16/24 Text/Primary, число Text/Secondary, шеврон 24 Text/Hint, зазоры 4.
 ///
 /// Шеврон отдаётся путём к SVG-ассету: пакет не рисует SVG сам,
 /// отрисовку выбирает потребитель через [iconBuilder].
@@ -70,7 +71,7 @@ class PersonalizationAccordion extends StatelessWidget {
           SizedBox(
             width: 24,
             height: 24,
-            child: iconBuilder?.call(context, asset, 24, colors.textPrimary),
+            child: iconBuilder?.call(context, asset, 24, colors.textHint),
           ),
         ],
       ),

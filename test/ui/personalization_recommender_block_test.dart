@@ -123,6 +123,45 @@ void main() {
     sdk = PersonalizationSdk(api: api);
   });
 
+  testWidgets('hearts of the host\'s set; a press goes to the host and sets no '
+      'source', (tester) async {
+    final changes = <(String, bool)>[];
+    final ids = <String>{
+      ((api.recommendation['recommends'] as List<dynamic>)[1]
+              as Map<String, dynamic>)['id']
+          as String,
+    };
+    Widget block({bool hearts = true}) => _host(
+      PersonalizationRecommenderBlock(
+        code: _code,
+        layout: _list,
+        sdk: sdk,
+        favoriteIds: ids,
+        onFavoriteChanged: hearts
+            ? (product, isFavorite) => changes.add((product.id, isFavorite))
+            : null,
+      ),
+    );
+    await tester.pumpWidget(block(hearts: false));
+    await _settle(tester);
+    expect(find.byType(PersonalizationHeartBadge), findsNothing);
+
+    await tester.pumpWidget(block());
+    final hearts = find.byType(PersonalizationHeartBadge);
+    expect(
+      [
+        for (final heart in tester.widgetList<PersonalizationHeartBadge>(
+          hearts,
+        ))
+          heart.checked,
+      ],
+      [false, true],
+    );
+    await tester.tap(hearts.at(1));
+    expect(changes, [(ids.single, false)]);
+    expect(api.sources, isEmpty);
+  });
+
   group('title', () {
     testWidgets('comes from the answer', (tester) async {
       await tester.pumpWidget(

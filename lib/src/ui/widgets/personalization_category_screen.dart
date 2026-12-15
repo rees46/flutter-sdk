@@ -58,6 +58,8 @@ class PersonalizationCategoryScreen
     super.layout,
     super.imageAspect,
     super.onBack,
+    super.backLabel,
+    super.showEmptyIcon,
     super.onSortTap,
     super.onProductTap,
     super.onProductAction,
@@ -85,10 +87,22 @@ class PersonalizationCategoryScreen
     super.facetValueTitle,
     super.showValueCounts,
     super.iconBuilder,
+    super.favoriteIds,
+    super.onFavoriteChanged,
+    super.favoriteLabel,
+    this.onSubcategories,
+    this.subcategoriesLabel = 'Subcategories',
   });
 
   /// Id категории (слаг, как в `getCategory`); смена перезапрашивает первую страницу.
   final String categoryId;
+
+  /// Нажата стрелка справа от заголовка: подкатегории показывает хост. `null` — без
+  /// стрелки.
+  final VoidCallback? onSubcategories;
+
+  /// Подпись стрелки для скринридера.
+  final String subcategoriesLabel;
 
   static const String defaultErrorText =
       PersonalizationResultsScreenBase.defaultErrorText;
@@ -126,6 +140,12 @@ class _PersonalizationCategoryScreenState
 
   @override
   bool get appliesPriceAndSort => categoryPriceAndSortApplied;
+
+  @override
+  VoidCallback? get onSubcategories => widget.onSubcategories;
+
+  @override
+  String get subcategoriesLabel => widget.subcategoriesLabel;
 
   @override
   void onNewResults(PersonalizationSdk sdk) {

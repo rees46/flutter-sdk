@@ -308,4 +308,53 @@ void main() {
     expect(tester.widget<Text>(find.text('БОНУСЫ')).style!.color, white);
     expect(tester.widget<Text>(find.text('Базовый')).style!.color, white);
   });
+
+  testWidgets('the logo and the balance are 20 apart, 16 from the edges', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _host(
+        const PersonalizationLoyaltyCard(
+          logo: SizedBox(key: Key('logo'), width: 108),
+          balanceLabel: 'Бонусы',
+          balanceValue: '50 550',
+        ),
+      ),
+    );
+    final card = _card(tester);
+    final logo = tester.getRect(find.byKey(const Key('logo')));
+    expect(logo.left - card.left, 16);
+    final balance = tester.getRect(
+      find.ancestor(of: find.text('50 550'), matching: find.byType(Expanded)),
+    );
+    // The balance (38 high) sets the row; the logo of 33 is centred on it.
+    expect(balance.top - card.top, 16);
+    expect(logo.center.dy, balance.center.dy);
+    expect(balance.left, logo.right + 20);
+    expect(card.right - balance.right, 16);
+  });
+
+  testWidgets('labels are Regular 11/14 +4 % in capitals, values Regular -5 %: '
+      'the balance 24/24, the fields 28/32', (tester) async {
+    await tester.pumpWidget(_host(_full()));
+    TextStyle style(String text) => tester.widget<Text>(find.text(text)).style!;
+    for (final label in ['БОНУСЫ', 'ВЛАДЕЛЕЦ', 'УРОВЕНЬ']) {
+      final s = style(label);
+      expect(s.fontWeight, FontWeight.w400, reason: label);
+      expect(s.fontSize, 11);
+      expect(s.fontSize! * s.height!, closeTo(14, 0.001));
+      expect(s.letterSpacing, closeTo(11 * 0.04, 0.0001));
+    }
+    for (final (value, size, line) in [
+      ('50 550', 24.0, 24.0),
+      ('Олег', 28.0, 32.0),
+      ('Базовый', 28.0, 32.0),
+    ]) {
+      final s = style(value);
+      expect(s.fontWeight, FontWeight.w400, reason: value);
+      expect(s.fontSize, size);
+      expect(s.fontSize! * s.height!, closeTo(line, 0.001));
+      expect(s.letterSpacing, closeTo(size * -0.05, 0.0001));
+    }
+  });
 }

@@ -5,6 +5,7 @@ import 'package:rees46_sdk/models.dart';
 
 import '../demo_app.dart';
 import 'shop.dart';
+import 'shop_cart.dart';
 import 'shop_category.dart';
 import 'shop_product.dart';
 import 'shop_products.dart';
@@ -13,12 +14,12 @@ import 'shop_search_field.dart';
 /// "Shop" — a demo shop built from the kit and the public SDK methods: the way a
 /// host would integrate them. It is the home of the "Shop" tab (see `DemoTabs`) and
 /// the whole app of `main_shop.dart`.
-/// Home has its header with the popups menu and the search button, the stories bar,
-/// the recommender block and the top-level categories; the search button turns home
-/// into the instant search. From there the category, product and search screens go on
-/// the tab's own navigator, so they open under the tab bar and back walks them in
-/// reverse. No screen of the shop has an app bar: each starts under the status bar.
-/// "Add to cart" sends the cart event and shows a toast — there is no cart screen.
+/// Home has the kit's Header with the cart, a row with the search field and the popups
+/// menu, the stories bar, the recommender block and the top-level categories; a tap on
+/// the field turns home into the instant search. From there the category, product,
+/// search, cart and order screens go on the tab's own navigator, so they open under the
+/// tab bar and back walks them in reverse. Every screen of the shop has the Header
+/// instead of an app bar. "Add to cart" puts the product into the shop's cart.
 ///
 /// The Android, iOS and React Native demos build the same shop.
 class ShopPane extends StatefulWidget {
@@ -34,6 +35,10 @@ class ShopPane extends StatefulWidget {
 const double _categoryRowHeight = 52;
 
 class _ShopPaneState extends State<ShopPane> {
+  /// The search mode leaves before the cart opens from the Header.
+  final GlobalKey<ShopSearchFieldState> _search =
+      GlobalKey<ShopSearchFieldState>();
+
   /// Top-level categories; `null` while they load.
   List<ProductCategory>? _categories;
   Object? _categoriesError;
@@ -68,15 +73,22 @@ class _ShopPaneState extends State<ShopPane> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = PersonalizationTheme.of(context).colors;
     final safe = MediaQuery.paddingOf(context);
     return ShopScaffold(
-      // Search mode puts the field in place of the header and the panel under it.
+      header: ShopHeader(
+        shopId: widget.shopId,
+        onCart: () {
+          _search.currentState?.close();
+          ShopCartScreen.open(context, widget.shopId);
+        },
+      ),
+      // Search mode puts the field with Cancel in place of the search row and the
+      // panel under it; the Header stays.
       body: ShopSearchField(
+        key: _search,
         shopId: widget.shopId,
         builder: (context, field, searching, search) => SingleChildScrollView(
           padding: EdgeInsets.only(
-            top: safe.top + PersonalizationSpacing.md,
             bottom: safe.bottom + PersonalizationSpacing.xl4,
           ),
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -91,23 +103,29 @@ class _ShopPaneState extends State<ShopPane> {
                     ? field
                     : Row(
                         children: [
+                          // The field of the search mode, at rest: a tap starts
+                          // the search there.
                           Expanded(
-                            child: Text(
-                              'Shop',
-                              style: shopTextStyle(
-                                context,
-                                PersonalizationTypography.xl3Emphasized,
-                                colors.textPrimary,
+                            child: Semantics(
+                              label: 'Search',
+                              button: true,
+                              excludeSemantics: true,
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: search,
+                                child: IgnorePointer(
+                                  child: PersonalizationInputField(
+                                    placeholder: 'Search',
+                                    size: PersonalizationInputFieldSize.md,
+                                    type: PersonalizationInputFieldType.search,
+                                    iconBuilder: shopIcon,
+                                  ),
+                                ),
                               ),
                             ),
                           ),
-                          _ShopPopupsMenu(shopId: widget.shopId),
                           const SizedBox(width: PersonalizationSpacing.md),
-                          ShopRoundButton(
-                            icon: PersonalizationIcons.magnifier,
-                            label: 'Search',
-                            onPressed: search,
-                          ),
+                          _ShopPopupsMenu(shopId: widget.shopId),
                         ],
                       ),
               ),
@@ -151,24 +169,26 @@ class _ShopPaneState extends State<ShopPane> {
         if (_popularCount > 0)
           const SizedBox(height: PersonalizationSpacing.xl3),
         // Title from the response; hidden until its products arrive. The card button
-        // remembers the block as the source before the cart event goes out.
-        Padding(
-          padding: side,
-          child: PersonalizationRecommenderBlock(
-            code: shopRecommenderCode,
-            shopId: shopId,
-            actionText: shopAddToCartText,
-            onLoaded: (count) {
-              if (mounted && _popularCount != count) {
-                setState(() => _popularCount = count);
-              }
-            },
-            onProductTap: (product) =>
-                ShopProductScreen.open(context, shopId, product.id),
-            onProductAction: (product) =>
-                addToShopCart(context, shopId, product.id),
-            iconBuilder: shopIcon,
+        // remembers the block as the source before the cart event goes out. The block
+        // has its own margins of 16.
+        PersonalizationRecommenderBlock(
+          code: shopRecommenderCode,
+          shopId: shopId,
+          actionText: shopAddToCartText,
+          onLoaded: (count) {
+            if (mounted && _popularCount != count) {
+              setState(() => _popularCount = count);
+            }
+          },
+          onProductTap: (product) =>
+              ShopProductScreen.open(context, shopId, product.id),
+          onProductAction: (product) => addCardToShopCart(
+            context,
+            shopId,
+            product,
+            blockCode: shopRecommenderCode,
           ),
+          iconBuilder: shopIcon,
         ),
         Padding(padding: side, child: _categoriesSection(context)),
       ],

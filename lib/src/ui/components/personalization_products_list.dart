@@ -29,6 +29,9 @@ class PersonalizationProductsList extends StatefulWidget {
     this.carouselPadding,
     this.showRating = true,
     this.iconBuilder,
+    this.favoriteIds = const <String>{},
+    this.onFavoriteChanged,
+    this.favoriteLabel = 'Favorites',
   });
 
   final PersonalizationProductsLayout layout;
@@ -49,6 +52,17 @@ class PersonalizationProductsList extends StatefulWidget {
   /// Рисовать ли рейтинг товаров. `false` — карточки без рейтинга, даже если он у
   /// товара есть.
   final bool showRating;
+
+  /// Id товаров в избранном; рисуется, когда задан [onFavoriteChanged].
+  final Set<String> favoriteIds;
+
+  /// Нажато сердце на карточке: товар и состояние, в которое оно переходит. Что в
+  /// избранном, держит хост — в [favoriteIds]. `null` — карточки без сердец.
+  final void Function(PersonalizationProduct product, bool isFavorite)?
+  onFavoriteChanged;
+
+  /// Подпись сердца для скринридера.
+  final String favoriteLabel;
 
   final Widget Function(
     BuildContext context,
@@ -120,6 +134,11 @@ class _PersonalizationProductsListState
           ? null
           : () => widget.onProductTap!(product),
       iconBuilder: widget.iconBuilder,
+      isFavorite: widget.favoriteIds.contains(product.id),
+      onFavoriteChanged: widget.onFavoriteChanged == null
+          ? null
+          : (isFavorite) => widget.onFavoriteChanged!(product, isFavorite),
+      favoriteLabel: widget.favoriteLabel,
     );
   }
 

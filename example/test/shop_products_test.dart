@@ -53,6 +53,13 @@ void main() {
       );
     });
 
+    test('an old price without its formatted text shows as the number, with '
+        'its badge', () {
+      final card = shopCard(_product(oldPrice: 99990, discountPercent: 30));
+      expect(card.oldPrice, '99\u00A0990\u00A0₸');
+      expect(card.discount, '-30%');
+    });
+
     test('no old price and no badge when the old price is not above', () {
       final card = shopCard(
         _product(
@@ -102,9 +109,10 @@ void main() {
       expect(card.discount, '-10%');
     });
 
-    test('price and image fall back to price + currency and imageUrl', () {
+    test('price and image fall back to the formatted number and imageUrl', () {
       final card = shopCard(_product(priceFormatted: null));
-      expect(card.price, '900.0 ₸');
+      // Grouped by a non-breaking space, no decimals for a whole number.
+      expect(card.price, '900\u00A0₸');
       expect((card.image! as NetworkImage).url, 'https://example.org/full.jpg');
     });
   });

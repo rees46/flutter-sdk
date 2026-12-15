@@ -98,6 +98,45 @@ void main() {
     sdk = PersonalizationSdk(api: api);
   });
 
+  testWidgets('hearts of the host\'s set, also on the cards loaded later; a '
+      'press gives the raw product', (tester) async {
+    final changes = <(SearchProduct, bool)>[];
+    Widget screen({Set<String> ids = const <String>{}, bool hearts = true}) =>
+        _host(
+          PersonalizationSearchResultsScreen(
+            sdk: sdk,
+            query: 'jacket',
+            pageSize: 2,
+            favoriteIds: ids,
+            onFavoriteChanged: hearts
+                ? (product, isFavorite) => changes.add((product, isFavorite))
+                : null,
+          ),
+        );
+    List<bool> checked() => [
+      for (final heart in tester.widgetList<PersonalizationHeartBadge>(
+        find.byType(PersonalizationHeartBadge, skipOffstage: false),
+      ))
+        heart.checked,
+    ];
+    await tester.pumpWidget(screen(hearts: false));
+    await tester.pump();
+    expect(checked(), isEmpty);
+
+    await tester.pumpWidget(screen(ids: {'0', '3'}));
+    expect(checked(), [true, false]);
+    tester
+        .widget<PersonalizationCatalog>(find.byType(PersonalizationCatalog))
+        .onLoadMore!();
+    await tester.pump();
+    expect(checked(), [true, false, false, true]);
+
+    await tester.tap(find.byType(PersonalizationHeartBadge).first);
+    expect(changes.single.$1.id, '0');
+    expect(changes.single.$1.name, 'Item 0');
+    expect(changes.single.$2, isFalse);
+  });
+
   testWidgets('infinite scroll asks for the next page half a screen before '
       'the end, once', (tester) async {
     await tester.pumpWidget(
@@ -234,6 +273,15 @@ void main() {
         'Something went wrong. Check your connection and try again.';
     expect(find.text(errorText), findsOneWidget);
     expect(find.text('No results for your request.'), findsNothing);
+    // No magnifier over an error: it is not an empty answer.
+    expect(
+      tester
+          .widget<PersonalizationEmptyState>(
+            find.byType(PersonalizationEmptyState),
+          )
+          .showIcon,
+      isFalse,
+    );
     expect(find.widgetWithText(PersonalizationButton, 'Retry'), findsOneWidget);
     expect(errors, hasLength(1));
     expect(_cards(), 0);
@@ -405,5 +453,19 @@ void main() {
           .loadMoreText,
       'Retry',
     );
+  });
+
+  testWidgets('the title stands at the top, the cards 24 under it: its 8 and '
+      'the 16 of the grid', (tester) async {
+    await tester.pumpWidget(
+      _host(PersonalizationSearchResultsScreen(sdk: sdk, query: 'jacket')),
+    );
+    await tester.pump();
+    final title = tester.getRect(
+      find.byType(PersonalizationSearchResultsTitle),
+    );
+    final card = tester.getRect(find.byType(PersonalizationProductCard).first);
+    expect(title.top, 0);
+    expect(card.top - title.bottom, 24);
   });
 }

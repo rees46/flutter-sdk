@@ -16,7 +16,7 @@ enum PersonalizationCheckboxState { unchecked, checked, indeterminate }
 /// Цвета по умолчанию — токены кита. Хост, который рисует чекбокс в своих
 /// цветах, задаёт [checkedColor], [checkmarkColor], [uncheckedColor] и
 /// [borderColor]; каждый заменяет один токен, остальные остаются из темы.
-/// Заливки отключённого чекбокса — всегда токены `*Disabled`.
+/// Заливки отключённого чекбокса — всегда токены `*Disabled`, галка — Text/Light Hint.
 class PersonalizationCheckbox extends StatelessWidget {
   const PersonalizationCheckbox({
     super.key,
@@ -38,7 +38,7 @@ class PersonalizationCheckbox extends StatelessWidget {
   /// Заливка отмеченного и частичного. `null` — Button/Primary.
   final Color? checkedColor;
 
-  /// Галка и черта. `null` — Text/Light Primary.
+  /// Галка и черта. `null` — Text/Light Primary, у отключённого — Text/Light Hint.
   final Color? checkmarkColor;
 
   /// Заливка пустого. `null` — Background/Input.
@@ -67,7 +67,9 @@ class PersonalizationCheckbox extends StatelessWidget {
                   ? colors.backgroundInputDisabled
                   : uncheckedColor ?? colors.backgroundInput),
         border: isFilled ? null : borderColor ?? colors.lineInput,
-        glyph: checkmarkColor ?? colors.textLightPrimary,
+        glyph:
+            checkmarkColor ??
+            (disabled ? colors.textLightHint : colors.textLightPrimary),
         radius: theme.radius.resolve(PersonalizationRadiusToken.sm),
       ),
     );

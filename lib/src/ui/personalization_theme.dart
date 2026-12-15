@@ -265,8 +265,8 @@ class PersonalizationTheme {
   }
 }
 
-/// [base] с цветами бренда из [brand]: основной цвет, кнопки Primary, линия и текст
-/// бренда.
+/// [base] с цветами бренда из [brand]: основной цвет с приглушённой ступенью, кнопки
+/// Primary, линия и текст бренда.
 PersonalizationColors _withBrand(
   PersonalizationColors base,
   PersonalizationColors brand,
@@ -274,6 +274,7 @@ PersonalizationColors _withBrand(
   brandPrimary: brand.brandPrimary,
   buttonPrimary: brand.buttonPrimary,
   buttonPrimaryDisabled: brand.buttonPrimaryDisabled,
+  brandPrimarySubtle: brand.brandPrimarySubtle,
   lineBrand: brand.lineBrand,
   textBrand: brand.textBrand,
 );

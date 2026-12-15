@@ -35,6 +35,9 @@ dependencies:
   # The demo's mini-game is a web page: the game's link opens it in a WebView.
   webview_flutter: ^4.14.1
 
+  # The demo shop keeps its cart and favorites between launches.
+  shared_preferences: ^2.3.0
+
 dev_dependencies:
   integration_test:
     sdk: flutter

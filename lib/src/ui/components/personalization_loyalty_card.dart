@@ -207,14 +207,9 @@ class PersonalizationLoyaltyCard extends StatelessWidget {
     );
   }
 
-  // Подпись поля и баланса: 11/14, SemiBold, +0.04 em, прописными.
-  TextStyle _labelStyle(BuildContext context) => _style(
-    context,
-    fontSize: 11,
-    lineHeight: 14,
-    weight: FontWeight.w600,
-    letterSpacingEm: 0.04,
-  );
+  // Подпись поля и баланса: Inter Regular 11/14, +0.04 em, прописными (Wallet/Label).
+  TextStyle _labelStyle(BuildContext context) =>
+      _style(context, fontSize: 11, lineHeight: 14, letterSpacingEm: 0.04);
 
   // Трекинг в макете в долях кегля, TextStyle ждёт логические пиксели.
   TextStyle _style(
@@ -245,8 +240,9 @@ class PersonalizationLoyaltyCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: <Widget>[
           if (logo != null) SizedBox(height: _logoHeight, child: logo),
+          // Между логотипом и балансом Gap Modal (20), как в Wallet/Header (570:9076).
           if (logo != null && _hasBalance)
-            const SizedBox(width: PersonalizationSpacing.xl),
+            const SizedBox(width: PersonalizationSpacing.gapModal),
           if (_hasBalance)
             Expanded(
               // Строки баланса однострочные: IntrinsicHeight меряет шапку по

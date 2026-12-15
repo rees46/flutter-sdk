@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../personalization_theme.dart';
 import 'personalization_badge.dart';
 import 'personalization_button.dart';
+import 'personalization_heart_corner.dart';
 import 'personalization_product_image.dart';
 import 'personalization_rating.dart';
 import 'personalization_wrap_row.dart';
@@ -29,12 +30,16 @@ class PersonalizationProductRating {
 /// шириной 120 и ценой с кнопкой внизу справа. Пропорция картинки — [imageAspect]: на
 /// странице ProductCard (88:69) карточка нарисована с 4:3, 1:1 и 3:4, и её высота идёт
 /// за картинкой.
-/// У трёх типов разная типографика названия, цены и старой цены, поэтому она задана
-/// в таблице. Старая цена карусели — 16/24 по страницам ProductCard и Product Carousel;
-/// мастер-компонент Product там же даёт 14/20 — расхождение в макете, взяты страницы.
+/// У трёх типов разная типографика названия и цены и разное скругление картинки (Button LG,
+/// MD и SM), поэтому они заданы в таблице. Старая цена у всех 14/20 Text/Hint, зачёркнута,
+/// стоит на базовой линии цены через 8, у list — под ценой.
 ///
 /// Собрана из готовых блоков: [PersonalizationProductImage], [PersonalizationRating],
 /// [PersonalizationBadge] (скидка, вид danger), [PersonalizationButton].
+///
+/// С [onFavoriteChanged] в правом верхнем углу картинки — сердце «в избранное» в 4 от
+/// краёв. Бейдж скидки у колонок всегда в левом нижнем углу картинки в 4 от краёв, у list
+/// — рядом с ценой.
 class PersonalizationProductCard extends StatelessWidget {
   const PersonalizationProductCard({
     super.key,
@@ -51,6 +56,9 @@ class PersonalizationProductCard extends StatelessWidget {
     this.onAction,
     this.onTap,
     this.iconBuilder,
+    this.isFavorite = false,
+    this.onFavoriteChanged,
+    this.favoriteLabel = 'Favorites',
   });
 
   final PersonalizationProductCardType type;
@@ -76,6 +84,16 @@ class PersonalizationProductCard extends StatelessWidget {
   /// Нажатие на карточку целиком (не на кнопку) — открыть товар.
   final VoidCallback? onTap;
 
+  /// Товар в избранном; рисуется, когда задан [onFavoriteChanged].
+  final bool isFavorite;
+
+  /// Нажато сердце: состояние, в которое оно переходит. На карточку такое нажатие не
+  /// попадает. `null` — без сердца.
+  final ValueChanged<bool>? onFavoriteChanged;
+
+  /// Подпись сердца для скринридера.
+  final String favoriteLabel;
+
   final Widget Function(
     BuildContext context,
     String asset,
@@ -89,6 +107,11 @@ class PersonalizationProductCard extends StatelessWidget {
     final theme = PersonalizationTheme.of(context);
     final colors = theme.colors;
     final metrics = _metrics[type]!;
+    final Widget picture = PersonalizationProductImage(
+      image: image,
+      aspect: imageAspect,
+      radius: metrics.imageRadius(theme),
+    );
 
     TextStyle style(
       double fontSize,
@@ -161,9 +184,9 @@ class PersonalizationProductCard extends StatelessWidget {
             softWrap: false,
             overflow: TextOverflow.ellipsis,
             style: style(
-              metrics.oldPriceSize,
-              metrics.oldPriceLineHeight,
-              metrics.oldPriceLetterSpacing,
+              14,
+              20,
+              0.05,
               FontWeight.w400,
               colors.textHint,
             ).copyWith(decoration: TextDecoration.lineThrough),
@@ -184,6 +207,20 @@ class PersonalizationProductCard extends StatelessWidget {
             onPressed: onAction,
           );
 
+    final onFavoriteChanged = this.onFavoriteChanged;
+    final Widget? heart = onFavoriteChanged == null
+        ? null
+        : PositionedDirectional(
+            top: 0,
+            end: 0,
+            child: PersonalizationHeartCorner(
+              checked: isFavorite,
+              onChanged: onFavoriteChanged,
+              inset: _cornerInset,
+              semanticLabel: favoriteLabel,
+            ),
+          );
+
     // List: картинка шириной 120 слева, справа колонка — название с рейтингом сверху,
     // цена с кнопкой снизу. Высота строки — большее из картинки и текста, поэтому
     // IntrinsicHeight: колонка тянется до картинки, а низкая картинка её не сжимает.
@@ -195,9 +232,9 @@ class PersonalizationProductCard extends StatelessWidget {
             children: <Widget>[
               SizedBox(
                 width: 120,
-                child: PersonalizationProductImage(
-                  image: image,
-                  aspect: imageAspect,
+                child: Stack(
+                  fit: StackFit.passthrough,
+                  children: <Widget>[picture, ?heart],
                 ),
               ),
               const SizedBox(width: 12),
@@ -249,7 +286,7 @@ class PersonalizationProductCard extends StatelessWidget {
     }
 
     // Carousel и Grid: картинка, название, рейтинг, цена, кнопка — колонкой с шагом 8.
-    // У колонок скидка лежит на картинке: отступ 8 у carousel и 4 у grid.
+    // У колонок скидка лежит на картинке, в левом нижнем углу в 4 от краёв.
     // Колонка из двух групп: верх (картинка, название, рейтинг) и низ (цена, кнопка).
     // Когда ряд или карусель растягивают карточку до самой высокой соседки, лишнее
     // уходит между группами — цена с кнопкой остаются на одной линии, даже если
@@ -266,13 +303,14 @@ class PersonalizationProductCard extends StatelessWidget {
           children: <Widget>[
             Stack(
               children: <Widget>[
-                PersonalizationProductImage(image: image, aspect: imageAspect),
+                picture,
                 if (discountBadge != null)
-                  Positioned(
-                    top: metrics.badgeInset,
-                    right: metrics.badgeInset,
+                  PositionedDirectional(
+                    bottom: _cornerInset,
+                    start: _cornerInset,
                     child: discountBadge,
                   ),
+                ?heart,
               ],
             ),
             const SizedBox(height: 8),
@@ -290,12 +328,13 @@ class PersonalizationProductCard extends StatelessWidget {
             const SizedBox(height: 8),
             // Длинные цены («799 990 ₽» и «1 574 990 ₽») в колонку плитки рядом не
             // влезают: старая цена встаёт строкой над ценой, и цена с кнопкой остаются
-            // на линии соседей.
+            // на линии соседей. Рядом старая цена стоит на базовой линии цены.
             PersonalizationWrapRow(
               horizontalGap: 8,
               verticalGap: 0,
               wrapAbove: true,
-              alignBottom: true,
+              alignBaseline: true,
+              textDirection: Directionality.of(context),
               children: <Widget>[priceText, ?oldPriceText],
             ),
             if (action != null) ...<Widget>[const SizedBox(height: 8), action],
@@ -309,6 +348,9 @@ class PersonalizationProductCard extends StatelessWidget {
           : column,
     );
   }
+
+  /// Отступ сердца и бейджа скидки от краёв картинки.
+  static const double _cornerInset = 4;
 
   Widget _tappable(Widget child) => onTap == null
       ? child
@@ -326,10 +368,7 @@ class _CardMetrics {
     required this.nameLetterSpacing,
     required this.priceSize,
     required this.priceLineHeight,
-    required this.oldPriceSize,
-    required this.oldPriceLineHeight,
-    required this.oldPriceLetterSpacing,
-    required this.badgeInset,
+    required this.imageRadius,
   });
 
   final double nameSize,
@@ -337,11 +376,14 @@ class _CardMetrics {
       nameLetterSpacing,
       priceSize,
       priceLineHeight;
-  final double oldPriceSize,
-      oldPriceLineHeight,
-      oldPriceLetterSpacing,
-      badgeInset;
+
+  /// Скругление картинки по теме.
+  final double Function(PersonalizationTheme theme) imageRadius;
 }
+
+double _radiusLg(PersonalizationTheme theme) => theme.radius.buttonLg;
+double _radiusMd(PersonalizationTheme theme) => theme.radius.buttonMd;
+double _radiusSm(PersonalizationTheme theme) => theme.radius.buttonSm;
 
 const Map<PersonalizationProductCardType, _CardMetrics> _metrics =
     <PersonalizationProductCardType, _CardMetrics>{
@@ -351,10 +393,7 @@ const Map<PersonalizationProductCardType, _CardMetrics> _metrics =
         nameLetterSpacing: 0,
         priceSize: 20,
         priceLineHeight: 32,
-        oldPriceSize: 16,
-        oldPriceLineHeight: 24,
-        oldPriceLetterSpacing: 0,
-        badgeInset: 8,
+        imageRadius: _radiusLg,
       ),
       PersonalizationProductCardType.grid: _CardMetrics(
         nameSize: 16,
@@ -362,10 +401,7 @@ const Map<PersonalizationProductCardType, _CardMetrics> _metrics =
         nameLetterSpacing: 0,
         priceSize: 18,
         priceLineHeight: 28,
-        oldPriceSize: 14,
-        oldPriceLineHeight: 20,
-        oldPriceLetterSpacing: 0.05,
-        badgeInset: 4,
+        imageRadius: _radiusMd,
       ),
       PersonalizationProductCardType.list: _CardMetrics(
         nameSize: 14,
@@ -373,9 +409,6 @@ const Map<PersonalizationProductCardType, _CardMetrics> _metrics =
         nameLetterSpacing: 0.05,
         priceSize: 16,
         priceLineHeight: 24,
-        oldPriceSize: 14,
-        oldPriceLineHeight: 20,
-        oldPriceLetterSpacing: 0.05,
-        badgeInset: 0,
+        imageRadius: _radiusSm,
       ),
     };

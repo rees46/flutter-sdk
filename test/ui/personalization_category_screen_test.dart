@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rees46_sdk/rees46_sdk.dart';
+import 'package:rees46_sdk/src/ui/components/personalization_fallback_icon.dart';
 import 'package:rees46_sdk/src/pigeon/personalization_api.g.dart' as pigeon;
 
 /// Host API that answers `getCategory` from memory: [total] products, a page of the
@@ -181,6 +182,70 @@ void main() {
     await tester.pump();
     expect(api.pages, <int>[1, 2]);
     expect(_catalog(tester).count!.shown, 40);
+  });
+
+  testWidgets('the arrow of subcategories is there only with its callback', (
+    tester,
+  ) async {
+    var presses = 0;
+    for (final onSubcategories in <VoidCallback?>[null, () => presses++]) {
+      await tester.pumpWidget(
+        _host(
+          PersonalizationCategoryScreen(
+            sdk: sdk,
+            categoryId: 'tehnika-dlja-kuhni',
+            titleText: 'Техника',
+            onSubcategories: onSubcategories,
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(_title(tester).onSubcategories, onSubcategories);
+      expect(
+        find.bySemanticsLabel('Subcategories'),
+        onSubcategories == null ? findsNothing : findsOneWidget,
+      );
+    }
+    await tester.tap(find.bySemanticsLabel('Subcategories'));
+    expect(presses, 1);
+  });
+
+  testWidgets('hearts of the host\'s set; a press gives the raw product', (
+    tester,
+  ) async {
+    final changes = <(Product, bool)>[];
+    Widget screen({Set<String> ids = const <String>{}, bool hearts = true}) =>
+        _host(
+          PersonalizationCategoryScreen(
+            sdk: sdk,
+            categoryId: 'tehnika-dlja-kuhni',
+            favoriteIds: ids,
+            onFavoriteChanged: hearts
+                ? (product, isFavorite) => changes.add((product, isFavorite))
+                : null,
+          ),
+        );
+    await tester.pumpWidget(screen(hearts: false));
+    await tester.pump();
+    expect(find.byType(PersonalizationHeartBadge), findsNothing);
+
+    await tester.pumpWidget(screen(ids: {'1'}));
+    final hearts = find.byType(PersonalizationHeartBadge);
+    expect(
+      tester.widget<PersonalizationHeartBadge>(hearts.at(0)).checked,
+      isFalse,
+    );
+    expect(
+      tester.widget<PersonalizationHeartBadge>(hearts.at(1)).checked,
+      isTrue,
+    );
+    await tester.tap(hearts.at(1));
+    expect(changes.single.$1.id, '1');
+    expect(changes.single.$1.name, 'Item 1');
+    expect(changes.single.$2, isFalse);
+    // No source, no second request.
+    expect(api.sources, 0);
+    expect(api.pages, <int>[1]);
   });
 
   testWidgets('tracks the category view once: not per page, filter, sort or '
@@ -379,4 +444,92 @@ void main() {
     expect(api.categoryViews, isEmpty);
     expect(_catalog(tester).loading, isFalse);
   });
+
+  testWidgets('the title of the category stands at the top, the cards 16 '
+      'under it', (tester) async {
+    await tester.pumpWidget(screen());
+    await tester.pump();
+    final title = tester.getRect(
+      find.byType(PersonalizationSearchResultsTitle),
+    );
+    final card = tester.getRect(find.byType(PersonalizationProductCard).first);
+    expect(title.top, 0);
+    expect(card.top - title.bottom, 16);
+  });
+
+  testWidgets('the filters screen has no margin above its title either', (
+    tester,
+  ) async {
+    await tester.pumpWidget(screen());
+    await tester.pump();
+    await _openFilters(tester);
+    final title = tester.getRect(
+      find.descendant(
+        of: find.byType(PersonalizationFilters),
+        matching: find.byType(PersonalizationTitle),
+      ),
+    );
+    expect(title.top, 0);
+    expect(title.left, 16);
+  });
+
+  testWidgets('the screen hands its back label to the title', (tester) async {
+    await tester.pumpWidget(
+      _host(
+        PersonalizationCategoryScreen(
+          sdk: sdk,
+          categoryId: 'tehnika-dlja-kuhni',
+          backLabel: 'Назад',
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(_title(tester).backLabel, 'Назад');
+  });
+
+  testWidgets(
+    'an empty category shows the magnifier with nothing set by the '
+    'host: the kit draws it; a builder draws it instead; the host can hide it',
+    (tester) async {
+      api.total = 0;
+      await tester.pumpWidget(screen());
+      await tester.pump();
+      expect(find.text('No products in this category yet.'), findsOneWidget);
+      final own = tester.widget<PersonalizationFallbackIcon>(
+        find.byType(PersonalizationFallbackIcon),
+      );
+      expect(own.asset, PersonalizationIcons.magnifier);
+      expect(own.size, 80);
+
+      String? drawn;
+      await tester.pumpWidget(
+        _host(
+          PersonalizationCategoryScreen(
+            sdk: sdk,
+            categoryId: 'tehnika-dlja-kuhni',
+            iconBuilder: (context, asset, size, color) {
+              if (asset == PersonalizationIcons.magnifier) drawn = asset;
+              return SizedBox.square(dimension: size);
+            },
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(drawn, PersonalizationIcons.magnifier);
+      expect(find.byType(PersonalizationFallbackIcon), findsNothing);
+
+      await tester.pumpWidget(
+        _host(
+          PersonalizationCategoryScreen(
+            sdk: sdk,
+            categoryId: 'tehnika-dlja-kuhni',
+            showEmptyIcon: false,
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('No products in this category yet.'), findsOneWidget);
+      expect(find.byType(PersonalizationFallbackIcon), findsNothing);
+    },
+  );
 }

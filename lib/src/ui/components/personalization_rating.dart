@@ -6,13 +6,11 @@ import '../personalization_icons.dart';
 /// Рейтинг товара, короткая форма.
 ///
 /// Источник: Figma Mobile SDK UI Kit, секция Rating (88:209), фрейм Product Short (237:4711).
-/// Вариант Reviews меняет только данные и цвет звезды: без отзывов она серая.
+/// Вариант Reviews меняет только данные и цвет звезды: Semantic/Warning Subtle, а без
+/// отзывов — Semantic/Neutral Subtle.
 ///
 /// Внимание: типографика 16/20 — кегль со ступени base, интерлиньяж со ступени sm.
 /// Ступень base — это 16/24, поэтому размеры заданы явно.
-///
-/// Цвет заполненной звезды в макете не привязан к переменной, взят ближайший
-/// существующий токен semanticWarning — его стоит подтвердить у дизайнера.
 class PersonalizationRating extends StatelessWidget {
   const PersonalizationRating({
     super.key,
@@ -48,8 +46,8 @@ class PersonalizationRating extends StatelessWidget {
       color: colors.textHint,
     );
     final Color starColor = reviews > 0
-        ? colors.semanticWarning
-        : colors.lineGeneric;
+        ? colors.semanticWarningSubtle
+        : colors.neutralSubtle;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),

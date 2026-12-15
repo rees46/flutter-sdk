@@ -9,12 +9,14 @@ import 'package:flutter/widgets.dart';
 /// ценой у карточек колонкой: длинные цены («799 990 ₽» и «1 574 990 ₽») в колонку
 /// плитки рядом не помещаются.
 ///
-/// В строке дети выровнены по центру по вертикали (с [alignBottom] — по низу), второй
-/// стоит через [horizontalGap] после первого, а с [pinEnd] — у правого края (ряд тогда
+/// В строке дети выровнены по центру по вертикали (с [alignBottom] — по низу, с
+/// [alignBaseline] — по базовой линии текста), второй стоит через [horizontalGap] после первого, а с [pinEnd] — у правого края (ряд тогда
 /// занимает всю ширину). После переноса второй лежит под первым через [verticalGap]
-/// (с [wrapAbove] — над ним): у левого края, а с [pinEnd] — у правого. Ребёнок шире
-/// ряда ужимается до него. `Wrap` не подходит: одиночного ребёнка
+/// (с [wrapAbove] — над ним): у левого края, а с [pinEnd] без [wrapToStart] — у правого.
+/// Ребёнок шире ряда ужимается до него. `Wrap` не подходит: одиночного ребёнка
 /// в строке он ставит к началу, а кнопка должна остаться справа.
+///
+/// Начало ряда — слева; с [textDirection] справа налево — справа.
 ///
 /// Внутренний: из барреля не экспортируется.
 class PersonalizationWrapRow extends MultiChildRenderObjectWidget {
@@ -24,7 +26,10 @@ class PersonalizationWrapRow extends MultiChildRenderObjectWidget {
     required this.verticalGap,
     this.pinEnd = false,
     this.wrapAbove = false,
+    this.wrapToStart = false,
     this.alignBottom = false,
+    this.alignBaseline = false,
+    this.textDirection = TextDirection.ltr,
     super.children,
   });
 
@@ -32,7 +37,10 @@ class PersonalizationWrapRow extends MultiChildRenderObjectWidget {
   final double verticalGap;
   final bool pinEnd;
   final bool wrapAbove;
+  final bool wrapToStart;
   final bool alignBottom;
+  final bool alignBaseline;
+  final TextDirection textDirection;
 
   @override
   RenderPersonalizationWrapRow createRenderObject(BuildContext context) =>
@@ -41,7 +49,10 @@ class PersonalizationWrapRow extends MultiChildRenderObjectWidget {
         verticalGap: verticalGap,
         pinEnd: pinEnd,
         wrapAbove: wrapAbove,
+        wrapToStart: wrapToStart,
         alignBottom: alignBottom,
+        alignBaseline: alignBaseline,
+        textDirection: textDirection,
       );
 
   @override
@@ -54,7 +65,10 @@ class PersonalizationWrapRow extends MultiChildRenderObjectWidget {
       ..verticalGap = verticalGap
       ..pinEnd = pinEnd
       ..wrapAbove = wrapAbove
-      ..alignBottom = alignBottom;
+      ..wrapToStart = wrapToStart
+      ..alignBottom = alignBottom
+      ..alignBaseline = alignBaseline
+      ..textDirection = textDirection;
   }
 }
 
@@ -69,12 +83,18 @@ class RenderPersonalizationWrapRow extends RenderBox
     required double verticalGap,
     required bool pinEnd,
     bool wrapAbove = false,
+    bool wrapToStart = false,
     bool alignBottom = false,
+    bool alignBaseline = false,
+    TextDirection textDirection = TextDirection.ltr,
   }) : _horizontalGap = horizontalGap,
        _verticalGap = verticalGap,
        _pinEnd = pinEnd,
        _wrapAbove = wrapAbove,
-       _alignBottom = alignBottom;
+       _wrapToStart = wrapToStart,
+       _alignBottom = alignBottom,
+       _alignBaseline = alignBaseline,
+       _textDirection = textDirection;
 
   double _horizontalGap;
   set horizontalGap(double value) {
@@ -104,10 +124,31 @@ class RenderPersonalizationWrapRow extends RenderBox
     markNeedsLayout();
   }
 
+  bool _wrapToStart;
+  set wrapToStart(bool value) {
+    if (value == _wrapToStart) return;
+    _wrapToStart = value;
+    markNeedsLayout();
+  }
+
   bool _alignBottom;
   set alignBottom(bool value) {
     if (value == _alignBottom) return;
     _alignBottom = value;
+    markNeedsLayout();
+  }
+
+  bool _alignBaseline;
+  set alignBaseline(bool value) {
+    if (value == _alignBaseline) return;
+    _alignBaseline = value;
+    markNeedsLayout();
+  }
+
+  TextDirection _textDirection;
+  set textDirection(TextDirection value) {
+    if (value == _textDirection) return;
+    _textDirection = value;
     markNeedsLayout();
   }
 
@@ -182,10 +223,20 @@ class RenderPersonalizationWrapRow extends RenderBox
     final BoxConstraints childConstraints = BoxConstraints(
       maxWidth: constraints.maxWidth,
     );
-    final List<Size> sizes = _children
+    final List<RenderBox> children = _children;
+    final List<Size> sizes = children
         .map((RenderBox child) => child.getDryLayout(childConstraints))
         .toList();
-    return _place(constraints, sizes).size;
+    return _place(
+      constraints,
+      sizes,
+      (int index) =>
+          children[index].getDryBaseline(
+            childConstraints,
+            TextBaseline.alphabetic,
+          ) ??
+          sizes[index].height,
+    ).size;
   }
 
   @override
@@ -200,16 +251,29 @@ class RenderPersonalizationWrapRow extends RenderBox
     final _Placement placement = _place(
       constraints,
       children.map((RenderBox child) => child.size).toList(),
+      (int index) =>
+          children[index].getDistanceToBaseline(TextBaseline.alphabetic)!,
     );
     _wrapped = placement.wrapped;
     for (int i = 0; i < children.length; i++) {
+      final Offset offset = placement.offsets[i];
       (children[i].parentData! as _WrapRowParentData).offset =
-          placement.offsets[i];
+          _textDirection == TextDirection.ltr
+          ? offset
+          : Offset(
+              placement.size.width - children[i].size.width - offset.dx,
+              offset.dy,
+            );
     }
     size = placement.size;
   }
 
-  _Placement _place(BoxConstraints constraints, List<Size> sizes) {
+  /// [baselineOf] — расстояние от верха ребёнка до базовой линии его текста.
+  _Placement _place(
+    BoxConstraints constraints,
+    List<Size> sizes,
+    double Function(int index) baselineOf,
+  ) {
     if (sizes.isEmpty) {
       return _Placement(constraints.smallest, const <Offset>[], false);
     }
@@ -232,14 +296,24 @@ class RenderPersonalizationWrapRow extends RenderBox
     final double contentWidth = wrapped
         ? math.max(first.width, second.width)
         : first.width + _horizontalGap + second.width;
+    // Верх каждого ребёнка в строке по общей базовой линии.
+    double firstTop = 0;
+    double secondTop = 0;
+    if (_alignBaseline && !wrapped) {
+      final double firstBaseline = baselineOf(0);
+      final double secondBaseline = baselineOf(1);
+      final double line = math.max(firstBaseline, secondBaseline);
+      firstTop = line - firstBaseline;
+      secondTop = line - secondBaseline;
+    }
     final double height = wrapped
         ? first.height + _verticalGap + second.height
-        : math.max(first.height, second.height);
+        : math.max(firstTop + first.height, secondTop + second.height);
     final Size size = constraints.constrain(
       Size(pin ? constraints.maxWidth : contentWidth, height),
     );
     if (wrapped) {
-      final double x = _pinEnd ? size.width - second.width : 0;
+      final double x = _pinEnd && !_wrapToStart ? size.width - second.width : 0;
       return _Placement(size, <Offset>[
         Offset(0, _wrapAbove ? second.height + _verticalGap : 0),
         Offset(x, _wrapAbove ? 0 : first.height + _verticalGap),
@@ -249,8 +323,11 @@ class RenderPersonalizationWrapRow extends RenderBox
         ? size.width - second.width
         : first.width + _horizontalGap;
     return _Placement(size, <Offset>[
-      Offset(0, _inLine(height, first.height)),
-      Offset(secondX, _inLine(height, second.height)),
+      Offset(0, _alignBaseline ? firstTop : _inLine(height, first.height)),
+      Offset(
+        secondX,
+        _alignBaseline ? secondTop : _inLine(height, second.height),
+      ),
     ], false);
   }
 

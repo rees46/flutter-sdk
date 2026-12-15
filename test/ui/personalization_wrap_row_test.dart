@@ -10,6 +10,7 @@ const Key _second = ValueKey<String>('second');
 Widget _row({
   required double width,
   bool pinEnd = false,
+  bool wrapToStart = false,
   bool withSecond = true,
 }) => _host(
   width,
@@ -17,6 +18,7 @@ Widget _row({
     horizontalGap: 8,
     verticalGap: 4,
     pinEnd: pinEnd,
+    wrapToStart: wrapToStart,
     children: <Widget>[
       const SizedBox(key: _first, width: 100, height: 40),
       if (withSecond) const SizedBox(key: _second, width: 80, height: 20),
@@ -68,6 +70,19 @@ void main() {
 
     expect(_render(tester).isWrapped, isTrue);
     expect(tester.getSize(find.byType(PersonalizationWrapRow)).height, 64);
+    expect(tester.getTopLeft(find.byKey(_second)), const Offset(100, 44));
+  });
+
+  testWidgets('the pinned box can wrap to the left edge', (tester) async {
+    await tester.pumpWidget(_row(width: 180, pinEnd: true, wrapToStart: true));
+
+    expect(_render(tester).isWrapped, isTrue);
+    expect(tester.getTopLeft(find.byKey(_second)), const Offset(0, 44));
+
+    // In one line it stays at the right, and the switch lays out again.
+    await tester.pumpWidget(_row(width: 300, pinEnd: true, wrapToStart: true));
+    expect(tester.getTopLeft(find.byKey(_second)), const Offset(220, 10));
+    await tester.pumpWidget(_row(width: 180, pinEnd: true));
     expect(tester.getTopLeft(find.byKey(_second)), const Offset(100, 44));
   });
 

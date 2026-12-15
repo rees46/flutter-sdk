@@ -3,7 +3,10 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rees46_sdk/src/ui/components/personalization_fallback_icon.dart';
 import 'package:rees46_sdk/src/ui/personalization_ui.dart';
+
+import 'kit_host.dart';
 
 Widget _host(Widget popup, {ThemeData? theme}) => MaterialApp(
   theme: theme,
@@ -353,6 +356,145 @@ void main() {
 
     expect(tester.getRect(find.byType(Image)).top, 47);
   });
+  for (final (brightness, colors) in kitSchemes) {
+    testWidgets(
+      'the icon view draws check-shield of the success colour when the '
+      'host gives no icon, ${brightness.name}',
+      (tester) async {
+        for (final (presentation, side) in [
+          (PersonalizationInAppPopupPresentation.modal, 100.0),
+          (PersonalizationInAppPopupPresentation.fullscreen, 120.0),
+        ]) {
+          await tester.pumpWidget(
+            kitHost(
+              SizedBox(
+                width: 402,
+                height: 700,
+                child: PersonalizationInAppPopup(
+                  view: PersonalizationInAppPopupView.icon,
+                  presentation: presentation,
+                  title: 'Title',
+                  text: 'Text',
+                  actionText: 'Action',
+                  iconBuilder: kitIcon,
+                ),
+              ),
+              brightness: brightness,
+            ),
+          );
+          final icon = kitIconOf(tester, PersonalizationIcons.checkShield);
+          expect(icon.color, colors.semanticSuccess);
+          expect(icon.size, side);
+          expect(
+            tester.getSize(kitIconFinder(PersonalizationIcons.checkShield)),
+            Size(side, side),
+          );
+        }
+
+        // The host's icon wins; without a builder and an icon there is none.
+        await tester.pumpWidget(
+          kitHost(
+            const SizedBox(
+              width: 402,
+              height: 700,
+              child: PersonalizationInAppPopup(
+                view: PersonalizationInAppPopupView.icon,
+                title: 'Title',
+                icon: SizedBox(key: Key('own'), width: 10, height: 10),
+                iconBuilder: kitIcon,
+              ),
+            ),
+            brightness: brightness,
+          ),
+        );
+        expect(find.byKey(const Key('own')), findsOneWidget);
+        expect(kitIconFinder(PersonalizationIcons.checkShield), findsNothing);
+
+        // Without a builder the kit draws the shield itself, in the same place.
+        for (final (presentation, side) in [
+          (PersonalizationInAppPopupPresentation.modal, 100.0),
+          (PersonalizationInAppPopupPresentation.fullscreen, 120.0),
+        ]) {
+          await tester.pumpWidget(
+            kitHost(
+              SizedBox(
+                width: 402,
+                height: 700,
+                child: PersonalizationInAppPopup(
+                  view: PersonalizationInAppPopupView.icon,
+                  presentation: presentation,
+                  title: 'Title',
+                ),
+              ),
+              brightness: brightness,
+            ),
+          );
+          expect(tester.takeException(), isNull);
+          final shield = find.byType(PersonalizationFallbackIcon);
+          expect(shield, findsOneWidget);
+          final drawn = tester.widget<PersonalizationFallbackIcon>(shield);
+          expect(drawn.asset, PersonalizationIcons.checkShield);
+          expect(drawn.color, colors.semanticSuccess);
+          expect(tester.getSize(shield), Size(side, side));
+        }
+      },
+    );
+  }
+  for (final (brightness, colors) in kitSchemes) {
+    testWidgets('the cross is Text/Secondary, with a builder and without, '
+        '${brightness.name}', (tester) async {
+      for (final view in PersonalizationInAppPopupView.values) {
+        await tester.pumpWidget(
+          kitHost(
+            SizedBox(
+              width: 402,
+              height: 700,
+              child: PersonalizationInAppPopup(
+                view: view,
+                title: 'Title',
+                image:
+                    view == PersonalizationInAppPopupView.image ||
+                        view == PersonalizationInAppPopupView.imageBackground
+                    ? const _NoImage()
+                    : null,
+                iconBuilder: kitIcon,
+              ),
+            ),
+            brightness: brightness,
+          ),
+        );
+        expect(
+          kitIconOf(tester, PersonalizationIcons.crossLarge).color,
+          colors.textSecondary,
+          reason: view.name,
+        );
+      }
+      await tester.pumpWidget(
+        kitHost(
+          const SizedBox(
+            width: 402,
+            height: 700,
+            child: PersonalizationInAppPopup(
+              view: PersonalizationInAppPopupView.text,
+              title: 'Title',
+            ),
+          ),
+          brightness: brightness,
+        ),
+      );
+      final painted = tester.widgetList<CustomPaint>(
+        find.descendant(of: _cross, matching: find.byType(CustomPaint)),
+      );
+      expect(painted.where((paint) => paint.painter != null), isNotEmpty);
+      expect(
+        painted
+            .map((paint) => paint.painter)
+            .whereType<CustomPainter>()
+            .map((painter) => (painter as dynamic).color as Color),
+        contains(colors.textSecondary),
+      );
+    });
+  }
 }
 
 /// A picture that never loads: these tests only lay the popup out.

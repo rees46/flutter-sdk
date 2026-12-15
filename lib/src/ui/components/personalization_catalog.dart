@@ -35,7 +35,8 @@ class PersonalizationCatalogCount {
 /// [PersonalizationSearchResultsTitle], у категории [PersonalizationTitle] с
 /// переключателем вида. Поэтому заголовок здесь — слот, а не вариант.
 /// Три нижних элемента в макете скрываемые (showLoader, showCount, showLoadMore).
-/// Шаг блока 12, шаг плитки и списка 16 по обеим осям.
+/// Под заголовком лента в 16, под лентой нижние элементы в 32 (поля ленты и блока
+/// снизу по 16), между нижними элементами 16; шаг плитки и списка 16 по обеим осям.
 ///
 /// Пустая выдача — страница SearchResultsScreen, Search Results/Empty State (319:7743):
 /// заголовок тот же, вместо плитки [PersonalizationEmptyState]. Показывается, когда
@@ -57,6 +58,7 @@ class PersonalizationCatalog extends StatelessWidget {
     this.onProductTap,
     this.emptyText,
     this.emptyActionText,
+    this.emptyIcon = true,
     this.onEmptyAction,
     this.loading = false,
     this.count,
@@ -67,6 +69,9 @@ class PersonalizationCatalog extends StatelessWidget {
     this.controller,
     this.padding,
     this.showRating = true,
+    this.favoriteIds = const <String>{},
+    this.onFavoriteChanged,
+    this.favoriteLabel = 'Favorites',
   });
 
   final Widget? header;
@@ -86,6 +91,10 @@ class PersonalizationCatalog extends StatelessWidget {
   /// Кнопка под пустым состоянием — например, «повторить» после ошибки загрузки.
   /// `null` — без кнопки. На время загрузки прячется, как «загрузить ещё».
   final String? emptyActionText;
+
+  /// Лупа над текстом пустого состояния, как на экранах пустой выдачи и пустой категории.
+  /// Без [iconBuilder] кит рисует её сам; `false` — без лупы (например, над ошибкой).
+  final bool emptyIcon;
   final VoidCallback? onEmptyAction;
   final bool loading;
   final PersonalizationCatalogCount? count;
@@ -118,8 +127,22 @@ class PersonalizationCatalog extends StatelessWidget {
   /// товара есть.
   final bool showRating;
 
-  /// Шаг между блоками каталога.
-  static const double _gapBlock = PersonalizationSpacing.lg;
+  /// Id товаров в избранном; рисуется, когда задан [onFavoriteChanged].
+  final Set<String> favoriteIds;
+
+  /// Нажато сердце на карточке: товар и состояние, в которое оно переходит. Что в
+  /// избранном, держит хост — в [favoriteIds]. `null` — карточки без сердец.
+  final void Function(PersonalizationProduct product, bool isFavorite)?
+  onFavoriteChanged;
+
+  /// Подпись сердца для скринридера.
+  final String favoriteLabel;
+
+  /// Шаг между заголовком и лентой и между нижними элементами.
+  static const double _gapBlock = PersonalizationSpacing.xl;
+
+  /// Шаг между лентой и нижними элементами.
+  static const double _gapFooter = PersonalizationSpacing.xl4;
 
   /// Шаг карточек плитки и списка по обеим осям.
   static const double _gapTile = PersonalizationSpacing.xl;
@@ -141,7 +164,12 @@ class PersonalizationCatalog extends StatelessWidget {
     // Плитка идёт строками по две карточки, список — по одной.
     final int rows = grid ? (products.length + 1) ~/ 2 : products.length;
     final footer = <Widget>[
-      if (empty) PersonalizationEmptyState(message: emptyText!),
+      if (empty)
+        PersonalizationEmptyState(
+          message: emptyText!,
+          showIcon: emptyIcon,
+          iconBuilder: iconBuilder,
+        ),
       if (empty && (emptyActionText ?? '').isNotEmpty && !loading)
         _button(emptyActionText!, onEmptyAction),
       // Во фреймах с лоадером (296:3544, 299:6606) счётчика и кнопки нет — на время
@@ -196,7 +224,9 @@ class PersonalizationCatalog extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
                       for (int i = 0; i < footer.length; i++) ...<Widget>[
-                        if (i > 0 || header != null || rows > 0)
+                        if (i == 0 && rows > 0)
+                          const SizedBox(height: _gapFooter)
+                        else if (i > 0 || header != null)
                           const SizedBox(height: _gapBlock),
                         footer[i],
                       ],
@@ -267,6 +297,11 @@ class PersonalizationCatalog extends StatelessWidget {
           : () => onProductAction!(product),
       onTap: onProductTap == null ? null : () => onProductTap!(product),
       iconBuilder: iconBuilder,
+      isFavorite: favoriteIds.contains(product.id),
+      onFavoriteChanged: onFavoriteChanged == null
+          ? null
+          : (isFavorite) => onFavoriteChanged!(product, isFavorite),
+      favoriteLabel: favoriteLabel,
     );
   }
 }

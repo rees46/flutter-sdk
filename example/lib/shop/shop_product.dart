@@ -5,14 +5,15 @@ import 'package:rees46_sdk/models.dart';
 
 import '../demo_app.dart';
 import 'shop.dart';
+import 'shop_cart_store.dart';
 import 'shop_products.dart';
 
 /// Product screen of the demo shop, put together from the kit's pieces: `getProductInfo`,
 /// the product view sent to tracking once per opening, and recommender blocks for this
 /// product (`itemId`) — similar, bought with it and popular, each titled by the server
-/// and hidden while it has no products. On top the photo's card runs under the status
-/// bar with a round back button over it; "Add to cart" is pinned at the bottom with the
-/// price. No search and no app bar here.
+/// and hidden while it has no products. The shop's Header is on top, on the photo's card,
+/// which goes on under it with a round back button over the photo; "Add to cart" is
+/// pinned at the bottom with the price. No search and no app bar here.
 class ShopProductScreen extends StatefulWidget {
   const ShopProductScreen({
     super.key,
@@ -49,37 +50,19 @@ class _ShopProductScreenState extends State<ShopProductScreen> {
   Product? _product;
   Object? _error;
 
-  final ScrollController _scroll = ScrollController();
-  final GlobalKey _hero = GlobalKey();
-
-  /// The photo's card has scrolled out from under the status bar: the page shades it.
-  final ValueNotifier<bool> _shadeStatusBar = ValueNotifier<bool>(false);
-  double _statusBar = 0;
-  double? _heroHeight;
-
   /// Products each block shows: a hidden block takes no room, so its gap goes too.
   final Map<String, int> _blockCounts = <String, int>{};
 
   @override
   void initState() {
     super.initState();
-    _scroll.addListener(_onScroll);
     _trackView();
     _load();
   }
 
   @override
   void dispose() {
-    _scroll.dispose();
-    _shadeStatusBar.dispose();
     super.dispose();
-  }
-
-  void _onScroll() {
-    // The list drops the card once it is far out of view: its last height stands.
-    final hero = _heroHeight =
-        _hero.currentContext?.size?.height ?? _heroHeight;
-    _shadeStatusBar.value = hero != null && _scroll.offset > hero - _statusBar;
   }
 
   /// Once per opening, not per retry. The source a block or the search remembered
@@ -116,9 +99,10 @@ class _ShopProductScreenState extends State<ShopProductScreen> {
   @override
   Widget build(BuildContext context) {
     final product = _product;
-    _statusBar = MediaQuery.paddingOf(context).top;
     return ShopScaffold(
-      shadeStatusBar: _shadeStatusBar,
+      // The Header sits on the photo's card, which goes on under it.
+      header: ShopHeader(shopId: widget.shopId),
+      headerSurface: PersonalizationTheme.of(context).colors.backgroundCard,
       body: product != null
           ? _details(context, product)
           : Stack(
@@ -149,37 +133,36 @@ class _ShopProductScreenState extends State<ShopProductScreen> {
       children: [
         Expanded(
           child: ListView(
-            controller: _scroll,
             // From the very top: the photo's card goes under the status bar.
             padding: const EdgeInsets.only(bottom: PersonalizationSpacing.xl3),
             children: [
-              _ShopProductHero(key: _hero, product: product, card: card),
+              _ShopProductHero(product: product, card: card),
               // Each block is hidden until its products arrive, and stays hidden
               // when there are none.
               for (final String code in _productBlocks) ...<Widget>[
                 if ((_blockCounts[code] ?? 0) > 0)
                   const SizedBox(height: PersonalizationSpacing.xl3),
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: PersonalizationSpacing.paddingX,
+                // The block has its own margins of 16.
+                PersonalizationRecommenderBlock(
+                  key: ValueKey<String>(code),
+                  code: code,
+                  itemId: widget.productId,
+                  shopId: widget.shopId,
+                  actionText: shopAddToCartText,
+                  onLoaded: (count) {
+                    if (mounted && _blockCounts[code] != count) {
+                      setState(() => _blockCounts[code] = count);
+                    }
+                  },
+                  onProductTap: (item) =>
+                      ShopProductScreen.open(context, widget.shopId, item.id),
+                  onProductAction: (item) => addCardToShopCart(
+                    context,
+                    widget.shopId,
+                    item,
+                    blockCode: code,
                   ),
-                  child: PersonalizationRecommenderBlock(
-                    key: ValueKey<String>(code),
-                    code: code,
-                    itemId: widget.productId,
-                    shopId: widget.shopId,
-                    actionText: shopAddToCartText,
-                    onLoaded: (count) {
-                      if (mounted && _blockCounts[code] != count) {
-                        setState(() => _blockCounts[code] = count);
-                      }
-                    },
-                    onProductTap: (item) =>
-                        ShopProductScreen.open(context, widget.shopId, item.id),
-                    onProductAction: (item) =>
-                        addToShopCart(context, widget.shopId, item.id),
-                    iconBuilder: shopIcon,
-                  ),
+                  iconBuilder: shopIcon,
                 ),
               ],
             ],
@@ -190,8 +173,7 @@ class _ShopProductScreenState extends State<ShopProductScreen> {
           onAddToCart: () => addToShopCart(
             context,
             widget.shopId,
-            widget.productId,
-            price: product.price,
+            ShopCartLine.fromCatalog(product),
           ),
         ),
       ],
@@ -203,11 +185,7 @@ class _ShopProductScreenState extends State<ShopProductScreen> {
 /// card, which runs under the status bar and rounds off at the bottom. The back button
 /// is over its top and scrolls away with it; the system's back is still there.
 class _ShopProductHero extends StatelessWidget {
-  const _ShopProductHero({
-    super.key,
-    required this.product,
-    required this.card,
-  });
+  const _ShopProductHero({required this.product, required this.card});
 
   final Product product;
   final PersonalizationProduct card;

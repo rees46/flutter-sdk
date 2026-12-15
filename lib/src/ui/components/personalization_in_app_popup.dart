@@ -7,6 +7,7 @@ import '../personalization_spacing.dart';
 import '../personalization_theme.dart';
 import '../personalization_typography.dart';
 import 'personalization_button.dart';
+import 'personalization_fallback_icon.dart';
 
 /// Вид попапа: чем занято место над текстом.
 enum PersonalizationInAppPopupView { image, imageBackground, text, icon }
@@ -98,10 +99,12 @@ class PersonalizationInAppPopup extends StatelessWidget {
   /// формы обрезается.
   final double? imageAspectRatio;
 
-  /// Иконка вида [PersonalizationInAppPopupView.icon].
+  /// Иконка вида [PersonalizationInAppPopupView.icon]; её цвета — её собственные. Не
+  /// задана — как в макете, [PersonalizationIcons.checkShield] цвета Semantic/Success:
+  /// через [iconBuilder], а без него кит рисует щит сам.
   final Widget? icon;
 
-  /// Как нарисовать иконку крестика: пакет не рисует SVG сам.
+  /// Как нарисовать иконки крестика и вида «иконка»: пакет не рисует SVG сам.
   final Widget Function(
     BuildContext context,
     String asset,
@@ -226,13 +229,24 @@ class PersonalizationInAppPopup extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            if (view == PersonalizationInAppPopupView.icon &&
-                icon != null) ...<Widget>[
+            if (view == PersonalizationInAppPopupView.icon) ...<Widget>[
               Center(
                 child: SizedBox(
                   width: _modal ? 100 : 120,
                   height: _modal ? 100 : 120,
-                  child: icon,
+                  child:
+                      icon ??
+                      iconBuilder?.call(
+                        context,
+                        PersonalizationIcons.checkShield,
+                        _modal ? 100 : 120,
+                        colors.semanticSuccess,
+                      ) ??
+                      PersonalizationFallbackIcon(
+                        asset: PersonalizationIcons.checkShield,
+                        size: _modal ? 100 : 120,
+                        color: colors.semanticSuccess,
+                      ),
                 ),
               ),
               const SizedBox(height: PersonalizationSpacing.xl3),
@@ -372,20 +386,26 @@ class PersonalizationInAppPopup extends StatelessWidget {
   // Круг цвета карточки под полупрозрачной вторичной кнопкой: крестик виден на любом
   // фото, в отличие от тёмного варианта из макета (см. описание класса). Над самой
   // карточкой круг сливается с ней.
-  Widget _closeIcon(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: PersonalizationTheme.of(context).colors.backgroundCard,
-      shape: BoxShape.circle,
-    ),
-    child: PersonalizationButton(
-      size: PersonalizationButtonSize.md,
-      view: PersonalizationButtonView.secondary,
-      rounded: true,
-      iconStart: PersonalizationIcons.crossLarge,
-      iconBuilder: iconBuilder ?? _crossIcon,
-      onPressed: onClose,
-    ),
-  );
+  // Крестик Text/Secondary, как в Button/Close (469:2689), а не цвета кнопки.
+  Widget _closeIcon(BuildContext context) {
+    final colors = PersonalizationTheme.of(context).colors;
+    final draw = iconBuilder ?? _crossIcon;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.backgroundCard,
+        shape: BoxShape.circle,
+      ),
+      child: PersonalizationButton(
+        size: PersonalizationButtonSize.md,
+        view: PersonalizationButtonView.secondary,
+        rounded: true,
+        iconStart: PersonalizationIcons.crossLarge,
+        iconBuilder: (context, asset, size, _) =>
+            draw(context, asset, size, colors.textSecondary),
+        onPressed: onClose,
+      ),
+    );
+  }
 
   /// Сторона кнопки-крестика: иконка MD 24 и по 8 с каждой стороны.
   static const double _closeSize = 40;

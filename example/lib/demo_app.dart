@@ -245,6 +245,8 @@ abstract final class DemoScreens {
   static const String category = 'category';
   static const String product = 'product';
   static const String search = 'search';
+  static const String cart = 'cart';
+  static const String orderPlaced = 'order_placed';
 
   /// The mini-game, over any screen.
   static const String game = 'game';

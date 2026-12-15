@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rees46_sdk/src/ui/personalization_ui.dart';
 
+import 'kit_host.dart';
+
 Widget _host(Widget child) => MaterialApp(home: Center(child: child));
 
 BorderRadiusGeometry? _radius(WidgetTester tester) {
@@ -15,6 +17,68 @@ BorderRadiusGeometry? _radius(WidgetTester tester) {
 }
 
 void main() {
+  testWidgets('an icon button is a square of 48, 40 or 32 with the icon in the '
+      'middle, in every view and state', (tester) async {
+    const sides = {
+      PersonalizationButtonSize.lg: (48.0, 32.0),
+      PersonalizationButtonSize.md: (40.0, 24.0),
+      PersonalizationButtonSize.sm: (32.0, 20.0),
+    };
+    for (final MapEntry(key: size, value: (side, icon)) in sides.entries) {
+      for (final view in PersonalizationButtonView.values) {
+        for (final rounded in [false, true]) {
+          for (final enabled in [false, true]) {
+            for (final asEnd in [false, true]) {
+              await tester.pumpWidget(
+                _host(
+                  PersonalizationButton(
+                    size: size,
+                    view: view,
+                    rounded: rounded,
+                    iconStart: asEnd ? null : PersonalizationIcons.crossLarge,
+                    iconEnd: asEnd ? PersonalizationIcons.crossLarge : null,
+                    onPressed: enabled ? () {} : null,
+                    iconBuilder: kitIcon,
+                  ),
+                ),
+              );
+              final reason = '$size $view $rounded $enabled $asEnd';
+              final button = tester.getRect(find.byType(PersonalizationButton));
+              expect(button.size, Size.square(side), reason: reason);
+              final drawn = tester.getRect(find.byType(KitIcon));
+              expect(drawn.size, Size.square(icon), reason: reason);
+              expect(drawn.center, button.center, reason: reason);
+            }
+          }
+        }
+      }
+    }
+  });
+
+  testWidgets('a button with a label keeps its paddings', (tester) async {
+    for (final (size, height, start, end) in [
+      (PersonalizationButtonSize.lg, 48.0, 16.0, 24.0),
+      (PersonalizationButtonSize.md, 40.0, 12.0, 16.0),
+      (PersonalizationButtonSize.sm, 32.0, 8.0, 12.0),
+    ]) {
+      await tester.pumpWidget(
+        _host(
+          PersonalizationButton(
+            label: 'Sort',
+            size: size,
+            iconStart: PersonalizationIcons.arrowsUpDown,
+            onPressed: () {},
+            iconBuilder: kitIcon,
+          ),
+        ),
+      );
+      final button = tester.getRect(find.byType(PersonalizationButton));
+      expect(button.height, height);
+      expect(tester.getRect(find.byType(KitIcon)).left - button.left, start);
+      expect(button.right - tester.getRect(find.text('Sort')).right, end);
+    }
+  });
+
   testWidgets('a rounded icon button is a circle', (tester) async {
     await tester.pumpWidget(
       _host(

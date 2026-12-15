@@ -10,6 +10,8 @@ import 'app_theme_mode.dart';
 import 'demo_app.dart';
 import 'stories_polls_demo.dart';
 
+part 'ui_kit_cards.dart';
+
 /// "UI Kit" tab (see `DemoTabs`) — the design system, one exhibit per component.
 ///
 /// "Components" walks through the primitives in every size, view and state the
@@ -17,6 +19,8 @@ import 'stories_polls_demo.dart';
 /// (the live recommender block of the demo shop, product cards, products blocks,
 /// instant search, the catalogue, the filters screen, in-app popups, the toast,
 /// the loyalty card);
+/// "Cards" shows the cards of a cart, orders, messages, a profile, a product and its
+/// reviews, by group;
 /// "Search" runs the two data-bound search widgets against the demo shop: the
 /// instant search field, and the results screen it opens on submit;
 /// "Stories" shows the Stories V2 components one by one, a sample viewer that runs
@@ -40,15 +44,18 @@ class UiKitPane extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 4,
+      length: 5,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('UI Kit'),
           actions: const <Widget>[_AppearanceSwitch()],
           bottom: const TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
             tabs: [
               Tab(text: 'Components'),
               Tab(text: 'Blocks'),
+              Tab(text: 'Cards'),
               Tab(text: 'Search'),
               Tab(text: 'Stories'),
             ],
@@ -58,6 +65,7 @@ class UiKitPane extends StatelessWidget {
           children: [
             _Showcase(exhibits: _componentExhibits),
             _Showcase(exhibits: _blockExhibits(shopId)),
+            _Showcase(exhibits: _cardExhibits),
             _SearchFlow(shopId: shopId),
             _Showcase(exhibits: _storyExhibits(shopId)),
           ],
@@ -161,10 +169,14 @@ class _SearchFlowState extends State<_SearchFlow> {
 }
 
 class _Exhibit {
-  const _Exhibit(this.title, this.build);
+  const _Exhibit(this.title, this.build) : wide = false;
+
+  /// An exhibit across the whole width: blocks of products have their own margins.
+  const _Exhibit.wide(this.title, this.build) : wide = true;
 
   final String title;
   final WidgetBuilder build;
+  final bool wide;
 }
 
 class _Showcase extends StatelessWidget {
@@ -177,18 +189,29 @@ class _Showcase extends StatelessWidget {
     final caption = Theme.of(context).textTheme.bodySmall?.copyWith(
       color: Theme.of(context).colorScheme.onSurfaceVariant,
     );
+    const side = EdgeInsets.symmetric(horizontal: 16);
     return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 40),
+      padding: const EdgeInsets.fromLTRB(0, 16, 0, 40),
       itemCount: exhibits.length,
       separatorBuilder: (_, _) => const SizedBox(height: 24),
       itemBuilder: (context, index) {
         final exhibit = exhibits[index];
+        final content = exhibit.build(context);
         return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(exhibit.title, style: caption),
-            const SizedBox(height: 8),
-            exhibit.build(context),
+            Padding(
+              padding: side,
+              child: Text(exhibit.title, style: caption),
+            ),
+            if (!exhibit.wide) const SizedBox(height: 8),
+            if (exhibit.wide)
+              content
+            else
+              Padding(
+                padding: side,
+                child: Align(alignment: Alignment.topLeft, child: content),
+              ),
           ],
         );
       },
@@ -260,11 +283,53 @@ final List<_Exhibit> _componentExhibits = [
       ],
     );
   }),
-  _Exhibit('Button Group — MD and SM', (context) {
-    return const _Row(
+  _Exhibit('Button — icon only: 48, 40 and 32, every view, rounded', (context) {
+    return _Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _ButtonGroupExhibit(size: PersonalizationButtonGroupSize.md),
-        _ButtonGroupExhibit(size: PersonalizationButtonGroupSize.sm),
+        for (final size in PersonalizationButtonSize.values)
+          _Row(
+            children: [
+              for (final view in PersonalizationButtonView.values)
+                PersonalizationButton(
+                  size: size,
+                  view: view,
+                  iconStart: PersonalizationIcons.copy,
+                  iconBuilder: _icon,
+                  onPressed: () {},
+                ),
+              PersonalizationButton(
+                size: size,
+                view: PersonalizationButtonView.secondary,
+                rounded: true,
+                iconStart: PersonalizationIcons.crossLarge,
+                iconBuilder: _icon,
+                onPressed: () {},
+              ),
+              PersonalizationButton(
+                size: size,
+                iconStart: PersonalizationIcons.copy,
+                iconBuilder: _icon,
+              ),
+            ],
+          ),
+      ],
+    );
+  }),
+  _Exhibit('Button Group — icons and text, MD and SM, primary and secondary', (
+    context,
+  ) {
+    return _Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final view in PersonalizationButtonGroupView.values)
+          for (final size in PersonalizationButtonGroupSize.values)
+            _ScrollRow(
+              children: [
+                _ButtonGroupExhibit(size: size, view: view),
+                _ButtonGroupExhibit(size: size, view: view, text: true),
+              ],
+            ),
       ],
     );
   }),
@@ -290,13 +355,191 @@ final List<_Exhibit> _componentExhibits = [
           iconBuilder: _icon,
           onSelectTap: () {},
         ),
+        for (final type in PersonalizationInputFieldType.values)
+          PersonalizationInputField(
+            size: PersonalizationInputFieldSize.md,
+            type: type,
+            controller: TextEditingController(
+              text: type == PersonalizationInputFieldType.number
+                  ? '1'
+                  : 'Disabled',
+            ),
+            enabled: false,
+            iconBuilder: _icon,
+          ),
+      ],
+    );
+  }),
+  _Exhibit('Input Field — number (1 to 10) and password, LG / MD / SM', (
+    context,
+  ) {
+    return _Column(
+      children: [
+        for (final size in PersonalizationInputFieldSize.values) ...[
+          PersonalizationInputField(
+            size: size,
+            type: PersonalizationInputFieldType.number,
+            controller: TextEditingController(text: '1'),
+            min: 1,
+            max: 10,
+            iconBuilder: _icon,
+          ),
+          PersonalizationInputField(
+            size: size,
+            type: PersonalizationInputFieldType.password,
+            controller: TextEditingController(text: 'password'),
+            iconBuilder: _icon,
+          ),
+        ],
+      ],
+    );
+  }),
+  _Exhibit('Input Field — label and message: default, danger, disabled', (
+    context,
+  ) {
+    return _Column(
+      children: [
+        for (final size in PersonalizationInputFieldSize.values)
+          PersonalizationInputField(
+            size: size,
+            type: PersonalizationInputFieldType.input,
+            label: 'Email',
+            message: 'We send the code here',
+            placeholder: 'name@shop.com',
+            iconBuilder: _icon,
+          ),
+        for (final type in PersonalizationInputFieldType.values)
+          PersonalizationInputField(
+            size: PersonalizationInputFieldSize.md,
+            type: type,
+            label: 'Danger, ${type.name}',
+            message: 'Check the value',
+            danger: true,
+            controller: TextEditingController(text: '1'),
+            iconBuilder: _icon,
+          ),
         PersonalizationInputField(
           size: PersonalizationInputFieldSize.md,
           type: PersonalizationInputFieldType.input,
-          placeholder: 'Disabled',
+          label: 'Disabled',
+          message: 'Not available now',
+          placeholder: 'Value',
           enabled: false,
           iconBuilder: _icon,
         ),
+      ],
+    );
+  }),
+  _Exhibit('Field Label, Field Message — LG / MD / SM', (context) {
+    return _Column(
+      children: [
+        for (final state in PersonalizationFieldState.values)
+          _ScrollRow(
+            children: [
+              for (final size in PersonalizationInputFieldSize.values) ...[
+                PersonalizationFieldLabel(
+                  text: 'Label',
+                  size: size,
+                  state: state,
+                ),
+                PersonalizationFieldMessage(
+                  text: 'Message',
+                  size: size,
+                  state: state,
+                ),
+              ],
+            ],
+          ),
+      ],
+    );
+  }),
+  _Exhibit(
+    'Toggle — MD and SM: on, off, disabled',
+    (context) => _Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final size in PersonalizationToggleSize.values)
+          _Row(
+            children: [
+              for (final checked in [true, false])
+                _Keep<bool>(
+                  initial: checked,
+                  builder: (value, set) => PersonalizationToggle(
+                    checked: value,
+                    size: size,
+                    semanticLabel: 'Notifications',
+                    onChanged: set,
+                  ),
+                ),
+              for (final checked in [true, false])
+                PersonalizationToggle(
+                  checked: checked,
+                  size: size,
+                  disabled: true,
+                ),
+            ],
+          ),
+      ],
+    ),
+  ),
+  _Exhibit('Radio — off, on, disabled', (context) {
+    return const _Row(
+      children: [
+        PersonalizationRadio(),
+        PersonalizationRadio(checked: true),
+        PersonalizationRadio(disabled: true),
+        PersonalizationRadio(checked: true, disabled: true),
+      ],
+    );
+  }),
+  _Exhibit('Radio with Label — MD and SM: off, on, disabled', (context) {
+    return _Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final size in PersonalizationRadioWithLabelSize.values)
+          for (final disabled in [false, true])
+            _Row(
+              children: [
+                for (final checked in [false, true])
+                  PersonalizationRadioWithLabel(
+                    label: disabled ? 'Disabled' : 'Label',
+                    size: size,
+                    checked: checked,
+                    disabled: disabled,
+                  ),
+              ],
+            ),
+      ],
+    );
+  }),
+  _Exhibit('Radio Group — one choice, MD and SM, with a disabled item', (
+    context,
+  ) {
+    return _Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final size in PersonalizationRadioWithLabelSize.values)
+          _Keep<String>(
+            initial: 'courier',
+            builder: (value, set) => PersonalizationRadioGroup(
+              size: size,
+              semanticLabel: 'Delivery',
+              value: value,
+              onChanged: set,
+              items: const [
+                PersonalizationRadioGroupItem(id: 'courier', title: 'Courier'),
+                PersonalizationRadioGroupItem(
+                  id: 'pickup',
+                  title: 'Pickup point',
+                ),
+                PersonalizationRadioGroupItem(
+                  id: 'post',
+                  title: 'Post',
+                  disabled: true,
+                ),
+              ],
+            ),
+          ),
       ],
     );
   }),
@@ -328,6 +571,145 @@ final List<_Exhibit> _componentExhibits = [
       ],
     );
   }),
+  _Exhibit('Page Title — back, actions, close; with details', (context) {
+    return _Column(
+      children: [
+        PersonalizationPageTitle(
+          title: 'Orders',
+          onBack: () {},
+          onClose: () {},
+          actions: const [_ButtonGroupExhibit()],
+          iconBuilder: _icon,
+        ),
+        PersonalizationPageTitle(
+          title: 'Subscriptions',
+          onBack: () {},
+          iconBuilder: _icon,
+        ),
+        PersonalizationPageTitle.details(
+          title: 'Support',
+          description: 'Online',
+          initials: 'AV',
+          onBack: () {},
+          onClose: () {},
+          iconBuilder: _icon,
+        ),
+      ],
+    );
+  }),
+  _Exhibit('Section Title — plain, with "Show all"', (context) {
+    return _Column(
+      children: [
+        const PersonalizationSectionTitle(title: 'About the product'),
+        PersonalizationSectionTitle(
+          title: 'Reviews',
+          showAllText: 'Show all',
+          onShowAll: () {},
+          iconBuilder: _icon,
+        ),
+      ],
+    );
+  }),
+  _Exhibit(
+    'Message Date',
+    (context) => const PersonalizationMessageDate(label: '20 December 2026'),
+  ),
+  _Exhibit('Header — with everything; without the cart', (context) {
+    return _Column(
+      children: [
+        _Keep<int>(
+          initial: 5,
+          builder: (count, set) => PersonalizationHeader(
+            title: 'Demo Store',
+            cartCount: count,
+            onMenu: () => set(0),
+            onCart: () => set(count + 1),
+            onAccount: () {},
+            iconBuilder: _icon,
+          ),
+        ),
+        PersonalizationHeader(
+          title: 'Demo Store',
+          showCart: false,
+          onMenu: () {},
+          onAccount: () {},
+          iconBuilder: _icon,
+        ),
+      ],
+    );
+  }),
+  _Exhibit(
+    'Drawer — the catalog menu; the same full screen',
+    (context) => _Column(
+      children: [
+        SizedBox(height: 420, child: _drawer(() {})),
+        PersonalizationButton(
+          label: 'Open full screen',
+          size: PersonalizationButtonSize.md,
+          view: PersonalizationButtonView.secondary,
+          onPressed: () => Navigator.of(context, rootNavigator: true).push(
+            MaterialPageRoute<void>(
+              fullscreenDialog: true,
+              builder: (context) =>
+                  Scaffold(body: _drawer(() => Navigator.of(context).pop())),
+            ),
+          ),
+        ),
+      ],
+    ),
+  ),
+  _Exhibit('Menu Item — icon, badge, chevron', (context) {
+    return _Column(
+      children: [
+        PersonalizationMenuItem(
+          label: 'Orders',
+          icon: PersonalizationIcons.bags,
+          badge: '3',
+          onPressed: () {},
+          iconBuilder: _icon,
+        ),
+        PersonalizationMenuItem(
+          label: 'Messages',
+          icon: PersonalizationIcons.messageCenter,
+          onPressed: () {},
+          iconBuilder: _icon,
+        ),
+        PersonalizationMenuItem(
+          label: 'Sign out',
+          icon: PersonalizationIcons.logOut,
+          showChevron: false,
+          onPressed: () {},
+          iconBuilder: _icon,
+        ),
+      ],
+    );
+  }),
+  _Exhibit('Dropdown — under a button; a long one; the menu itself', (context) {
+    return _Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _ScrollRow(
+          children: [
+            _DropdownExhibit(items: _dropdownItems(5)),
+            _DropdownExhibit(items: _dropdownItems(40), initial: 24),
+          ],
+        ),
+        SizedBox(
+          width: 173,
+          child: PersonalizationDropdownMenu(
+            items: const [
+              PersonalizationDropdownItem(label: 'Selected'),
+              PersonalizationDropdownItem(label: 'Menuitem'),
+              PersonalizationDropdownItem(label: 'Disabled', enabled: false),
+            ],
+            selectedIndex: 0,
+            onSelected: (_) {},
+            iconBuilder: _icon,
+          ),
+        ),
+      ],
+    );
+  }),
   _Exhibit('Link — text action next to a field or a label', (context) {
     return _Row(
       children: [
@@ -340,6 +722,14 @@ final List<_Exhibit> _componentExhibits = [
     'Search Results Title',
     (context) => const _SearchResultsTitleExhibit(),
   ),
+  _Exhibit('Search Results Title — of a category, the arrow of subcategories', (
+    context,
+  ) {
+    return _SearchResultsTitleExhibit(
+      onSubcategories: () =>
+          PersonalizationToast.show(context, 'Subcategories'),
+    );
+  }),
   _Exhibit('Accordion — collapsed with count, expanded', (context) {
     return _Column(
       children: [
@@ -356,33 +746,86 @@ final List<_Exhibit> _componentExhibits = [
     'List Label',
     (context) => const PersonalizationListLabel(label: 'Popular categories'),
   ),
-  _Exhibit('Badge — warning LG / MD / SM, danger', (context) {
-    return const _Row(
+  _Exhibit('Badge — six views, LG / MD / SM', (context) {
+    return _Column(
       children: [
-        PersonalizationBadge(label: 'New', size: PersonalizationBadgeSize.lg),
-        PersonalizationBadge(label: 'New', size: PersonalizationBadgeSize.md),
-        PersonalizationBadge(label: 'New', size: PersonalizationBadgeSize.sm),
-        PersonalizationBadge(
-          label: '-15%',
-          size: PersonalizationBadgeSize.md,
-          view: PersonalizationBadgeView.danger,
+        for (final size in PersonalizationBadgeSize.values.reversed)
+          _ScrollRow(
+            children: [
+              for (final view in PersonalizationBadgeView.values)
+                PersonalizationBadge(label: '5', size: size, view: view),
+            ],
+          ),
+        const _ScrollRow(
+          children: [
+            PersonalizationBadge(label: 'New'),
+            PersonalizationBadge(
+              label: '-15%',
+              size: PersonalizationBadgeSize.md,
+              view: PersonalizationBadgeView.danger,
+            ),
+          ],
         ),
+      ],
+    );
+  }),
+  _Exhibit('Status — five views, LG / MD / SM; without a label', (context) {
+    return _Column(
+      children: [
+        for (final size in PersonalizationStatusSize.values)
+          _ScrollRow(
+            children: [
+              for (final view in PersonalizationStatusView.values)
+                PersonalizationStatus(label: view.name, view: view, size: size),
+            ],
+          ),
+        _Row(
+          children: [
+            for (final view in PersonalizationStatusView.values)
+              PersonalizationStatus(
+                label: view.name,
+                view: view,
+                showLabel: false,
+              ),
+          ],
+        ),
+      ],
+    );
+  }),
+  _Exhibit('Avatar — initials and an image, LG / MD / SM; five views', (
+    context,
+  ) {
+    return _Column(
+      children: [
+        _Row(
+          children: [
+            for (final view in PersonalizationAvatarView.values)
+              PersonalizationAvatar(
+                initials: 'AV',
+                size: PersonalizationAvatarSize.sm,
+                view: view,
+              ),
+          ],
+        ),
+        for (final image in [null, _image('pegasus')])
+          _Row(
+            children: [
+              for (final size in PersonalizationAvatarSize.values)
+                PersonalizationAvatar(initials: 'AV', image: image, size: size),
+            ],
+          ),
       ],
     );
   }),
   _Exhibit('Tag — primary with remove, secondary', (context) {
     return _Row(
       children: [
-        PersonalizationTag(
-          label: 'Nike',
-          onRemove: () {},
-          removeIconBuilder: _removeIcon,
-        ),
+        PersonalizationTag(label: 'Nike', onRemove: () {}, iconBuilder: _icon),
         PersonalizationTag(
           label: 'Size 42',
           view: PersonalizationTagView.secondary,
           onRemove: () {},
-          removeIconBuilder: _removeIcon,
+          iconBuilder: _icon,
         ),
         const PersonalizationTag(
           label: 'Running',
@@ -394,38 +837,64 @@ final List<_Exhibit> _componentExhibits = [
   _Exhibit(
     'Checkbox — unchecked, checked, indeterminate, disabled; with label',
     (context) {
-      return const _Column(
+      return _Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _Row(
             children: [
-              PersonalizationCheckbox(
-                state: PersonalizationCheckboxState.unchecked,
-              ),
-              PersonalizationCheckbox(
-                state: PersonalizationCheckboxState.checked,
-              ),
-              PersonalizationCheckbox(
-                state: PersonalizationCheckboxState.indeterminate,
-              ),
-              PersonalizationCheckbox(
-                state: PersonalizationCheckboxState.checked,
-                disabled: true,
-              ),
+              for (final disabled in [false, true])
+                for (final state in PersonalizationCheckboxState.values)
+                  PersonalizationCheckbox(state: state, disabled: disabled),
             ],
           ),
-          PersonalizationCheckboxWithLabel(
-            label: 'In stock only',
-            state: PersonalizationCheckboxState.checked,
-          ),
+          for (final size in PersonalizationCheckboxWithLabelSize.values) ...[
+            _Keep<PersonalizationCheckboxState>(
+              initial: PersonalizationCheckboxState.checked,
+              builder: (state, set) => PersonalizationCheckboxWithLabel(
+                label: 'In stock only, ${size.name.toUpperCase()}',
+                state: state,
+                size: size,
+                onChanged: set,
+              ),
+            ),
+            for (final state in [
+              PersonalizationCheckboxState.unchecked,
+              PersonalizationCheckboxState.checked,
+            ])
+              PersonalizationCheckboxWithLabel(
+                label: 'Disabled',
+                state: state,
+                size: size,
+                disabled: true,
+              ),
+          ],
         ],
       );
     },
   ),
-  _Exhibit('Dots, Count, Rating', (context) {
+  _Exhibit('Dots — bar and round (on dark too), Count, Rating', (context) {
     return _Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const PersonalizationDots(count: 5, selectedIndex: 1),
+        const PersonalizationDots(
+          count: 5,
+          selectedIndex: 1,
+          view: PersonalizationDotsView.round,
+        ),
+        const ColoredBox(
+          color: Colors.black,
+          child: PersonalizationDots(count: 5, selectedIndex: 1, onDark: true),
+        ),
+        const ColoredBox(
+          color: Colors.black,
+          child: PersonalizationDots(
+            count: 5,
+            selectedIndex: 1,
+            onDark: true,
+            view: PersonalizationDotsView.round,
+          ),
+        ),
         const PersonalizationCount(
           prefix: 'Showing',
           shown: 12,
@@ -433,14 +902,86 @@ final List<_Exhibit> _componentExhibits = [
           total: 128,
         ),
         PersonalizationRating(value: '4.7', reviews: 128, iconBuilder: _icon),
+        PersonalizationRating(value: '0', reviews: 0, iconBuilder: _icon),
       ],
     );
   }),
-  _Exhibit('Loader, Pinned Badge', (context) {
+  _Exhibit('Rating Full — with reviews and without', (context) {
+    return _Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        PersonalizationRatingFull(
+          value: '4.7',
+          stars: 4.7,
+          reviews: 257,
+          iconBuilder: _icon,
+        ),
+        PersonalizationRatingFull(
+          value: '0',
+          stars: 0,
+          reviews: 0,
+          iconBuilder: _icon,
+        ),
+      ],
+    );
+  }),
+  _Exhibit('Review Stars — LG / MD / SM, 0 to 5; editable by tap and drag', (
+    context,
+  ) {
+    return _Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final size in PersonalizationReviewStarsSize.values)
+          _ScrollRow(
+            children: [
+              for (final value in [5.0, 3.0, 0.0])
+                PersonalizationReviewStars(
+                  value: value,
+                  size: size,
+                  iconBuilder: _icon,
+                ),
+            ],
+          ),
+        _Keep<int>(
+          initial: 3,
+          builder: (value, set) => PersonalizationReviewStars(
+            value: value.toDouble(),
+            size: PersonalizationReviewStarsSize.lg,
+            semanticLabel: 'Your rating',
+            onChanged: set,
+            iconBuilder: _icon,
+          ),
+        ),
+      ],
+    );
+  }),
+  _Exhibit('Loader, Pinned Badge, Heart Badge (empty, checked, MD, LG)', (
+    context,
+  ) {
     return _Row(
       children: [
         const PersonalizationLoader(),
         PersonalizationPinnedBadge(iconBuilder: _icon),
+        for (final size in PersonalizationHeartBadgeSize.values)
+          for (final checked in [false, true])
+            _Keep<bool>(
+              initial: checked,
+              builder: (value, set) => PersonalizationHeartBadge(
+                size: size,
+                checked: value,
+                onChanged: set,
+              ),
+            ),
+      ],
+    );
+  }),
+  _Exhibit('Progress Bar — 0, 25, 50 and 100 %', (context) {
+    return const _Column(
+      children: [
+        PersonalizationProgressBar(value: 0),
+        PersonalizationProgressBar(value: 0.25),
+        PersonalizationProgressBar(value: 0.5),
+        PersonalizationProgressBar(value: 1),
       ],
     );
   }),
@@ -460,11 +1001,68 @@ final List<_Exhibit> _componentExhibits = [
     );
   }),
   _Exhibit(
-    'Empty State',
+    'Empty State — with the magnifier of empty results',
     (context) => const PersonalizationEmptyState(
       message: 'No results for your request.',
+      showIcon: true,
+      iconBuilder: _icon,
     ),
   ),
+  _Exhibit('State — success with an action; neutral', (context) {
+    return _Column(
+      children: [
+        PersonalizationState(
+          icon: PersonalizationIcons.checkCircle,
+          view: PersonalizationStateView.success,
+          title: 'Order placed',
+          message: 'We will call you to confirm it',
+          actionText: 'My orders',
+          onAction: () {},
+          iconBuilder: _icon,
+        ),
+        const PersonalizationState(
+          icon: PersonalizationIcons.star,
+          title: 'No reviews yet',
+          iconBuilder: _icon,
+        ),
+      ],
+    );
+  }),
+  _Exhibit('Modal Bar, Alert Bar — dark in both themes', (context) {
+    return _Column(
+      children: [
+        PersonalizationModalBar(
+          children: [
+            Expanded(
+              child: Builder(
+                builder: (context) => Text(
+                  '3 filters',
+                  style: PersonalizationTypography.baseDefault.copyWith(
+                    color: PersonalizationTheme.of(
+                      context,
+                    ).colors.textSecondary,
+                  ),
+                ),
+              ),
+            ),
+            PersonalizationButton(
+              label: 'Reset',
+              size: PersonalizationButtonSize.md,
+              view: PersonalizationButtonView.secondary,
+              onPressed: () {},
+            ),
+          ],
+        ),
+        PersonalizationAlertBar(
+          text:
+              'Leave at least one channel, or we will not be able to tell you '
+              'about the delivery',
+          onClose: () {},
+          iconBuilder: _icon,
+        ),
+      ],
+    );
+  }),
   _Exhibit('Barcode — Code 128', (context) {
     // The barcode brings no background of its own: scanners want white in
     // either theme, so it sits on a white box, as it does on the loyalty card.
@@ -484,7 +1082,9 @@ final List<_Exhibit> _componentExhibits = [
   }),
   _Exhibit('Icons — the full set, 24 dp', (context) {
     final color = PersonalizationTheme.of(context).colors.textPrimary;
-    return _ScrollRow(
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
       children: [
         for (final asset in PersonalizationIcons.all)
           _icon(context, asset, 24, color),
@@ -494,7 +1094,7 @@ final List<_Exhibit> _componentExhibits = [
 ];
 
 List<_Exhibit> _blockExhibits(String shopId) => [
-  _Exhibit(
+  _Exhibit.wide(
     'Recommender Block — live block $_recommenderCode (demo shop), carousel; '
     'Reload goes past the cache',
     (context) => _LiveRecommender(
@@ -502,7 +1102,7 @@ List<_Exhibit> _blockExhibits(String shopId) => [
       layout: PersonalizationProductsLayout.carousel,
     ),
   ),
-  _Exhibit(
+  _Exhibit.wide(
     'Recommender Block — the same code as a grid of four: one request serves '
     'both blocks',
     (context) => _LiveRecommender(
@@ -525,6 +1125,46 @@ List<_Exhibit> _blockExhibits(String shopId) => [
         ),
         _card(PersonalizationProductCardType.list, _products[2]),
       ],
+    );
+  }),
+  _Exhibit('Product Card — with a heart: carousel, grid, list', (context) {
+    return _Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final (index, (type, width)) in [
+          (PersonalizationProductCardType.carousel, 220.0),
+          (PersonalizationProductCardType.grid, 161.0),
+          (PersonalizationProductCardType.list, null),
+        ].indexed)
+          _Keep<bool>(
+            initial: index == 1,
+            builder: (favorite, set) => SizedBox(
+              width: width,
+              child: _card(
+                type,
+                _products[index],
+                isFavorite: favorite,
+                onFavoriteChanged: set,
+              ),
+            ),
+          ),
+      ],
+    );
+  }),
+  _Exhibit.wide('Products Block — hearts of the host\'s set', (context) {
+    return _Keep<Set<String>>(
+      initial: const {'2'},
+      builder: (ids, set) => PersonalizationProductsBlock(
+        title: 'Favourites',
+        products: _products,
+        favoriteIds: ids,
+        onFavoriteChanged: (product, isFavorite) => set(
+          isFavorite ? {...ids, product.id} : ids.difference({product.id}),
+        ),
+        onProductTap: (product) =>
+            PersonalizationToast.show(context, product.name),
+        iconBuilder: _icon,
+      ),
     );
   }),
   _Exhibit('Product Card — image 4:3, 1:1, 3:4 (carousel and list)', (context) {
@@ -557,21 +1197,21 @@ List<_Exhibit> _blockExhibits(String shopId) => [
       ],
     );
   }),
-  _Exhibit('Products Block — carousel, products from the host', (context) {
+  _Exhibit.wide('Products Block — carousel, products from the host', (context) {
     return _productsBlock(
       PersonalizationProductsLayout.carousel,
       'Recommended for you',
       _products,
     );
   }),
-  _Exhibit('Products Block — grid, products from the host', (context) {
+  _Exhibit.wide('Products Block — grid, products from the host', (context) {
     return _productsBlock(
       PersonalizationProductsLayout.grid,
       'Similar products',
       _products.take(4).toList(),
     );
   }),
-  _Exhibit('Products Block — list, products from the host', (context) {
+  _Exhibit.wide('Products Block — list, products from the host', (context) {
     return _productsBlock(
       PersonalizationProductsLayout.list,
       'Recently viewed',
@@ -595,12 +1235,11 @@ List<_Exhibit> _blockExhibits(String shopId) => [
     (context) => const _CatalogExhibit(),
   ),
   _Exhibit(
-    'Catalog — empty state',
+    'Catalog — empty state, kit default: no icon builder, the kit draws the magnifier',
     (context) => const PersonalizationCatalog(
       header: _SearchResultsTitleExhibit(count: 0),
       products: [],
       emptyText: 'No results for your request.',
-      iconBuilder: _icon,
       // Inside the showcase's scroll: laid out whole, no scrolling of its own.
       scrollable: false,
     ),
@@ -635,6 +1274,14 @@ List<_Exhibit> _blockExhibits(String shopId) => [
       context,
       PersonalizationInAppPopupView.icon,
       actionText: null,
+    ),
+  ),
+  _Exhibit(
+    'In App Popup — icon, kit default: no icon builder, the kit draws the shield',
+    (context) => _inAppPopup(
+      context,
+      PersonalizationInAppPopupView.icon,
+      kitIcons: true,
     ),
   ),
   _Exhibit(
@@ -746,6 +1393,7 @@ class _LiveRecommenderState extends State<_LiveRecommender> {
       children: [
         Row(
           children: [
+            const SizedBox(width: 16),
             Expanded(child: Text(_status, style: caption)),
             PersonalizationButton(
               label: 'Reload',
@@ -756,9 +1404,9 @@ class _LiveRecommenderState extends State<_LiveRecommender> {
                 _controller.reload();
               },
             ),
+            const SizedBox(width: 16),
           ],
         ),
-        const SizedBox(height: 8),
         PersonalizationRecommenderBlock(
           code: _recommenderCode,
           shopId: widget.shopId,
@@ -1550,6 +2198,7 @@ Widget _inAppPopup(
   String? actionText = 'Action',
   String? closeText,
   bool fullscreen = false,
+  bool kitIcons = false,
 }) {
   return SizedBox(
     // Полноэкранному нужно больше места: отступы и кегли там на ступень крупнее.
@@ -1568,12 +2217,9 @@ Widget _inAppPopup(
               view == PersonalizationInAppPopupView.icon
           ? null
           : _image('jacket'),
-      icon: const Icon(
-        Icons.verified_user,
-        size: 100,
-        color: Color(0xFF16AE13),
-      ),
-      iconBuilder: _icon,
+      // The icon view draws the kit's check-shield through the icon builder; with
+      // kitIcons the kit draws the shield and the cross itself.
+      iconBuilder: kitIcons ? null : _icon,
       onAction: () => _snack(context, 'Popup action'),
       onClose: () => _snack(context, 'Popup closed'),
     ),
@@ -1621,10 +2267,37 @@ Widget _loyaltyCard(
 
 // --- Stateful exhibits ------------------------------------------------------
 
+/// A value the exhibit keeps: the kit's controls draw what the host gives them.
+class _Keep<T> extends StatefulWidget {
+  const _Keep({required this.initial, required this.builder});
+
+  final T initial;
+  final Widget Function(T value, ValueChanged<T> set) builder;
+
+  @override
+  State<_Keep<T>> createState() => _KeepState<T>();
+}
+
+class _KeepState<T> extends State<_Keep<T>> {
+  late T _value = widget.initial;
+
+  @override
+  Widget build(BuildContext context) =>
+      widget.builder(_value, (value) => setState(() => _value = value));
+}
+
 class _ButtonGroupExhibit extends StatefulWidget {
-  const _ButtonGroupExhibit({required this.size});
+  const _ButtonGroupExhibit({
+    this.size = PersonalizationButtonGroupSize.md,
+    this.view = PersonalizationButtonGroupView.primary,
+    this.text = false,
+  });
 
   final PersonalizationButtonGroupSize size;
+  final PersonalizationButtonGroupView view;
+
+  /// Text segments instead of icons.
+  final bool text;
 
   @override
   State<_ButtonGroupExhibit> createState() => _ButtonGroupExhibitState();
@@ -1637,27 +2310,61 @@ class _ButtonGroupExhibitState extends State<_ButtonGroupExhibit> {
   Widget build(BuildContext context) {
     return PersonalizationButtonGroup(
       size: widget.size,
+      view: widget.view,
       selectedIndex: _selected,
       onSelected: (index) => setState(() => _selected = index),
       iconBuilder: _icon,
-      items: const [
-        PersonalizationButtonGroupItem(
-          icon: PersonalizationIcons.grid2x2,
-          activeIcon: PersonalizationIcons.grid2x2Fill,
-        ),
-        PersonalizationButtonGroupItem(
-          icon: PersonalizationIcons.list,
-          activeIcon: PersonalizationIcons.listFill,
-        ),
-      ],
+      items: widget.text
+          ? const [
+              PersonalizationButtonGroupItem.text('Current'),
+              PersonalizationButtonGroupItem.text('Finished'),
+            ]
+          : const [
+              PersonalizationButtonGroupItem(
+                icon: PersonalizationIcons.grid2x2,
+                semanticLabel: 'Grid',
+              ),
+              PersonalizationButtonGroupItem(
+                icon: PersonalizationIcons.list,
+                semanticLabel: 'List',
+              ),
+            ],
     );
   }
 }
 
+/// A dropdown under a button that shows the choice.
+class _DropdownExhibit extends StatelessWidget {
+  const _DropdownExhibit({required this.items, this.initial = 0});
+
+  final List<PersonalizationDropdownItem> items;
+  final int initial;
+
+  @override
+  Widget build(BuildContext context) => _Keep<int>(
+    initial: initial,
+    builder: (selected, set) => PersonalizationDropdown(
+      items: items,
+      selectedIndex: selected,
+      onSelected: set,
+      iconBuilder: _icon,
+      builder: (context, open) => PersonalizationButton(
+        label: items[selected].label,
+        size: PersonalizationButtonSize.md,
+        view: PersonalizationButtonView.secondary,
+        iconEnd: PersonalizationIcons.angleDown,
+        iconBuilder: _icon,
+        onPressed: open,
+      ),
+    ),
+  );
+}
+
 class _SearchResultsTitleExhibit extends StatefulWidget {
-  const _SearchResultsTitleExhibit({this.count = 128});
+  const _SearchResultsTitleExhibit({this.count = 128, this.onSubcategories});
 
   final int count;
+  final VoidCallback? onSubcategories;
 
   @override
   State<_SearchResultsTitleExhibit> createState() =>
@@ -1686,6 +2393,7 @@ class _SearchResultsTitleExhibitState
         PersonalizationSearchFilter(label: 'Nike', onRemove: () {}),
         PersonalizationSearchFilter(label: 'Size 42', onRemove: () {}),
       ],
+      onSubcategories: widget.onSubcategories,
       iconBuilder: _icon,
     );
   }
@@ -1856,14 +2564,8 @@ class _CatalogExhibitState extends State<_CatalogExhibit> {
           }),
           iconBuilder: _icon,
           items: const [
-            PersonalizationButtonGroupItem(
-              icon: PersonalizationIcons.grid2x2,
-              activeIcon: PersonalizationIcons.grid2x2Fill,
-            ),
-            PersonalizationButtonGroupItem(
-              icon: PersonalizationIcons.list,
-              activeIcon: PersonalizationIcons.listFill,
-            ),
+            PersonalizationButtonGroupItem(icon: PersonalizationIcons.grid2x2),
+            PersonalizationButtonGroupItem(icon: PersonalizationIcons.list),
           ],
         ),
       ),
@@ -1953,14 +2655,25 @@ Widget _icon(BuildContext context, String asset, double size, Color color) {
   );
 }
 
-Widget _removeIcon(BuildContext context, String asset) {
-  return _icon(
-    context,
-    asset,
-    16,
-    PersonalizationTheme.of(context).colors.textPrimary,
-  );
-}
+List<PersonalizationDropdownItem> _dropdownItems(int count) => [
+  for (int index = 1; index <= count; index++)
+    PersonalizationDropdownItem(
+      label: 'Size ${34 + index}',
+      enabled: index != 3,
+    ),
+];
+
+Widget _drawer(VoidCallback onClose) => _Keep<String>(
+  initial: 'playstation-4',
+  builder: (active, set) => PersonalizationDrawer(
+    title: 'Catalog',
+    items: _catalog,
+    activeId: active,
+    onSelect: (item) => set(item.id),
+    onClose: onClose,
+    iconBuilder: _icon,
+  ),
+);
 
 /// The filters screen with the sections from the design file; toggles and ranges update its own state.
 Widget _filters() {
@@ -2038,6 +2751,8 @@ Widget _card(
   PersonalizationProduct product, {
   PersonalizationProductImageAspect aspect =
       PersonalizationProductImageAspect.square,
+  bool isFavorite = false,
+  ValueChanged<bool>? onFavoriteChanged,
 }) {
   return PersonalizationProductCard(
     type: type,
@@ -2051,6 +2766,8 @@ Widget _card(
     discount: product.discount,
     actionText: product.actionText,
     onAction: () {},
+    isFavorite: isFavorite,
+    onFavoriteChanged: onFavoriteChanged,
     iconBuilder: _icon,
   );
 }
@@ -2065,6 +2782,7 @@ Widget _productsBlock(
     title: title,
     showAllText: 'Show all',
     onShowAll: () {},
+    showDots: layout == PersonalizationProductsLayout.carousel,
     products: products,
     onProductAction: (_) {},
     iconBuilder: _icon,
@@ -2074,6 +2792,72 @@ Widget _productsBlock(
 // --- Fixtures ---------------------------------------------------------------
 
 const int _totalProducts = 128;
+
+/// A catalog of four levels for the drawer.
+const List<PersonalizationDrawerItem> _catalog = [
+  PersonalizationDrawerItem(
+    id: 'games',
+    title: 'Everything for gamers',
+    children: [
+      PersonalizationDrawerItem(
+        id: 'console-games',
+        title: 'Console games',
+        children: [
+          PersonalizationDrawerItem(
+            id: 'playstation-4',
+            title: 'PlayStation 4 games',
+          ),
+          PersonalizationDrawerItem(
+            id: 'playstation-5',
+            title: 'PlayStation 5 games',
+            children: [
+              PersonalizationDrawerItem(id: 'ps5-action', title: 'Action'),
+              PersonalizationDrawerItem(id: 'ps5-sport', title: 'Sport'),
+            ],
+          ),
+          PersonalizationDrawerItem(id: 'nintendo', title: 'Nintendo games'),
+          PersonalizationDrawerItem(id: 'xbox', title: 'Xbox games'),
+        ],
+      ),
+      PersonalizationDrawerItem(
+        id: 'game-accessories',
+        title: 'Gaming accessories',
+        children: [
+          PersonalizationDrawerItem(id: 'wheels', title: 'Steering wheels'),
+          PersonalizationDrawerItem(id: 'joysticks', title: 'Joysticks'),
+          PersonalizationDrawerItem(id: 'headsets', title: 'Headsets'),
+        ],
+      ),
+      PersonalizationDrawerItem(
+        id: 'game-furniture',
+        title: 'Gaming furniture',
+        children: [
+          PersonalizationDrawerItem(id: 'tables', title: 'Tables'),
+          PersonalizationDrawerItem(id: 'chairs', title: 'Chairs'),
+        ],
+      ),
+      PersonalizationDrawerItem(id: 'souvenirs', title: 'Souvenirs for fans'),
+    ],
+  ),
+  PersonalizationDrawerItem(
+    id: 'garden',
+    title: 'Garden',
+    children: [
+      PersonalizationDrawerItem(id: 'tools', title: 'Tools'),
+      PersonalizationDrawerItem(id: 'plants', title: 'Plants'),
+    ],
+  ),
+  PersonalizationDrawerItem(id: 'tv', title: 'TV, audio, photo, video'),
+  PersonalizationDrawerItem(id: 'sport', title: 'Sport and travel'),
+  PersonalizationDrawerItem(id: 'cars', title: 'Cars and transport'),
+  PersonalizationDrawerItem(id: 'kids', title: 'For children'),
+  PersonalizationDrawerItem(id: 'plumbing', title: 'Plumbing and heating'),
+  PersonalizationDrawerItem(id: 'laptops', title: 'Laptops and computers'),
+  PersonalizationDrawerItem(id: 'kitchen', title: 'Kitchen appliances'),
+  PersonalizationDrawerItem(id: 'beauty', title: 'Beauty and health'),
+  PersonalizationDrawerItem(id: 'furniture', title: 'Furniture and interior'),
+  PersonalizationDrawerItem(id: 'phones', title: 'Smartphones and gadgets'),
+];
 
 /// Photos ship with the app: the showcase must not depend on the network.
 ImageProvider _image(String seed) => AssetImage('assets/uikit/$seed.jpg');
