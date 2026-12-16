@@ -9,6 +9,7 @@ import '../components/personalization_product.dart';
 import '../components/personalization_product_image.dart';
 import '../components/personalization_products_list.dart';
 import '../components/personalization_state.dart';
+import '../personalization_icons.dart';
 import '../personalization_spacing.dart';
 import '../personalization_theme.dart';
 import 'personalization_favorites.dart';
@@ -16,8 +17,9 @@ import 'personalization_load_state.dart';
 import 'product_mapping.dart';
 
 /// Экран избранного с данными SDK: заголовок страницы и плитка карточек товара в две
-/// колонки из [PersonalizationFavorites] магазина, пустое состояние с кнопкой «к
-/// покупкам», загрузчик.
+/// колонки из [PersonalizationFavorites] магазина, пустое состояние с сердцем и кнопкой
+/// «к покупкам», загрузчик. Заголовок прокручивается вместе с плиткой, как у экранов
+/// категории и поиска.
 ///
 /// Макет: Figma, страница PersonalAccount, «PersonalAccount / Favorites» (651:8256) и
 /// «PersonalAccount / Favorites / No favorites» (730:12669). Собран из компонентов кита:
@@ -29,12 +31,13 @@ import 'product_mapping.dart';
 ///
 /// Источник правды — избранное на устройстве: экран сразу рисует его и подписан на
 /// изменения (сердце в корзине или в блоке видно здесь сразу). С [blockCode] — кодом
-/// блока рекомендаций с алгоритмом «Избранное» — на показ экрана уходит один запрос
-/// рекомендаций (как у `PersonalizationRecommenderBlock`), ответ сливается в избранное
+/// блока рекомендаций с алгоритмом «Избранное» — на каждый показ экрана (первый и после
+/// возврата со страницы, открытой поверх) уходит один запрос рекомендаций (как у
+/// `PersonalizationRecommenderBlock`), ответ сливается в избранное
 /// ([PersonalizationFavorites.merge]) и никогда его не урезает. Ошибка и пустой ответ
 /// список не трогают: строка в лог и [onError], без экрана ошибки. Без [blockCode]
 /// сервер не трогается. Пока первый запрос идёт и избранное пусто — загрузчик, а не
-/// пустое состояние.
+/// пустое состояние; повторные запросы загрузчика не показывают.
 ///
 /// Сердце карточки здесь всегда залито; нажатие убирает товар из избранного
 /// (`remove_wish`), карточка уходит. Нажатие на карточку отдаёт товар в [onProductTap]
@@ -51,11 +54,11 @@ class PersonalizationFavoritesScreen extends StatefulWidget {
     this.shopId,
     this.blockCode,
     this.screenName = defaultScreenName,
-    this.titleText = 'Favorites',
+    this.titleText = defaultTitleText,
     this.emptyText = defaultEmptyText,
-    this.continueShoppingText = 'Continue shopping',
+    this.continueShoppingText = defaultContinueShoppingText,
     this.onContinueShopping,
-    this.productActionText,
+    this.productActionText = defaultProductActionText,
     this.onProductTap,
     this.onProductAction,
     this.onBack,
@@ -87,7 +90,7 @@ class PersonalizationFavoritesScreen extends StatefulWidget {
   final String continueShoppingText;
   final VoidCallback? onContinueShopping;
 
-  /// Подпись кнопки на карточке («в корзину»); `null` — без кнопки.
+  /// Подпись кнопки на карточке; `null` — без кнопки.
   final String? productActionText;
 
   /// Нажатие на карточку: снимок товара с [PersonalizationProduct.url] и
@@ -122,8 +125,14 @@ class PersonalizationFavoritesScreen extends StatefulWidget {
   /// Код экрана по умолчанию.
   static const String defaultScreenName = 'favorites';
 
+  static const String defaultTitleText = 'Favorites';
+
   static const String defaultEmptyText =
       'You have not added any products to favorites yet.';
+
+  static const String defaultContinueShoppingText = 'Continue shopping';
+
+  static const String defaultProductActionText = 'Add to cart';
 
   @override
   State<PersonalizationFavoritesScreen> createState() =>
@@ -148,6 +157,9 @@ class _PersonalizationFavoritesScreenState
   /// назад до конца — когда её закрыли и экран снова виден.
   Animation<double>? _covering;
   bool _covered = false;
+
+  /// Запрос блока с этим кодом уже ответил: повторный показ загрузчика не рисует.
+  bool _answeredOnce = false;
 
   @override
   void initState() {
@@ -212,8 +224,10 @@ class _PersonalizationFavoritesScreenState
     _watched = Listenable.merge(<Listenable>[_load, ?favorites]);
   }
 
-  /// Один запрос блока на показ; без кода блока — ни одного.
-  void _request() {
+  /// Один запрос блока на показ; без кода блока — ни одного. [again] — повторный показ
+  /// с тем же кодом: загрузчика уже не будет.
+  void _request({bool again = false}) {
+    if (!again) _answeredOnce = false;
     final code = (widget.blockCode ?? '').trim();
     final sdk = _sdk;
     if (code.isEmpty || sdk == null) {
@@ -235,12 +249,15 @@ class _PersonalizationFavoritesScreenState
       case PersonalizationLoadContent<List<PersonalizationProduct>>(
         :final data,
       ):
+        _answeredOnce = true;
         _favorites?.merge(data);
       case PersonalizationLoadEmpty<List<PersonalizationProduct>>():
+        _answeredOnce = true;
         debugPrint(
           '$_name: the block ${widget.blockCode} is empty, favorites unchanged',
         );
       case PersonalizationLoadError<List<PersonalizationProduct>>(:final error):
+        _answeredOnce = true;
         debugPrint(
           '$_name: the block ${widget.blockCode} failed, favorites unchanged '
           '— $error',
@@ -257,6 +274,7 @@ class _PersonalizationFavoritesScreenState
       if (!_covered) return;
       _covered = false;
       _report();
+      _request(again: true);
     } else {
       _covered = true;
     }
@@ -290,7 +308,9 @@ class _PersonalizationFavoritesScreenState
     final items = favorites?.items ?? const <PersonalizationFavorite>[];
     final loading =
         !(favorites?.loaded ?? true) ||
-        _load.value is PersonalizationLoadLoading<List<PersonalizationProduct>>;
+        (!_answeredOnce &&
+            _load.value
+                is PersonalizationLoadLoading<List<PersonalizationProduct>>);
     final title = PersonalizationPageTitle(
       title: widget.titleText,
       onBack: widget.onBack,
@@ -327,10 +347,11 @@ class _PersonalizationFavoritesScreenState
     );
   }
 
-  /// Заголовок и под ним состояние «пусто» по центру остального места.
+  /// Заголовок и под ним состояние «пусто» с сердцем по центру остального места.
   Widget _empty(Widget title) {
     final onContinue = widget.onContinueShopping;
     final state = PersonalizationState(
+      icon: PersonalizationIcons.heart,
       message: widget.emptyText,
       actionText: onContinue == null ? null : widget.continueShoppingText,
       onAction: onContinue,

@@ -57,6 +57,15 @@ class _FakeHostApi extends pigeon.PersonalizationHostApi {
     pigeon.TrackingSourceWire source,
     String? shopId,
   ) async => sources++;
+
+  @override
+  Future<pigeon.SdkSnapshotWire> deleteUserCredentials(String? shopId) async =>
+      pigeon.SdkSnapshotWire(
+        shopId: shopId ?? '',
+        state: 'initializing',
+        agentEnabled: false,
+        pushTokens: <pigeon.PushTokenWire>[],
+      );
 }
 
 Map<String, Object> _answer(String id, {num price = 10}) => <String, Object>{
@@ -141,6 +150,11 @@ void main() {
       tester.getTopLeft(_cards.at(2)).dy,
       greaterThan(tester.getTopLeft(_cards.at(0)).dy),
     );
+    // The odd last card keeps its column's width.
+    expect(
+      tester.getSize(_cards.at(2)).width,
+      tester.getSize(_cards.at(0)).width,
+    );
     expect(
       [
         for (final heart in tester.widgetList<PersonalizationHeartBadge>(
@@ -218,6 +232,68 @@ void main() {
       await settle(tester);
       expect(_empty, findsOneWidget);
       expect(find.byType(PersonalizationButton), findsNothing);
+    });
+
+    testWidgets('the empty state carries the kit\'s outline heart', (
+      tester,
+    ) async {
+      final drawn = <String>[];
+      await tester.pumpWidget(
+        _host(
+          PersonalizationFavoritesScreen(
+            sdk: sdk,
+            iconBuilder: (context, asset, size, color) {
+              if (size == 80) drawn.add(asset);
+              return const SizedBox();
+            },
+          ),
+        ),
+      );
+      await settle(tester);
+      expect(
+        tester
+            .widget<PersonalizationState>(find.byType(PersonalizationState))
+            .icon,
+        PersonalizationIcons.heart,
+      );
+      expect(drawn, contains(PersonalizationIcons.heart));
+    });
+
+    testWidgets('the default texts: Favorites, the empty text, Continue '
+        'shopping, Add to cart; null takes the card button away', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _host(
+          PersonalizationFavoritesScreen(sdk: sdk, onContinueShopping: () {}),
+        ),
+      );
+      await settle(tester);
+      expect(find.text('Favorites'), findsOneWidget);
+      expect(
+        find.text('You have not added any products to favorites yet.'),
+        findsOneWidget,
+      );
+      expect(find.text('Continue shopping'), findsOneWidget);
+
+      await tester.runAsync(
+        () => PersonalizationFavorites.of(sdk).add(_product('1')),
+      );
+      await tester.pump();
+      expect(
+        tester.widget<PersonalizationProductCard>(_cards).actionText,
+        'Add to cart',
+      );
+
+      await tester.pumpWidget(
+        _host(
+          PersonalizationFavoritesScreen(sdk: sdk, productActionText: null),
+        ),
+      );
+      expect(
+        tester.widget<PersonalizationProductCard>(_cards).actionText,
+        isNull,
+      );
     });
 
     testWidgets('the texts are the host\'s', (tester) async {
@@ -332,6 +408,48 @@ void main() {
       expect(_loader, findsNothing);
     });
 
+    testWidgets('the block is asked again each time a page over the screen is '
+        'closed, not after a dialog; with nothing on the device the empty '
+        'state stays, no loader', (tester) async {
+      final key = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: key,
+          home: PersonalizationFavoritesScreen(sdk: sdk, blockCode: _block),
+        ),
+      );
+      await settle(tester);
+      expect(api.requests, [_block]);
+      expect(_empty, findsOneWidget);
+
+      api.hold = Completer<void>();
+      key.currentState!.push(
+        MaterialPageRoute<void>(builder: (_) => const SizedBox()),
+      );
+      await tester.pumpAndSettle();
+      expect(api.requests, [_block]);
+      key.currentState!.pop();
+      await tester.pumpAndSettle();
+      expect(api.requests, [_block, _block]);
+      expect(_empty, findsOneWidget);
+      expect(_loader, findsNothing);
+
+      // The second answer merges in like the first.
+      api.products = [_answer('s1')];
+      api.hold!.complete();
+      await settle(tester);
+      expect(_names(tester), ['Server s1']);
+
+      showDialog<void>(
+        context: key.currentContext!,
+        builder: (_) => const SizedBox(),
+      );
+      await tester.pumpAndSettle();
+      key.currentState!.pop();
+      await tester.pumpAndSettle();
+      expect(api.requests, [_block, _block]);
+    });
+
     testWidgets('one request per showing: rebuilds do not ask again, a new '
         'code does', (tester) async {
       Widget screen(String code) =>
@@ -345,6 +463,19 @@ void main() {
       await settle(tester);
       expect(api.requests, [_block, 'other']);
     });
+  });
+
+  testWidgets('deleteUserCredentials empties a live screen: the empty state '
+      'shows', (tester) async {
+    await favoritesOf(tester, ['1', '2']);
+    await tester.pumpWidget(_host(PersonalizationFavoritesScreen(sdk: sdk)));
+    expect(_names(tester), ['Item 1', 'Item 2']);
+
+    await tester.runAsync(sdk.deleteUserCredentials);
+    await tester.pump();
+    expect(_cards, findsNothing);
+    expect(_empty, findsOneWidget);
+    expect(api.removals, isEmpty);
   });
 
   testWidgets('a tap on a card hands the product over and sets no source; '

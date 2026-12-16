@@ -157,6 +157,9 @@ void main() {
       PersonalizationSpacing.xl,
     );
     expect(_card(tester, 0).height, _card(tester, 1).height);
+    // An odd last card keeps its column's width, not the row's.
+    expect(_card(tester, 2).width, _card(tester, 0).width);
+    expect(_card(tester, 2).left, _card(tester, 0).left);
     expect(
       tester.getRect(find.byType(PersonalizationCount)).top -
           _card(tester, 2).bottom,
