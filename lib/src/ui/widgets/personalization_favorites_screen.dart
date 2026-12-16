@@ -41,7 +41,8 @@ import 'product_mapping.dart';
 ///
 /// Сердце карточки здесь всегда залито; нажатие убирает товар из избранного
 /// (`remove_wish`), карточка уходит. Нажатие на карточку отдаёт товар в [onProductTap]
-/// без источника перехода, кнопка карточки ([productActionText]) — в [onProductAction].
+/// без источника перехода, кнопка карточки ([productActionText]) — в [onProductAction];
+/// без обработчика кнопки нет.
 ///
 /// Попапы v3: при каждом показе — первом и после возврата со страницы, открытой поверх, —
 /// экран сам сообщает `sdk.popups.screenOpened(screenName)`; `null` — не сообщать. Его
@@ -90,7 +91,8 @@ class PersonalizationFavoritesScreen extends StatefulWidget {
   final String continueShoppingText;
   final VoidCallback? onContinueShopping;
 
-  /// Подпись кнопки на карточке; `null` — без кнопки.
+  /// Подпись кнопки на карточке. Кнопка рисуется, только когда задан и
+  /// [onProductAction]; `null` — без кнопки.
   final String? productActionText;
 
   /// Нажатие на карточку: снимок товара с [PersonalizationProduct.url] и
@@ -318,7 +320,11 @@ class _PersonalizationFavoritesScreenState
       iconBuilder: widget.iconBuilder,
     );
     if (items.isEmpty && !loading) return _empty(title);
-    final actionText = widget.productActionText;
+    // Кнопка без обработчика была бы мёртвой: рисуется, только когда есть и подпись,
+    // и [onProductAction].
+    final actionText = widget.onProductAction == null
+        ? null
+        : widget.productActionText;
     return PersonalizationCatalog(
       // Поля экрана — поля ленты, как у экранов выдачи: над заголовком поля нет.
       padding: const EdgeInsets.fromLTRB(

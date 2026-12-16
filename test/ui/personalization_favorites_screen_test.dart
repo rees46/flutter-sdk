@@ -138,7 +138,13 @@ void main() {
       'columns with every heart filled', (tester) async {
     await favoritesOf(tester, ['1', '2', '3']);
     await tester.pumpWidget(
-      _host(PersonalizationFavoritesScreen(sdk: sdk, productActionText: 'Buy')),
+      _host(
+        PersonalizationFavoritesScreen(
+          sdk: sdk,
+          productActionText: 'Buy',
+          onProductAction: (_) {},
+        ),
+      ),
     );
     expect(find.text('Favorites'), findsOneWidget);
     expect(_names(tester), ['Item 1', 'Item 2', 'Item 3']);
@@ -260,9 +266,7 @@ void main() {
     });
 
     testWidgets('the default texts: Favorites, the empty text, Continue '
-        'shopping, Add to cart; null takes the card button away', (
-      tester,
-    ) async {
+        'shopping', (tester) async {
       await tester.pumpWidget(
         _host(
           PersonalizationFavoritesScreen(sdk: sdk, onContinueShopping: () {}),
@@ -275,25 +279,38 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Continue shopping'), findsOneWidget);
+    });
 
-      await tester.runAsync(
-        () => PersonalizationFavorites.of(sdk).add(_product('1')),
-      );
-      await tester.pump();
-      expect(
-        tester.widget<PersonalizationProductCard>(_cards).actionText,
-        'Add to cart',
-      );
+    testWidgets('the card button shows only with its handler: none without '
+        'onProductAction, Add to cart by default with it, none for a null '
+        'text', (tester) async {
+      await favoritesOf(tester, ['1']);
+      String? button() =>
+          tester.widget<PersonalizationProductCard>(_cards).actionText;
+
+      await tester.pumpWidget(_host(PersonalizationFavoritesScreen(sdk: sdk)));
+      expect(button(), isNull);
+      expect(find.text('Add to cart'), findsNothing);
 
       await tester.pumpWidget(
         _host(
-          PersonalizationFavoritesScreen(sdk: sdk, productActionText: null),
+          PersonalizationFavoritesScreen(sdk: sdk, onProductAction: (_) {}),
         ),
       );
-      expect(
-        tester.widget<PersonalizationProductCard>(_cards).actionText,
-        isNull,
+      expect(button(), 'Add to cart');
+      expect(find.text('Add to cart'), findsOneWidget);
+
+      await tester.pumpWidget(
+        _host(
+          PersonalizationFavoritesScreen(
+            sdk: sdk,
+            onProductAction: (_) {},
+            productActionText: null,
+          ),
+        ),
       );
+      expect(button(), isNull);
+      expect(find.text('Add to cart'), findsNothing);
     });
 
     testWidgets('the texts are the host\'s', (tester) async {
