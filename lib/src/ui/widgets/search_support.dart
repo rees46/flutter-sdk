@@ -25,7 +25,24 @@ class PersonalizationSearchCategory {
 /// живёт в SharedPreferences под ключом с id магазина.
 class RecentSearches {
   RecentSearches({required String shopKey, required this.limit})
-    : _key = 'personalization.ui.recentSearches.$shopKey';
+    : _key = _keyOf(shopKey);
+
+  static String _keyOf(String shopKey) =>
+      'personalization.ui.recentSearches.$shopKey';
+
+  /// Покупатель магазина [shopKey] забыт (`deleteUserCredentials`): его недавние запросы
+  /// уходят с устройства. Не бросает: сбой — строка в лог.
+  static Future<void> forget(String shopKey) async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.remove(_keyOf(shopKey));
+    } catch (error) {
+      debugPrint(
+        'RecentSearches: the recent searches of shop "$shopKey" are not '
+        'deleted — $error',
+      );
+    }
+  }
 
   final String _key;
   final int limit;

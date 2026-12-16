@@ -52,6 +52,7 @@ import 'subscriptions/manage_subscription_params.dart';
 import 'tracking/purchase_line_item.dart';
 import 'tracking/tracking_api.dart';
 import 'ui/widgets/personalization_favorites.dart' show forgetFavoritesOf;
+import 'ui/widgets/search_support.dart' show RecentSearches;
 
 /// One shop's SDK: get it from [REES46.initialize] or [REES46.getInstance].
 ///
@@ -363,15 +364,19 @@ class PersonalizationSdk {
   /// queued events, the saved `/init` answer and the rest of the customer's data;
   /// the device's push token, A/B group and advertising id stay. The UI kit's
   /// favorites of the shop (`PersonalizationFavorites`) go too, with their removal
-  /// marks; a live favorites screen turns empty. The instance stays and asks
-  /// `/init` again: [deviceId] is null until the new device id comes, and requests
-  /// made meanwhile wait for it. Other shops keep their customers.
+  /// marks — a live favorites screen turns empty — and so do the recent searches
+  /// of its search field (`PersonalizationInstantSearchField`). The instance
+  /// stays and asks `/init` again: [deviceId] is null until the new device id
+  /// comes, and requests made meanwhile wait for it. Other shops keep their
+  /// customers.
   /// `notInitialized` after [release]; nothing is deleted then.
   Future<void> deleteUserCredentials() => sdkCall(() async {
     _ensureLive();
     final snapshot = await _api.deleteUserCredentials(shopId);
     if (!_channel.isClosed) NativeEvents.instance.onSnapshot(snapshot);
     await forgetFavoritesOf(this);
+    // The search field keys its history the same way.
+    await RecentSearches.forget(shopId ?? 'default');
   });
 
   /// A released handle takes no call, whichever channel it was given.
