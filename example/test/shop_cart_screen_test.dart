@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rees46_sdk/models.dart' as catalog;
 import 'package:rees46_sdk/rees46_sdk.dart';
@@ -27,12 +28,6 @@ class _FakeBackend implements ShopCartBackend {
     'purchase ${request.items.map((i) => '${i.id}x${i.amount}').join(',')}',
   );
   @override
-  Future<void> addToFavorites(String itemId) async =>
-      calls.add('favorite $itemId');
-  @override
-  Future<void> removeFromFavorites(String itemId) async =>
-      calls.add('unfavorite $itemId');
-  @override
   Future<List<CartItem>> serverCart() async => const <CartItem>[];
   @override
   Future<catalog.Product?> productInfo(String itemId) async => null;
@@ -48,6 +43,28 @@ ShopCartLine _line(String id, double price, {double? oldPrice}) => ShopCartLine(
   currency: '₽',
 );
 
+/// The favorites events the kit's favorites send through the SDK's channel: the
+/// native calls of `tracking.addToFavorites` / `removeFromFavorites` written down,
+/// nothing sent.
+List<String> _favoritesEvents() {
+  final events = <String>[];
+  const codec = StandardMessageCodec();
+  for (final (method, name) in [
+    ('trackAddToFavorites', 'wish'),
+    ('trackRemoveFromFavorites', 'remove_wish'),
+    ('trackSyncFavorites', 'full_wish'),
+  ]) {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMessageHandler('dev.flutter.pigeon.personalization_flutter_sdk.'
+            'PersonalizationHostApi.$method', (message) async {
+          final args = codec.decodeMessage(message) as List<Object?>;
+          events.add('$name ${args.first}');
+          return codec.encodeMessage(<Object?>[null]);
+        });
+  }
+  return events;
+}
+
 /// The store's futures run on real time, and a widget test's body on fake time: after
 /// a tap the store finishes on real time, then the result is drawn.
 Future<void> settle(WidgetTester tester) async {
@@ -58,26 +75,28 @@ Future<void> settle(WidgetTester tester) async {
 void main() {
   late _FakeBackend backend;
   late ShopCartStore cart;
+  late PersonalizationFavorites favorites;
+  late List<String> favoritesEvents;
 
   setUp(() async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+    PersonalizationFavorites.resetForTesting();
     backend = _FakeBackend();
+    favoritesEvents = _favoritesEvents();
     cart = ShopCartStore(
       backend: backend,
       preferences: SharedPreferences.getInstance(),
     );
-    ShopStores.use(
-      _shop,
-      cart: cart,
-      favorites: ShopFavoritesStore(
-        backend: backend,
-        preferences: SharedPreferences.getInstance(),
-      ),
-    );
+    favorites = PersonalizationFavorites.of(PersonalizationSdk(shopId: _shop));
+    ShopStores.use(_shop, cart: cart, favorites: favorites);
     await cart.ready;
+    await favorites.ready;
   });
 
-  tearDown(ShopStores.reset);
+  tearDown(() {
+    ShopStores.reset();
+    PersonalizationFavorites.resetForTesting();
+  });
 
   /// Calls on the store from a test go through `tester.runAsync`: the store's futures
   /// run on real time, and a widget test's body runs on fake time.
@@ -352,7 +371,11 @@ void main() {
       ),
     );
     await settle(tester);
-    expect(backend.calls, ['favorite 1']);
+    // The kit's favorites keep the line and send one `wish`; the demo sends nothing.
+    expect(favorites.ids, {'1'});
+    expect(favorites.items.single.product.name, 'Product 1');
+    expect(favoritesEvents, ['wish 1']);
+    expect(backend.calls, isEmpty);
 
     await tester.tap(
       find.descendant(
@@ -366,7 +389,8 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Remove the selected products'));
     await settle(tester);
     expect(cart.lines.map((l) => l.id), ['3']);
-    expect(backend.calls, ['favorite 1', 'remove 1', 'sync 3']);
+    expect(backend.calls, ['remove 1', 'sync 3']);
+    expect(favoritesEvents, ['wish 1']);
   });
 
   testWidgets(

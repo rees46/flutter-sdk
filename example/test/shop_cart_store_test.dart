@@ -42,14 +42,6 @@ class _FakeBackend implements ShopCartBackend {
   }
 
   @override
-  Future<void> addToFavorites(String itemId) async =>
-      calls.add('addToFavorites $itemId');
-
-  @override
-  Future<void> removeFromFavorites(String itemId) async =>
-      calls.add('removeFromFavorites $itemId');
-
-  @override
   Future<List<CartItem>> serverCart() async {
     calls.add('cart.get');
     if (serverFails) throw StateError('offline');
@@ -99,6 +91,8 @@ ShopCartLine _line(
 );
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   late _FakeBackend backend;
 
   ShopCartStore store() => ShopCartStore(
@@ -350,31 +344,38 @@ void main() {
   });
 
   group('favorites', () {
-    test(
-      'the heart sends addToFavorites and removeFromFavorites and is kept',
-      () async {
-        final favorites = ShopFavoritesStore(
-          backend: backend,
-          preferences: SharedPreferences.getInstance(),
-        );
-        await favorites.set('1', true);
-        await favorites.set('1', true);
-        await favorites.set('2', true);
-        await favorites.set('1', false);
-        await settle();
-        expect(backend.calls, [
-          'addToFavorites 1',
-          'addToFavorites 2',
-          'removeFromFavorites 1',
-        ]);
-        final again = ShopFavoritesStore(
-          backend: backend,
-          preferences: SharedPreferences.getInstance(),
-        );
-        await again.ready;
-        expect(again.ids, {'2'});
-      },
-    );
+    tearDown(PersonalizationFavorites.resetForTesting);
+
+    test('are the kit\'s; the demo\'s own ids-only favorites are not carried '
+        'over, their key goes', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        shopLegacyFavoritesKey: '["1","2"]',
+      });
+      SharedPreferences.resetStatic();
+      final kit = PersonalizationFavorites.of(
+        PersonalizationSdk(shopId: 'favorites-shop'),
+      );
+      ShopStores.use('favorites-shop', favorites: kit);
+      final favorites = ShopStores.favorites('favorites-shop');
+      expect(favorites, same(kit));
+      await favorites.ready;
+      await settle();
+      expect(favorites.items, isEmpty);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.containsKey(shopLegacyFavoritesKey), isFalse);
+    });
+
+    test('a cart line\'s heart keeps the line as it shows: name, price, old '
+        'price and picture', () {
+      final card = ShopCartLine.fromCatalog(
+        _product('1', price: 100, oldPrice: 120),
+      ).card;
+      expect(card.id, '1');
+      expect(card.price, '100\u00A0₽');
+      expect(card.oldPrice, '120\u00A0₽');
+      expect((card.image! as NetworkImage).url, 'https://shop/1.jpg');
+      expect(card.actionText, isNull);
+    });
   });
 
   test(
