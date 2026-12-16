@@ -64,6 +64,9 @@ class PersonalizationFavorite {
 /// Слушатели ([ChangeNotifier]) слышат каждое изменение — экран избранного, сердца
 /// карточек и строк корзины видят одно состояние. До [ready] изменения ждут чтения с
 /// устройства и применяются после него.
+///
+/// Избранное и метки удаления — данные покупателя: `deleteUserCredentials` магазина
+/// стирает их с устройства, живое хранилище пустеет и оповещает слушателей.
 class PersonalizationFavorites extends ChangeNotifier {
   PersonalizationFavorites._(this._shop, this._sdk) {
     ready = _load();
@@ -143,7 +146,34 @@ class PersonalizationFavorites extends ChangeNotifier {
     return Map<String, int>.unmodifiable(_removed);
   }
 
-  String get _key => 'personalization.ui.favorites.$_shop';
+  static String _keyOf(String shop) => 'personalization.ui.favorites.$shop';
+
+  String get _key => _keyOf(_shop);
+
+  /// Покупатель магазина [sdk] забыт: его избранное и метки удаления уходят с устройства,
+  /// живое хранилище пустеет. Не бросает: сбой — строка в лог.
+  static Future<void> _forgetCustomer(PersonalizationSdk sdk) async {
+    final shop = _shopOf(sdk);
+    try {
+      final live = _byShop[shop];
+      if (live != null) return await live._wipe();
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.remove(_keyOf(shop));
+    } catch (error) {
+      debugPrint(
+        'PersonalizationFavorites: the favorites of shop "$shop" are not all '
+        'deleted — $error',
+      );
+    }
+  }
+
+  Future<void> _wipe() async {
+    // Чтение после стирания вернуло бы стёртое: сначала дочитать.
+    if (!_loaded) await ready;
+    _removed.clear();
+    _set(const <PersonalizationFavorite>[]);
+    await _preferences?.remove(_key);
+  }
 
   /// Добавить [product] наверх списка и отправить `wish`. Уже в избранном — ничего.
   /// Завершается, когда изменение сохранено.
@@ -415,6 +445,11 @@ class PersonalizationFavorites extends ChangeNotifier {
     );
   }
 }
+
+/// `PersonalizationSdk.deleteUserCredentials`: стирает избранное покупателя магазина
+/// [sdk] вместе с метками удаления. Из пакета не экспортируется.
+Future<void> forgetFavoritesOf(PersonalizationSdk sdk) =>
+    PersonalizationFavorites._forgetCustomer(sdk);
 
 /// Снимок товара без подписи кнопки: её ставит экран, который рисует карточку.
 PersonalizationProduct _snapshot(PersonalizationProduct product) =>

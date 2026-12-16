@@ -107,7 +107,7 @@ export 'widgets/personalization_search_results_screen.dart';
 export 'widgets/personalization_category_screen.dart';
 export 'widgets/personalization_recommender_block.dart';
 // Избранное на устройстве и его экран.
-export 'widgets/personalization_favorites.dart';
+export 'widgets/personalization_favorites.dart' hide forgetFavoritesOf;
 export 'widgets/personalization_favorites_screen.dart';
 // Модели блока сторис живут рядом с остальными ответами SDK. Списком, а не целиком: модели
 // опросов и «Поделиться» в той же библиотеке экспортирует `src/v3/personalization_v3.dart`.

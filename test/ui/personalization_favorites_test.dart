@@ -30,6 +30,22 @@ class _FakeHostApi extends pigeon.PersonalizationHostApi {
   @override
   Future<void> trackSyncFavorites(List<String> itemIds, String? shopId) async =>
       fullWishes.add(itemIds);
+
+  /// The shops whose customer was forgotten; [forgetFailure] fails the call.
+  final List<String?> forgotten = <String?>[];
+  Object? forgetFailure;
+
+  @override
+  Future<pigeon.SdkSnapshotWire> deleteUserCredentials(String? shopId) async {
+    if (forgetFailure != null) throw forgetFailure!;
+    forgotten.add(shopId);
+    return pigeon.SdkSnapshotWire(
+      shopId: shopId ?? '',
+      state: 'initializing',
+      agentEnabled: false,
+      pushTokens: <pigeon.PushTokenWire>[],
+    );
+  }
 }
 
 PersonalizationProduct _product(
@@ -387,6 +403,75 @@ void main() {
       expect(_ids(favorites), ['2', '1']);
       await favorites.merge(<PersonalizationProduct>[]);
       expect(_ids(favorites), ['2', '1']);
+    });
+  });
+  group('deleteUserCredentials', () {
+    test(
+      'wipes the shop\'s favorites and removal marks: the live store turns '
+      'empty at once, a restart reads nothing; another shop keeps its own',
+      () async {
+        final favorites = await restart();
+        await favorites.add(_product('1'));
+        await favorites.add(_product('2'));
+        await favorites.remove('2');
+        final other = PersonalizationFavorites.of(
+          PersonalizationSdk(api: api, shopId: 'shop-2'),
+        );
+        await other.ready;
+        await other.add(_product('kept'));
+        var heard = 0;
+        favorites.addListener(() => heard++);
+        api.wishes.clear();
+        api.removals.clear();
+
+        await sdk.deleteUserCredentials();
+
+        expect(api.forgotten, [_shop]);
+        expect(favorites.items, isEmpty);
+        expect(favorites.ids, isEmpty);
+        expect(favorites.removed, isEmpty);
+        expect(heard, greaterThan(0));
+        expect(_prefs!.containsKey(_key), isFalse);
+        // Forgetting is not removing: nothing goes to the server.
+        expect(api.removals, isEmpty);
+        expect(api.fullWishes, isEmpty);
+        expect(other.ids, {'kept'});
+        expect(
+          _prefs!.containsKey('personalization.ui.favorites.shop-2'),
+          isTrue,
+        );
+
+        final again = await restart();
+        expect(again.items, isEmpty);
+        expect(again.removed, isEmpty);
+        // The mark went with the rest: a server answer brings the product back.
+        await again.merge([_product('2')]);
+        expect(_ids(again), ['2']);
+      },
+    );
+
+    test('the favorites stored by an earlier launch go even when this one '
+        'never opened them', () async {
+      final favorites = await restart();
+      await favorites.add(_product('1'));
+      PersonalizationFavorites.resetForTesting();
+      expect(_prefs!.containsKey(_key), isTrue);
+
+      await sdk.deleteUserCredentials();
+
+      expect(_prefs!.containsKey(_key), isFalse);
+      expect((await restart()).items, isEmpty);
+    });
+
+    test('a failed call deletes nothing', () async {
+      final favorites = await restart();
+      await favorites.add(_product('1'));
+      api.forgetFailure = StateError('native failed');
+
+      await expectLater(sdk.deleteUserCredentials(), throwsA(anything));
+
+      expect(favorites.ids, {'1'});
+      expect(_prefs!.containsKey(_key), isTrue);
     });
   });
 }
