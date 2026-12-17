@@ -181,6 +181,35 @@ void main() {
       expect([for (final order in await history.load()) order.id], ['good']);
     });
 
+    test('a history that could not be read is not written over: the orders '
+        'of the launch live in memory only', () async {
+      final stored = [
+        for (final id in ['demo-1', 'demo-2'])
+          ShopOrder.fromPurchase(
+            ShopPurchase(orderId: id, total: 1, lines: [_line('a')]),
+          ).toJson(),
+      ];
+      SharedPreferences.setMockInitialValues({
+        shopOrdersKey: jsonEncode(stored),
+      });
+      SharedPreferences.resetStatic();
+      final history = ShopOrderHistory(
+        preferences: Future<SharedPreferences>.error(StateError('no disk')),
+      );
+      expect(await history.load(), isEmpty);
+      await history.add(
+        ShopPurchase(orderId: 'demo-3', total: 1, lines: [_line('b')]),
+      );
+      await history.clear();
+      await history.add(
+        ShopPurchase(orderId: 'demo-4', total: 1, lines: [_line('c')]),
+      );
+      await pumpEventQueue();
+      expect([for (final order in history.orders) order.id], ['demo-4']);
+      final prefs = await SharedPreferences.getInstance();
+      expect(jsonDecode(prefs.getString(shopOrdersKey)!), stored);
+    });
+
     test('clear wipes the orders, on the device too', () async {
       final history = ShopOrderHistory(
         preferences: SharedPreferences.getInstance(),
