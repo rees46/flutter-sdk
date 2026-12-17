@@ -5,10 +5,10 @@ import 'package:rees46_sdk/models.dart';
 
 import '../demo_app.dart';
 import 'shop.dart';
+import 'shop_account.dart';
 import 'shop_cart.dart';
 import 'shop_cart_store.dart';
 import 'shop_category.dart';
-import 'shop_favorites.dart';
 import 'shop_product.dart';
 import 'shop_products.dart';
 import 'shop_search_field.dart';
@@ -16,12 +16,12 @@ import 'shop_search_field.dart';
 /// "Shop" — a demo shop built from the kit and the public SDK methods: the way a
 /// host would integrate them. It is the home of the "Shop" tab (see `DemoTabs`) and
 /// the whole app of `main_shop.dart`.
-/// Home has the kit's Header with the account (the favorites for now) and the cart, a
+/// Home has the kit's Header with the account (favorites, subscriptions) and the cart, a
 /// row with the search field and the popups menu, the stories bar, the recommender
 /// block and the top-level categories; a tap on the field turns home into the instant
-/// search. From there the category, product, search, favorites, cart and order screens
-/// go on the tab's own navigator, so they open under the tab bar and back walks them in
-/// reverse. Every screen of the shop has the Header instead of an app bar. "Add to
+/// search. From there the category, product, search, account, favorites, subscriptions,
+/// cart and order screens go on the tab's own navigator, so they open under the tab bar
+/// and back walks them in reverse. Every screen of the shop has the Header instead of an app bar. "Add to
 /// cart" puts the product into the shop's cart, a heart into the shop's favorites.
 ///
 /// The Android, iOS and React Native demos build the same shop.
@@ -86,7 +86,7 @@ class _ShopPaneState extends State<ShopPane> {
         },
         onAccount: () {
           _search.currentState?.close();
-          ShopFavoritesScreen.open(context, widget.shopId);
+          ShopAccountScreen.open(context, widget.shopId);
         },
       ),
       // Search mode puts the field with Cancel in place of the search row and the

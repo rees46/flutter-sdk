@@ -5,8 +5,8 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:rees46_sdk/rees46_sdk.dart';
 
 import 'shop_cart.dart';
+import 'shop_account.dart';
 import 'shop_cart_store.dart';
-import 'shop_favorites.dart';
 
 /// The recommender block the demo shop serves (api.rees46.ru) that has products:
 /// "Популярные" on home and under a product.
@@ -81,8 +81,8 @@ Future<void> addCardToShopCart(
 
 /// The kit's Header of every shop screen: the shop's title, the account and the cart
 /// with the number of units in it; the menu comes later. The account button opens the
-/// favorites — the part of the account there is so far — and the cart button the cart;
-/// [onAccount] and [onCart] replace them (a screen's own button does nothing).
+/// demo's account (Favorites, Subscriptions) and the cart button the cart; [onAccount]
+/// and [onCart] replace them (a screen's own button does nothing).
 class ShopHeader extends StatelessWidget {
   const ShopHeader({
     super.key,
@@ -103,7 +103,7 @@ class ShopHeader extends StatelessWidget {
       builder: (context, _) => PersonalizationHeader(
         title: shopTitle,
         showMenu: false,
-        onAccount: onAccount ?? () => ShopFavoritesScreen.open(context, shopId),
+        onAccount: onAccount ?? () => ShopAccountScreen.open(context, shopId),
         cartCount: cart.units,
         onCart: onCart ?? () => ShopCartScreen.open(context, shopId),
         iconBuilder: shopIcon,

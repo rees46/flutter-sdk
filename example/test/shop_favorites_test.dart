@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rees46_sdk/rees46_sdk.dart';
 import 'package:rees46_sdk_example/demo_app.dart';
 import 'package:rees46_sdk_example/shop/shop.dart';
+import 'package:rees46_sdk_example/shop/shop_account.dart';
 import 'package:rees46_sdk_example/shop/shop_cart_store.dart';
 import 'package:rees46_sdk_example/shop/shop_favorites.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -38,11 +39,19 @@ void main() {
     );
   }
 
-  testWidgets('the account of the Header opens the kit\'s favorites, which '
-      'report "favorites" to popups v3 themselves', (tester) async {
-    await pumpHome(tester);
+  /// The Header's account, then Favorites in the account's list.
+  Future<void> openFavorites(WidgetTester tester) async {
     await tester.tap(find.bySemanticsLabel('Account'));
     await tester.pumpAndSettle();
+    expect(find.byType(ShopAccountScreen), findsOneWidget);
+    await tester.tap(find.text('Favorites'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('Favorites of the account open the kit\'s favorites, which '
+      'report "favorites" to popups v3 themselves', (tester) async {
+    await pumpHome(tester);
+    await openFavorites(tester);
     expect(find.byType(ShopFavoritesScreen), findsOneWidget);
     expect(find.byType(PersonalizationFavoritesScreen), findsOneWidget);
     expect(
@@ -81,8 +90,7 @@ void main() {
         );
       });
       await pumpHome(tester);
-      await tester.tap(find.bySemanticsLabel('Account'));
-      await tester.pumpAndSettle();
+      await openFavorites(tester);
       expect(find.text('Product 1'), findsOneWidget);
       expect(find.text(shopAddToCartText), findsOneWidget);
 
