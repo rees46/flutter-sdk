@@ -508,6 +508,28 @@ void main() {
       expect(_titles(tester), ['Being assembled', 'Expected on October 7']);
     });
 
+    testWidgets('until the customer taps a tab, every load opens the tab by '
+        'default: no current orders left — Finished; a new current one — '
+        'Current', (tester) async {
+      final (loader, key, _) = await pumpLive(tester);
+      expect(_tabs(tester).selectedIndex, 0);
+
+      // Every current order was delivered.
+      await openAndClose(tester, key.currentState!, pagesOver.values.first());
+      loader.last.complete(_mockUp.skip(2).toList());
+      await tester.pumpAndSettle();
+      expect(_tabs(tester).selectedIndex, 1);
+      expect(_titles(tester), hasLength(3));
+      expect(find.text('No current orders'), findsNothing);
+
+      // A new order was placed (say, by Repeat) and the customer came back.
+      await openAndClose(tester, key.currentState!, pagesOver.values.first());
+      loader.last.complete([_order('6', 'Being packed'), ..._mockUp.skip(2)]);
+      await tester.pumpAndSettle();
+      expect(_tabs(tester).selectedIndex, 0);
+      expect(_titles(tester), ['Being packed']);
+    });
+
     testWidgets('the chosen tab stays through a reload', (tester) async {
       final (loader, key, _) = await pumpLive(tester);
       await tester.tap(find.text('Finished'));
@@ -517,6 +539,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(_tabs(tester).selectedIndex, 1);
       expect(_titles(tester), hasLength(3));
+
+      // Chosen, it stays even where the default would be another one.
+      await tester.tap(find.text('Current'));
+      await tester.pumpAndSettle();
+      await openAndClose(tester, key.currentState!, pagesOver.values.first());
+      loader.last.complete(_mockUp.skip(2).toList());
+      await tester.pumpAndSettle();
+      expect(_tabs(tester).selectedIndex, 0);
+      expect(find.text('No current orders'), findsOneWidget);
     });
 
     testWidgets('an answer overtaken by a newer load is dropped', (

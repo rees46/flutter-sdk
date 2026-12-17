@@ -38,7 +38,8 @@ import 'personalization_showings.dart';
 ///
 /// Заказы раскладываются по вкладкам по [PersonalizationOrder.finished], порядок — как
 /// отдал хост. Вкладка по умолчанию — «Current»; если текущих нет, а завершённые есть, —
-/// «Finished». Выбранная вкладка остаётся при обновлениях списка. Пустая вкладка (в
+/// «Finished». Пока покупатель сам не нажал вкладку, она выбирается так заново на каждой
+/// загрузке; нажатая остаётся при обновлениях списка. Пустая вкладка (в
 /// другой заказы есть) — короткий текст [noCurrentText] / [noFinishedText] по центру
 /// места под вкладками, LG Default Text/Hint, без иконки и кнопки. Заказов нет совсем —
 /// без вкладок: сумки, [emptyText] и кнопка [startShoppingText] (только с
@@ -187,8 +188,11 @@ class _PersonalizationOrdersScreenState
   /// Номер загрузки: ответ обогнанной загрузки отбрасывается.
   int _loads = 0;
 
-  /// Открыта вкладка «Finished»; `null` — ещё не выбрана (заказов не было).
-  bool? _finishedTab;
+  /// Открыта вкладка «Finished».
+  bool _finishedTab = false;
+
+  /// Вкладку нажал покупатель: дальше открыта она, а не вкладка по умолчанию.
+  bool _tabChosen = false;
 
   /// Была удачная загрузка [PersonalizationOrdersScreen.loader].
   bool _loaded = false;
@@ -265,14 +269,12 @@ class _PersonalizationOrdersScreenState
     );
   }
 
-  /// Новый список; вкладка выбирается при первых заказах и дальше остаётся.
+  /// Новый список; пока покупатель не нажал вкладку — вкладка по умолчанию: «Current»,
+  /// а если текущих нет, а завершённые есть, — «Finished».
   void _show(List<PersonalizationOrder> orders) {
     _orders = List<PersonalizationOrder>.unmodifiable(orders);
-    if (orders.isEmpty) {
-      _finishedTab = null;
-      return;
-    }
-    _finishedTab ??= orders.every((order) => order.finished);
+    if (_tabChosen) return;
+    _finishedTab = orders.isNotEmpty && orders.every((order) => order.finished);
   }
 
   @override
@@ -337,7 +339,7 @@ class _PersonalizationOrdersScreenState
       );
     }
 
-    final finished = _finishedTab ?? false;
+    final finished = _finishedTab;
     final shown = <PersonalizationOrder>[
       for (final order in orders!)
         if (order.finished == finished) order,
@@ -350,7 +352,10 @@ class _PersonalizationOrdersScreenState
       selectedIndex: finished ? 1 : 0,
       view: PersonalizationButtonGroupView.secondary,
       expanded: true,
-      onSelected: (index) => setState(() => _finishedTab = index == 1),
+      onSelected: (index) => setState(() {
+        _finishedTab = index == 1;
+        _tabChosen = true;
+      }),
     );
     final theme = PersonalizationTheme.of(context);
     final empty = Text(
