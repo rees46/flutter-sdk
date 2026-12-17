@@ -18,7 +18,7 @@ part 'ui_kit_cards.dart';
 /// design file defines; "Blocks" shows the compositions built from them
 /// (the live recommender block of the demo shop, product cards, products blocks,
 /// instant search, the catalogue, the filters screen, in-app popups, the toast,
-/// the loyalty card);
+/// the loyalty card, the account screen);
 /// "Cards" shows the cards of a cart, orders, messages, a profile, a product and its
 /// reviews, by group;
 /// "Search" runs the two data-bound search widgets against the demo shop: the
@@ -1353,6 +1353,11 @@ List<_Exhibit> _blockExhibits(String shopId) => [
     'Loyalty Card — brand colour, stamps 4 of 5',
     (context) => _loyaltyCard(context, stamps: 4, brand: true),
   ),
+  _Exhibit.wide(
+    'Account screen — the mock-up: profile, loyalty card, every item, badges '
+    '2 and 33 (a tap shows a toast)',
+    _accountScreen,
+  ),
 ];
 
 /// The recommender block the demo shop serves (api.rees46.ru).
@@ -2261,6 +2266,46 @@ Widget _loyaltyCard(
     code: _loyaltyCardNumber,
     cardColor: brand ? brandBlue : null,
     contentColor: brand ? white : null,
+    iconBuilder: _icon,
+  );
+}
+
+/// The kit's account screen with the mock-up's data, as a host with a sign-in would
+/// fill it: the profile and the loyalty card are the host's own data (the API gives
+/// neither the name and phone nor the bonuses without the shop's secret). Every item
+/// has a handler, so all six show; a tap only shows a toast. No screen code: nothing
+/// goes to popups v3 from the showcase.
+Widget _accountScreen(BuildContext context) {
+  void toast(String text) => PersonalizationToast.show(context, text);
+  return PersonalizationAccountScreen(
+    screenName: null,
+    profile: PersonalizationAccountProfile(
+      name: 'User Name',
+      details: '+7 (123) 123-45-67',
+      onEdit: () => toast('Edit the profile'),
+    ),
+    loyalty: PersonalizationAccountLoyalty(
+      balance: '50 550',
+      level: 'Basic',
+      code: _loyaltyCardNumber,
+      stamps: 2,
+      stampsTotal: 5,
+      // The kit never tints the host's logo: the demo tints it to Text/Primary.
+      logo: Image.asset(
+        'assets/uikit/loyalty_logo.png',
+        color: PersonalizationTheme.of(context).colors.textPrimary,
+      ),
+      stripe: const AssetImage('assets/uikit/loyalty_stripe.jpg'),
+      emblem: const AssetImage('assets/uikit/loyalty_emblem.png'),
+    ),
+    onOrders: () => toast('Orders'),
+    onFavorites: () => toast('Favorites'),
+    onMessages: () => toast('Messages'),
+    onReviews: () => toast('Reviews'),
+    onSubscriptions: () => toast('Subscriptions'),
+    onLogout: () => toast('Log out'),
+    ordersBadge: 2,
+    reviewsBadge: 33,
     iconBuilder: _icon,
   );
 }

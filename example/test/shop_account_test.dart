@@ -38,18 +38,21 @@ void main() {
     );
   }
 
-  testWidgets('the account of the Header opens the demo\'s account: the kit\'s '
-      'menu items Favorites and Subscriptions', (tester) async {
+  testWidgets('the account of the Header opens the kit\'s account screen: '
+      'Favorites and Subscriptions only, no profile, card or Log out; it '
+      'reports "account" to popups v3 itself', (tester) async {
     await pumpHome(tester);
     await tester.tap(find.bySemanticsLabel('Account'));
     await tester.pumpAndSettle();
     expect(find.byType(ShopAccountScreen), findsOneWidget);
-    expect(
-      ModalRoute.of(
-        tester.element(find.byType(ShopAccountScreen)),
-      )!.settings.name,
-      DemoScreens.account,
+    final screen = tester.widget<PersonalizationAccountScreen>(
+      find.byType(PersonalizationAccountScreen),
     );
+    expect(screen.shopId, _shop);
+    expect(screen.screenName, 'account');
+    expect(screen.profile, isNull);
+    expect(screen.loyalty, isNull);
+    expect(screen.onLogout, isNull);
     expect(
       tester
           .widgetList<PersonalizationMenuItem>(
@@ -58,12 +61,22 @@ void main() {
           .map((item) => item.label),
       ['Favorites', 'Subscriptions'],
     );
+    expect(find.byType(PersonalizationProfileCard), findsNothing);
+    expect(find.byType(PersonalizationLoyaltyCard), findsNothing);
+    expect(REES46.getInstance(_shop).popups.engine.screen, 'account');
+    // Unnamed: the shop's navigator observer does not report it a second time.
+    expect(
+      ModalRoute.of(
+        tester.element(find.byType(ShopAccountScreen)),
+      )!.settings.name,
+      isNull,
+    );
 
-    // The account's own account button does nothing; back returns.
+    // The account's own account button does nothing; the system's back returns.
     await tester.tap(find.bySemanticsLabel('Account').last);
     await tester.pumpAndSettle();
     expect(find.byType(ShopAccountScreen), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Back'));
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.byType(ShopAccountScreen), findsNothing);
   });

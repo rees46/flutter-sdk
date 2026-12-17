@@ -248,9 +248,6 @@ abstract final class DemoScreens {
   static const String cart = 'cart';
   static const String orderPlaced = 'order_placed';
 
-  /// The demo's stand-in for the account's home.
-  static const String account = 'account';
-
   /// The mini-game, over any screen.
   static const String game = 'game';
 }
