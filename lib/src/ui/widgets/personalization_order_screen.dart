@@ -20,19 +20,21 @@ import 'personalization_showings.dart';
 /// завершённый (686:7267) и текущий (686:7568). Собран из компонентов кита:
 /// [PersonalizationPageTitle], шапка карточки заказа (полоса 4 цвета статуса, статус
 /// 20/28, доставка 16/20 Text/Hint, через 12), [PersonalizationOrderProduct] (через 4,
-/// лента уходит под правый край), [PersonalizationOrderTotals] и кнопки
+/// лента уходит под правый край), [PersonalizationOrderTotalsView] и кнопки
 /// [PersonalizationButton] Secondary MD с иконкой. Поля 16, между блоками 16.
 ///
 /// Заказ — готовый [order] (тот, что пришёл в списке [PersonalizationOrdersScreen]):
 /// экран ничего не грузит. Заголовок — [titleFormat] с номером
 /// ([PersonalizationOrder.number], без него — [PersonalizationOrder.id]) на месте
-/// `%s`. Итоги — [PersonalizationOrder.totals] как есть; без них блока нет.
+/// `%s`. Итоги — [PersonalizationOrder.totals] как есть; без них (или пустых) блока
+/// нет.
 ///
 /// Кнопки панели — «Repeat» ([onRepeat]), «Return» ([onReturn]), «Cancel» ([onCancel]):
 /// каждая рисуется, только если задан её обработчик — что можно сделать с этим заказом,
-/// решает хост. Кнопки делят ширину поровну; нет ни одной — нет и панели. Содержимое
-/// прокручивается над панелью, а панель (или, без неё, низ содержимого) не уходит под
-/// нижнюю безопасную зону.
+/// решает хост. Кнопки делят ширину поровну, иконка с подписью — по центру кнопки,
+/// подпись, которой тесно, обрезается многоточием; нет ни одной — нет и панели.
+/// Содержимое прокручивается над панелью, а панель (или, без неё, низ содержимого) не
+/// уходит под нижнюю безопасную зону.
 ///
 /// Нажатие на товар — [onProductClick].
 ///
@@ -209,9 +211,12 @@ class _PersonalizationOrderScreenState extends State<PersonalizationOrderScreen>
             ),
           ),
         ],
-        if (totals != null) ...<Widget>[
+        if (totals != null && !totals.isEmpty) ...<Widget>[
           const SizedBox(height: PersonalizationSpacing.gapY),
-          Padding(padding: side, child: totals),
+          Padding(
+            padding: side,
+            child: PersonalizationOrderTotalsView(totals: totals),
+          ),
         ],
         SizedBox(
           height:

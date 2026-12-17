@@ -4,6 +4,10 @@ import '../personalization_spacing.dart';
 import '../personalization_theme.dart';
 import '../personalization_typography.dart';
 
+/// Тон суммы в строке итогов — её цвет: [neutral] Text/Primary, остальные — Semantic/*
+/// кита. В макете скидка — [success], бонусы — [warning], «Free» доставки — [success].
+enum PersonalizationOrderTotalsTone { neutral, success, warning, danger }
+
 /// Строка итогов заказа: подпись слева, сумма справа и перед ней, если есть, пояснение
 /// («Delivery …… Courier: 250 ₽»). Все строки — от хоста, уже отформатированные.
 @immutable
@@ -12,6 +16,7 @@ class PersonalizationOrderTotalsRow {
     required this.label,
     required this.value,
     this.note,
+    this.tone = PersonalizationOrderTotalsTone.neutral,
   });
 
   /// «Subtotal», «Discount», «Delivery», «Paid».
@@ -23,25 +28,16 @@ class PersonalizationOrderTotalsRow {
   /// Пояснение перед [value]: «Courier:», «Pickup point:»; `null` или пустая строка — без
   /// него.
   final String? note;
+
+  /// Цвет [value].
+  final PersonalizationOrderTotalsTone tone;
 }
 
-/// Итоги заказа: разделитель, заголовок, строки, разделитель и итоговая строка.
-///
-/// Источник: Figma, страница PersonalAccount, «PersonalAccount / Orders / Order details»
-/// (686:7267, 686:7568), блок под лентой товаров. Вертикально через 8; разделители 1
-/// Line/Generic; [title] и строки — LG 18/28 Text/Primary, подпись слева во всю ширину,
-/// [PersonalizationOrderTotalsRow.note] Text/Hint и сумма — в конце строки через 8.
-/// Сумма и вся строка [total] — подчёркнутым весом (LG Emphasized).
-///
-/// Это и данные итогов `PersonalizationOrder.totals`, и их отрисовка: экран деталей
-/// заказа ставит их под лентой товаров как есть, а хост может поставить их и на свой
-/// экран.
-///
-/// Без заголовка — без его строки; без [total] — без нижнего разделителя и итоговой
-/// строки; ничего нет — ничего не рисуется.
-class PersonalizationOrderTotals extends StatelessWidget {
+/// Итоги заказа — данные: заголовок, строки и итоговая строка. Рисует их
+/// [PersonalizationOrderTotalsView]; экран деталей заказа ставит их под лентой товаров.
+@immutable
+class PersonalizationOrderTotals {
   const PersonalizationOrderTotals({
-    super.key,
     this.title,
     this.rows = const <PersonalizationOrderTotalsRow>[],
     this.total,
@@ -56,16 +52,38 @@ class PersonalizationOrderTotals extends StatelessWidget {
   /// Итоговая строка под разделителем: «Paid», «To pay»; `null` — без неё.
   final PersonalizationOrderTotalsRow? total;
 
+  /// Ни заголовка, ни строк, ни итоговой строки.
+  bool get isEmpty => (title ?? '').isEmpty && rows.isEmpty && total == null;
+}
+
+/// Итоги заказа: разделитель, заголовок, строки, разделитель и итоговая строка.
+///
+/// Источник: Figma, страница PersonalAccount, «PersonalAccount / Orders / Order details»
+/// (686:7267, 686:7568), блок под лентой товаров. Вертикально через 8; разделители 1
+/// Line/Generic; всё — LG 18/28. Заголовок — LG Emphasized Text/Primary; в строке
+/// подпись слева во всю ширину — LG Default Text/Primary, в конце через 8
+/// [PersonalizationOrderTotalsRow.note] — LG Default Text/Hint и сумма — LG Emphasized
+/// цветом её [PersonalizationOrderTotalsRow.tone]. Итоговая строка — подпись и сумма LG
+/// Emphasized.
+///
+/// Рисует данные [totals] (`PersonalizationOrder.totals`): экран деталей заказа ставит
+/// их под лентой товаров, а хост может поставить их и на свой экран.
+///
+/// Без заголовка — без его строки; без итоговой строки — без нижнего разделителя;
+/// ничего нет — ничего не рисуется.
+class PersonalizationOrderTotalsView extends StatelessWidget {
+  const PersonalizationOrderTotalsView({super.key, required this.totals});
+
+  final PersonalizationOrderTotals totals;
+
   /// Толщина разделителя.
   static const double dividerHeight = 1;
 
   @override
   Widget build(BuildContext context) {
-    final title = this.title ?? '';
-    final total = this.total;
-    if (title.isEmpty && rows.isEmpty && total == null) {
-      return const SizedBox.shrink();
-    }
+    if (totals.isEmpty) return const SizedBox.shrink();
+    final title = totals.title ?? '';
+    final total = totals.total;
     final theme = PersonalizationTheme.of(context);
     final colors = theme.colors;
     final divider = SizedBox(
@@ -81,9 +99,9 @@ class PersonalizationOrderTotals extends StatelessWidget {
         if (title.isNotEmpty)
           Text(
             title,
-            style: _style(theme, FontWeight.w400, colors.textPrimary),
+            style: _style(theme, FontWeight.w600, colors.textPrimary),
           ),
-        for (final row in rows) _row(theme, row, emphasized: false),
+        for (final row in totals.rows) _row(theme, row, emphasized: false),
         if (total != null) ...<Widget>[
           divider,
           _row(theme, total, emphasized: true),
@@ -100,14 +118,24 @@ class PersonalizationOrderTotals extends StatelessWidget {
   }) {
     final colors = theme.colors;
     final note = row.note ?? '';
-    final strong = _style(theme, FontWeight.w600, colors.textPrimary);
     final label = Text(
       row.label,
-      style: emphasized
-          ? strong
-          : _style(theme, FontWeight.w400, colors.textPrimary),
+      style: _style(
+        theme,
+        emphasized ? FontWeight.w600 : FontWeight.w400,
+        colors.textPrimary,
+      ),
     );
-    final value = Text(row.value, textAlign: TextAlign.end, style: strong);
+    final value = Text(
+      row.value,
+      textAlign: TextAlign.end,
+      style: _style(theme, FontWeight.w600, switch (row.tone) {
+        PersonalizationOrderTotalsTone.neutral => colors.textPrimary,
+        PersonalizationOrderTotalsTone.success => colors.semanticSuccess,
+        PersonalizationOrderTotalsTone.warning => colors.semanticWarning,
+        PersonalizationOrderTotalsTone.danger => colors.semanticDanger,
+      }),
+    );
     if (note.isEmpty) {
       return MergeSemantics(
         child: Row(

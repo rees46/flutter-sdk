@@ -240,9 +240,12 @@ void main() {
           const PersonalizationOrderScreen(order: _received, screenName: null),
         ),
       );
-      final totals = find.byType(PersonalizationOrderTotals);
+      final totals = find.byType(PersonalizationOrderTotalsView);
       expect(totals, findsOneWidget);
-      expect(tester.widget(totals), same(_received.totals));
+      expect(
+        tester.widget<PersonalizationOrderTotalsView>(totals).totals,
+        same(_received.totals),
+      );
       final strip = find.ancestor(
         of: find.byType(PersonalizationOrderProduct).first,
         matching: find.byType(SingleChildScrollView),
@@ -265,6 +268,22 @@ void main() {
       );
       expect(totals, findsNothing);
       expect(find.byType(PersonalizationOrderProduct), findsNothing);
+
+      // Empty totals are no block either: the content ends 16 under the header.
+      await tester.pumpWidget(
+        _host(
+          const PersonalizationOrderScreen(
+            order: PersonalizationOrder(
+              id: '1',
+              statusText: 'Placed',
+              totals: PersonalizationOrderTotals(),
+            ),
+            screenName: null,
+          ),
+        ),
+      );
+      expect(totals, findsNothing);
+      expect(tester.getSize(find.byType(SingleChildScrollView)).height, 600);
     });
   });
 
@@ -444,7 +463,9 @@ void main() {
         expect(
           tester.getTopLeft(_buttons).dy,
           greaterThan(
-            tester.getBottomLeft(find.byType(PersonalizationOrderTotals)).dy,
+            tester
+                .getBottomLeft(find.byType(PersonalizationOrderTotalsView))
+                .dy,
           ),
         );
       },
