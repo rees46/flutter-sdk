@@ -21,8 +21,8 @@ import 'personalization_showings.dart';
 /// (672:20183), «… / Finished» (667:16275) и «… / No orders» (651:8254). Собран из
 /// компонентов кита: [PersonalizationPageTitle], [PersonalizationButtonGroup] (Secondary
 /// MD, текст, на всю ширину), [PersonalizationOrderCard], [PersonalizationState],
-/// [PersonalizationEmptyState], [PersonalizationLoader]. Заголовок прокручивается
-/// вместе с экраном; низ ленты не уходит под нижнюю безопасную зону.
+/// [PersonalizationEmptyState] (ошибка), [PersonalizationLoader]. Заголовок
+/// прокручивается вместе с экраном; низ ленты не уходит под нижнюю безопасную зону.
 ///
 /// Заказы даёт хост: [loader]. История заказов API (`orders/by_user`) требует секрет
 /// магазина, а кит его не хранит и не шлёт, — хост берёт заказы у своего бэкенда (или
@@ -352,8 +352,19 @@ class _PersonalizationOrdersScreenState
       expanded: true,
       onSelected: (index) => setState(() => _finishedTab = index == 1),
     );
-    final empty = PersonalizationEmptyState(
-      message: finished ? widget.noFinishedText : widget.noCurrentText,
+    final theme = PersonalizationTheme.of(context);
+    final empty = Text(
+      finished ? widget.noFinishedText : widget.noCurrentText,
+      textAlign: TextAlign.center,
+      style: TextStyle(
+        fontSize: 18,
+        height: 28 / 18,
+        letterSpacing: 0,
+        fontWeight: FontWeight.w400,
+        fontFamily: theme.fontFamily.familyFor(FontWeight.w400),
+        package: theme.fontFamily.package,
+        color: theme.colors.textHint,
+      ),
     );
     final padding = EdgeInsets.fromLTRB(
       PersonalizationSpacing.paddingX,
@@ -375,9 +386,34 @@ class _PersonalizationOrdersScreenState
               spacing: PersonalizationSpacing.gapY,
               children: <Widget>[
                 tabs,
-                if (shown.isEmpty) empty,
+                if (shown.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: PersonalizationSpacing.xl4,
+                    ),
+                    child: empty,
+                  ),
                 for (final order in shown) _card(order),
               ],
+            ),
+          ),
+        ],
+      );
+    }
+    if (shown.isEmpty) {
+      // Текст — по центру места под вкладками.
+      return CustomScrollView(
+        slivers: <Widget>[
+          SliverToBoxAdapter(child: title),
+          SliverPadding(
+            padding: padding.copyWith(bottom: 0),
+            sliver: SliverToBoxAdapter(child: tabs),
+          ),
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: Padding(
+              padding: padding,
+              child: Center(child: empty),
             ),
           ),
         ],
@@ -389,14 +425,11 @@ class _PersonalizationOrdersScreenState
         SliverPadding(
           padding: padding,
           sliver: SliverList.separated(
-            itemCount: 1 + (shown.isEmpty ? 1 : shown.length),
+            itemCount: 1 + shown.length,
             separatorBuilder: (_, _) =>
                 const SizedBox(height: PersonalizationSpacing.gapY),
-            itemBuilder: (context, index) {
-              if (index == 0) return tabs;
-              if (shown.isEmpty) return empty;
-              return _card(shown[index - 1]);
-            },
+            itemBuilder: (context, index) =>
+                index == 0 ? tabs : _card(shown[index - 1]),
           ),
         ),
       ],

@@ -226,20 +226,32 @@ void main() {
       });
     }
 
-    testWidgets('an empty tab says so in the middle, the tabs stay', (
+    testWidgets('an empty tab: a short text in the middle of the place under '
+        'the tabs, LG Default Text/Hint, no icon or button; the tabs stay', (
       tester,
     ) async {
       await pumpOrders(tester, _mockUp.take(2).toList());
       await tester.tap(find.text('Finished'));
       await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
       expect(find.byType(PersonalizationOrderCard), findsNothing);
       expect(find.byType(PersonalizationButtonGroup), findsOneWidget);
-      final empty = find.byType(PersonalizationEmptyState);
-      expect(empty, findsOneWidget);
+      expect(find.byType(PersonalizationEmptyState), findsNothing);
+      expect(find.byType(PersonalizationState), findsNothing);
+      expect(find.byType(PersonalizationButton), findsNothing);
       expect(find.text('No finished orders'), findsOneWidget);
+      final style = kitTextStyle(tester, 'No finished orders');
+      expect(style.fontSize, 18);
+      expect(kitLineHeight(style), moreOrLessEquals(28));
+      expect(style.fontWeight, FontWeight.w400);
+      expect(style.color, PersonalizationColors.light.textHint);
+      // In the middle of the place between the tabs (+16) and the bottom (−16).
+      final tabs = tester.getRect(find.byType(PersonalizationButtonGroup));
+      final text = tester.getCenter(find.text('No finished orders'));
+      expect(text.dx, moreOrLessEquals(200, epsilon: 0.5));
       expect(
-        tester.getCenter(find.text('No finished orders')).dx,
-        moreOrLessEquals(200, epsilon: 0.5),
+        text.dy,
+        moreOrLessEquals((tabs.bottom + 16 + 600 - 16) / 2, epsilon: 0.5),
       );
 
       await pumpOrders(tester, _mockUp.skip(2).toList());
@@ -684,6 +696,33 @@ void main() {
         expect(find.byType(PersonalizationState), findsOneWidget);
       },
     );
+
+    testWidgets('an empty tab with no bound on the height: the text under '
+        'the tabs', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ListView(
+              children: [
+                PersonalizationOrdersScreen(
+                  screenName: null,
+                  loader: () async => _mockUp.take(2).toList(),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Finished'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(
+        tester.getTopLeft(find.text('No finished orders')).dy -
+            tester.getRect(find.byType(PersonalizationButtonGroup)).bottom,
+        16 + 32,
+      );
+    });
 
     testWidgets('the title and its back', (tester) async {
       var backs = 0;
