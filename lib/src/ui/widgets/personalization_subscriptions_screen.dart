@@ -126,8 +126,9 @@ class PersonalizationSubscriptionLink {
 /// контакт в профиль (`sdk.profile.set`); экран ничего не блокирует.
 ///
 /// Пока идёт `check()` — загрузчик; ошибка — [errorText] с кнопкой [retryText] (новый
-/// `check()`), как у экранов выдачи, и [onError]. `check()` идёт при первом показе и
-/// после неудачной загрузки по [retryText], при возврате на экран — нет.
+/// `check()`), как у экранов выдачи, и [onError]. SDK, ещё не готовый к запросам, — та
+/// же ошибка загрузки. `check()` идёт при первом показе; после неудачной загрузки — по
+/// [retryText] и на следующем показе. Загруженное на показе не перечитывается.
 ///
 /// Покупатель, которого сервер ещё не знает (новое устройство), — не ошибка: на `check()`
 /// сервер отвечает HTTP 400 `{"status":"error","message":"Client not found"}`, и экран
@@ -549,9 +550,14 @@ class _PersonalizationSubscriptionsScreenState
     }
   }
 
-  /// Каждый показ — попапам v3.
+  /// Показ: попапам v3. Повторный после неудачной загрузки ещё и грузит заново;
+  /// загруженное и несохранённое остаются.
   @override
-  void shown({required bool first}) => _report();
+  void shown({required bool first}) {
+    _report();
+    if (first) return;
+    if (_load.value is PersonalizationLoadError<SubscriptionStatus>) _retry();
+  }
 
   /// Экран показан — попапам v3.
   void _report() {

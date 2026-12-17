@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rees46_sdk/rees46_sdk.dart';
 import 'package:rees46_sdk/src/pigeon/personalization_api.g.dart' as pigeon;
 
+import '../support/wire.dart';
 import 'showings_support.dart';
 
 /// Every channel flag of the subscriptions API, as the request and the status name them.
@@ -993,6 +994,82 @@ void main() {
       expect(errors, hasLength(1));
       expect(find.text('Retry'), findsOneWidget);
     });
+
+    testWidgets('an SDK not ready yet is a failed load, not a crash: the '
+        'error with Retry and onError with notInitialized; the next showing '
+        'asks again', (tester) async {
+      // The bridge knows no started shop of the handle — through the fake host and
+      // through the channel itself; and a channel no native code answers.
+      api.checkFailure = PlatformException(code: 'notInitialized');
+      final bridge = PersonalizationSdk(shopId: 'not-started-${shops++}');
+      final calls = stubHost(
+        'subscriptionsCheck',
+        (_) => errorReply('notInitialized'),
+      );
+      addTearDown(() => unstub('subscriptionsCheck'));
+      for (final handle in <PersonalizationSdk>[sdk, bridge]) {
+        final errors = <Object>[];
+        final key = GlobalKey<NavigatorState>();
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(
+          MaterialApp(
+            navigatorKey: key,
+            home: PersonalizationSubscriptionsScreen(
+              sdk: handle,
+              onError: errors.add,
+            ),
+          ),
+        );
+        await settle(tester);
+        expect(tester.takeException(), isNull);
+        expect(
+          errors.single,
+          isA<SdkException>().having(
+            (e) => e.error,
+            'error',
+            const SdkErrorNotInitialized(),
+          ),
+        );
+        expect(find.text('Retry'), findsOneWidget);
+        expect(find.byType(PersonalizationToggle), findsNothing);
+
+        await openAndClose(tester, key.currentState!, pagesOver.values.first());
+        await settle(tester);
+        expect(tester.takeException(), isNull);
+        expect(errors, hasLength(2));
+        expect(find.text('Retry'), findsOneWidget);
+      }
+      expect(api.checks, 2);
+      expect(calls, hasLength(2));
+
+      // No native code answers the channel at all (`channel-error`).
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMessageHandler(
+            hostChannel('subscriptionsCheck'),
+            (_) async => null,
+          );
+      final errors = <Object>[];
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        _host(
+          PersonalizationSubscriptionsScreen(
+            sdk: PersonalizationSdk(shopId: 'not-started-${shops++}'),
+            onError: errors.add,
+          ),
+        ),
+      );
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+      expect(
+        errors.single,
+        isA<SdkException>().having(
+          (e) => e.error,
+          'error',
+          const SdkErrorNotInitialized(),
+        ),
+      );
+      expect(find.text('Retry'), findsOneWidget);
+    });
   });
 
   group('links and contacts', () {
@@ -1131,6 +1208,31 @@ void main() {
       await settle(tester);
       return key;
     }
+
+    testWidgets('a failed check is asked again on the next showing too, not '
+        'only by Retry; closing a dialog is not a showing', (tester) async {
+      api.checkFailure = StateError('offline');
+      final key = await pumpApp(tester);
+      expect(find.text('Retry'), findsOneWidget);
+      expect(api.checks, 1);
+
+      api
+        ..checkFailure = null
+        ..status = _status(<String>{'emailTransactional'});
+      await showAndClose(tester, key.currentState!, notPagesOver.values.first);
+      expect(api.checks, 1);
+      expect(find.text('Retry'), findsOneWidget);
+
+      await openAndClose(tester, key.currentState!, pagesOver.values.first());
+      await settle(tester);
+      expect(api.checks, 2);
+      expect(find.text('Retry'), findsNothing);
+      expect(_checked(tester, _email), isTrue);
+
+      // Loaded: the next showing asks nothing.
+      await openAndClose(tester, key.currentState!, pagesOver.values.first());
+      expect(api.checks, 2);
+    });
 
     for (final MapEntry(key: kind, value: page) in pagesOver.entries) {
       testWidgets('closing a $kind page over it is a showing: the screen is '
