@@ -7,6 +7,7 @@ import 'package:rees46_sdk/models.dart' as catalog;
 import 'package:rees46_sdk/rees46_sdk.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'shop_orders_store.dart';
 import 'shop_products.dart';
 
 export 'shop_products.dart' show formatShopPrice;
@@ -420,18 +421,23 @@ void _send(String what, Future<void> Function() call) {
   );
 }
 
-/// What a purchase bought, for the "Order placed" screen and the tests.
+/// What a purchase bought, for the "Order placed" screen, the demo's order history and
+/// the tests.
 @immutable
 class ShopPurchase {
   const ShopPurchase({
     required this.orderId,
     required this.total,
     required this.lines,
+    this.placedAt = 0,
   });
 
   final String orderId;
   final double total;
   final List<ShopCartLine> lines;
+
+  /// When it was bought, ms since the epoch.
+  final int placedAt;
 }
 
 /// The demo shop's cart: lines kept between launches under [shopCartKey], the cart
@@ -443,11 +449,16 @@ class ShopCartStore extends ChangeNotifier {
     required this.backend,
     required Future<SharedPreferences> preferences,
     int Function()? now,
+    this.onPurchase,
   }) : _now = now ?? (() => DateTime.now().millisecondsSinceEpoch) {
     ready = _load(preferences);
   }
 
   final ShopCartBackend backend;
+
+  /// Every purchase, once its event is on its way: the demo keeps it in its order
+  /// history ([ShopStores.orders]).
+  final void Function(ShopPurchase purchase)? onPurchase;
   final int Function() _now;
   SharedPreferences? _preferences;
   List<ShopCartLine> _lines = const <ShopCartLine>[];
@@ -595,6 +606,29 @@ class ShopCartStore extends ChangeNotifier {
     }
   }
 
+  /// "Repeat" of an order: every line with its own quantity, selected; a product
+  /// already in the cart takes the quantity on top (up to [shopMaxQuantity]). One cart
+  /// sync goes out for all of them. Lines without an id are skipped.
+  Future<void> addAll(Iterable<ShopCartLine> lines) async {
+    await ready;
+    final added = _oneLinePerId(lines);
+    if (added.isEmpty) return;
+    final merged = [..._lines];
+    for (final line in added) {
+      final index = merged.indexWhere((old) => old.id == line.id);
+      if (index < 0) {
+        merged.add(line.copyWith(selected: true));
+      } else {
+        merged[index] = merged[index].copyWith(
+          quantity: shopQuantity(merged[index].quantity + line.quantity),
+          selected: true,
+        );
+      }
+    }
+    _set(merged);
+    _syncCart();
+  }
+
   /// The quantity field: 1…[shopMaxQuantity]; sends the cart sync.
   Future<void> setQuantity(String id, int quantity) async {
     await ready;
@@ -656,10 +690,12 @@ class ShopCartStore extends ChangeNotifier {
         if (wanted.contains(line.id)) line,
     ];
     if (bought.isEmpty) return null;
+    final now = _now();
     final purchase = ShopPurchase(
-      orderId: 'demo-${_now()}',
+      orderId: 'demo-$now',
       total: (_total(bought) * 100).round() / 100,
       lines: bought,
+      placedAt: now,
     );
     _send(
       'purchase',
@@ -683,6 +719,7 @@ class ShopCartStore extends ChangeNotifier {
         if (!wanted.contains(line.id)) line,
     ]);
     _syncCart();
+    onPurchase?.call(purchase);
     return purchase;
   }
 
@@ -736,22 +773,33 @@ class ShopCartStore extends ChangeNotifier {
   }
 }
 
-/// The cart and the favorites of each shop instance, made on first use; the cart takes
-/// the server's cart back once per launch.
+/// The cart, the favorites and the order history of each shop instance, made on first
+/// use; the cart takes the server's cart back once per launch, and every purchase of it
+/// goes into the order history.
 abstract final class ShopStores {
   static final Map<String, ShopCartStore> _carts = <String, ShopCartStore>{};
   static final Map<String, PersonalizationFavorites> _favorites =
       <String, PersonalizationFavorites>{};
+  static final Map<String, ShopOrderHistory> _orders =
+      <String, ShopOrderHistory>{};
   static bool _legacyFavoritesDropped = false;
 
   static ShopCartStore cart(String shopId) => _carts.putIfAbsent(shopId, () {
     final store = ShopCartStore(
       backend: SdkShopCartBackend(shopId),
       preferences: SharedPreferences.getInstance(),
+      onPurchase: (purchase) => unawaited(orders(shopId).add(purchase)),
     );
     unawaited(store.restoreFromServer());
     return store;
   });
+
+  /// The orders placed in the demo's cart, kept on the device: the demo's order
+  /// history (see [ShopOrderHistory]).
+  static ShopOrderHistory orders(String shopId) => _orders.putIfAbsent(
+    shopId,
+    () => ShopOrderHistory(preferences: SharedPreferences.getInstance()),
+  );
 
   /// The kit's favorites of the shop: kept on the device with the products' cards, and
   /// they send `wish` / `remove_wish` themselves, so the demo sends nothing of its own.
@@ -783,15 +831,18 @@ abstract final class ShopStores {
     String shopId, {
     ShopCartStore? cart,
     PersonalizationFavorites? favorites,
+    ShopOrderHistory? orders,
   }) {
     if (cart != null) _carts[shopId] = cart;
     if (favorites != null) _favorites[shopId] = favorites;
+    if (orders != null) _orders[shopId] = orders;
   }
 
   @visibleForTesting
   static void reset() {
     _carts.clear();
     _favorites.clear();
+    _orders.clear();
     _legacyFavoritesDropped = false;
   }
 }

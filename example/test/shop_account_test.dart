@@ -39,8 +39,8 @@ void main() {
   }
 
   testWidgets('the account of the Header opens the kit\'s account screen: '
-      'Favorites and Subscriptions only, no profile, card or Log out; it '
-      'reports "account" to popups v3 itself', (tester) async {
+      'Orders, Favorites and Subscriptions only, no profile, card or Log '
+      'out; it reports "account" to popups v3 itself', (tester) async {
     await pumpHome(tester);
     await tester.tap(find.bySemanticsLabel('Account'));
     await tester.pumpAndSettle();
@@ -59,7 +59,7 @@ void main() {
             find.byType(PersonalizationMenuItem),
           )
           .map((item) => item.label),
-      ['Favorites', 'Subscriptions'],
+      ['Orders', 'Favorites', 'Subscriptions'],
     );
     expect(find.byType(PersonalizationProfileCard), findsNothing);
     expect(find.byType(PersonalizationLoyaltyCard), findsNothing);

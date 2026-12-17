@@ -3,13 +3,14 @@ import 'package:rees46_sdk/rees46_sdk.dart';
 
 import 'shop.dart';
 import 'shop_favorites.dart';
+import 'shop_orders.dart';
 import 'shop_subscriptions.dart';
 
 /// The account of the demo shop: the kit's account screen as it is, under the Header.
 /// The demo has no sign-in, so there is no profile, no loyalty card and no Log out;
-/// of the menu only the parts of the account there are: Favorites and Subscriptions,
-/// each opening the kit's screen. Orders, Messages and Reviews have no handlers yet,
-/// so the kit does not show them. The kit's screen reports `account` to popups v3
+/// of the menu only the parts of the account there are: Orders, Favorites and
+/// Subscriptions, each opening the kit's screen. Messages and Reviews have no handlers
+/// yet, so the kit does not show them. The kit's screen reports `account` to popups v3
 /// itself.
 ///
 /// The kit's screen has no title of its own; the demo puts the kit's page title
@@ -56,6 +57,7 @@ class ShopAccountScreen extends StatelessWidget {
           Expanded(
             child: PersonalizationAccountScreen(
               shopId: shopId,
+              onOrders: () => ShopOrdersScreen.open(context, shopId),
               onFavorites: () => ShopFavoritesScreen.open(context, shopId),
               onSubscriptions: () =>
                   ShopSubscriptionsScreen.open(context, shopId),
