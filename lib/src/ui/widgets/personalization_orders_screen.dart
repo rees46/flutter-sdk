@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
 import '../../personalization_sdk.dart';
@@ -34,7 +36,9 @@ import 'personalization_showings.dart';
 /// список на экране не прячет; её ошибка — только [onError], список остаётся. Без
 /// [loader] заказов нет; [loader], заданный экрану, который уже на экране и ничего не
 /// загрузил (до того его не было), сразу запускает загрузку — хост часто задаёт его
-/// позже. Ответ загрузки, которую обогнала следующая, отбрасывается.
+/// позже. Ответ загрузки, которую обогнала следующая, отбрасывается. [loader] не
+/// зовётся посреди сборки (экран вставлен или перестроен с ним): только после неё, так что
+/// он может менять состояние хоста (`setState`, `notifyListeners`) и до первого `await`.
 ///
 /// Заказы раскладываются по вкладкам по [PersonalizationOrder.finished], порядок — как
 /// отдал хост. Вкладка по умолчанию — «Current»; если текущих нет, а завершённые есть, —
@@ -246,6 +250,19 @@ class _PersonalizationOrdersScreenState
       // Без загрузчика «заказов нет» было не загружено — пока грузится, загрузчик.
       if (!_loaded) _orders = null;
     });
+    if (!inBuild) {
+      _ask(load, loader);
+      return;
+    }
+    // Загрузчик хоста — после сборки: до первого await он может тронуть состояние
+    // хоста, а посреди сборки это ошибка фреймворка.
+    scheduleMicrotask(() {
+      if (mounted && load == _loads) _ask(load, loader);
+    });
+  }
+
+  /// Зовёт [loader] загрузки номер [load] и показывает её ответ.
+  void _ask(int load, Future<List<PersonalizationOrder>> Function() loader) {
     Future<List<PersonalizationOrder>>.sync(loader).then(
       (orders) {
         if (!mounted || load != _loads) return;

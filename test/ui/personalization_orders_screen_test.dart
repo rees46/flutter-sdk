@@ -81,6 +81,43 @@ PersonalizationButtonGroup _tabs(WidgetTester tester) =>
       find.byType(PersonalizationButtonGroup),
     );
 
+/// A host whose loader marks the host loading with setState before its first await,
+/// and the orders screen under its line; [withLoader] false — no loader yet.
+class _LoadingHost extends StatefulWidget {
+  const _LoadingHost({super.key, required this.withLoader, this.onError});
+
+  final bool withLoader;
+  final ValueChanged<Object>? onError;
+
+  @override
+  State<_LoadingHost> createState() => _LoadingHostState();
+}
+
+class _LoadingHostState extends State<_LoadingHost> {
+  bool loading = false;
+
+  Future<List<PersonalizationOrder>> _orders() async {
+    setState(() => loading = true);
+    await Future<void>.delayed(Duration.zero);
+    if (mounted) setState(() => loading = false);
+    return _mockUp;
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      Text(loading ? 'host: loading' : 'host: idle'),
+      Expanded(
+        child: PersonalizationOrdersScreen(
+          screenName: null,
+          loader: widget.withLoader ? _orders : null,
+          onError: widget.onError,
+        ),
+      ),
+    ],
+  );
+}
+
 void main() {
   var shops = 0;
 
@@ -427,6 +464,69 @@ void main() {
       await tester.pumpAndSettle();
       expect(builds, 1);
       expect(find.text('Could not load the orders.'), findsOneWidget);
+    });
+
+    testWidgets('the loader is not called while the screen builds: it may '
+        'notify a listener of the host before its first await', (tester) async {
+      final store = ValueNotifier<int>(0);
+      addTearDown(store.dispose);
+      final errors = <Object>[];
+      await tester.pumpWidget(
+        _host(
+          Column(
+            children: [
+              ValueListenableBuilder<int>(
+                valueListenable: store,
+                builder: (_, loads, _) => Text('loads $loads'),
+              ),
+              Expanded(
+                child: PersonalizationOrdersScreen(
+                  screenName: null,
+                  // The host's store.refresh(): it marks the store loading first.
+                  loader: () async {
+                    store.value++;
+                    return _mockUp;
+                  },
+                  onError: errors.add,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(errors, isEmpty);
+      expect(find.text('loads 1'), findsOneWidget);
+      expect(_titles(tester), ['Being assembled', 'Expected on October 7']);
+    });
+
+    testWidgets('the loader is not called while the screen builds: it may call '
+        'setState of the host before its first await, given at once or '
+        'later', (tester) async {
+      final errors = <Object>[];
+      await tester.pumpWidget(
+        _host(_LoadingHost(withLoader: true, onError: errors.add)),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(errors, isEmpty);
+      expect(find.text('host: idle'), findsOneWidget);
+      expect(_titles(tester), ['Being assembled', 'Expected on October 7']);
+
+      // A loader given to the screen already shown with nothing loaded.
+      const later = ValueKey('later');
+      await tester.pumpWidget(
+        _host(_LoadingHost(key: later, withLoader: false, onError: errors.add)),
+      );
+      await tester.pump();
+      await tester.pumpWidget(
+        _host(_LoadingHost(key: later, withLoader: true, onError: errors.add)),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(errors, isEmpty);
+      expect(_titles(tester), ['Being assembled', 'Expected on October 7']);
     });
 
     testWidgets('the host\'s texts of the error', (tester) async {
