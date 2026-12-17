@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rees46_sdk/rees46_sdk.dart';
 import 'package:rees46_sdk/src/pigeon/personalization_api.g.dart' as pigeon;
 
+import 'showings_support.dart';
+
 /// Every channel flag of the subscriptions API, as the request and the status name them.
 const List<String> _bulk = <String>[
   'emailBulk',
@@ -1115,5 +1117,53 @@ void main() {
       await tester.pump();
       expect(PopupsV3.of(sdk).engine.screen, isNull);
     });
+  });
+
+  group('showings', () {
+    Future<GlobalKey<NavigatorState>> pumpApp(WidgetTester tester) async {
+      final key = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: key,
+          home: PersonalizationSubscriptionsScreen(sdk: sdk),
+        ),
+      );
+      await settle(tester);
+      return key;
+    }
+
+    for (final MapEntry(key: kind, value: page) in pagesOver.entries) {
+      testWidgets('closing a $kind page over it is a showing: the screen is '
+          'reported; the status is not asked again and the changes not saved '
+          'stay', (tester) async {
+        final engine = PopupsV3.of(sdk).engine;
+        api.status = _status(<String>{'emailBulk'});
+        final key = await pumpApp(tester);
+        expect(engine.screen, 'subscriptions');
+        await _flip(tester, _mailings);
+        engine.screenOpened('rules');
+        await openAndClose(
+          tester,
+          key.currentState!,
+          page(),
+          whileOpen: () => expect(engine.screen, 'rules'),
+        );
+        expect(engine.screen, 'subscriptions');
+        expect(api.checks, 1);
+        expect(_checked(tester, _mailings), isFalse);
+        expect(_saveEnabled(tester), isTrue);
+      });
+    }
+
+    for (final MapEntry(key: kind, value: open) in notPagesOver.entries) {
+      testWidgets('closing $kind over it is not a showing', (tester) async {
+        final engine = PopupsV3.of(sdk).engine;
+        final key = await pumpApp(tester);
+        engine.screenOpened('elsewhere');
+        await showAndClose(tester, key.currentState!, open);
+        expect(engine.screen, 'elsewhere');
+        expect(api.checks, 1);
+      });
+    }
   });
 }

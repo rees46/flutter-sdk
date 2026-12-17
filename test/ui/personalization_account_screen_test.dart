@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rees46_sdk/rees46_sdk.dart';
 
 import 'kit_host.dart';
+import 'showings_support.dart';
 
 /// The screen in a 400×600 box at the top of an app (the test window is 800×600).
 Widget _host(Widget screen, {double height = 600}) => MaterialApp(
@@ -579,6 +580,48 @@ void main() {
       await tester.pumpAndSettle();
       expect(engine.screen, 'elsewhere');
     });
+
+    Future<GlobalKey<NavigatorState>> pumpApp(
+      WidgetTester tester,
+      PersonalizationSdk sdk,
+    ) async {
+      final key = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: key,
+          home: _full(<String>[], sdk: sdk),
+        ),
+      );
+      expect(PopupsV3.of(sdk).engine.screen, 'account');
+      return key;
+    }
+
+    for (final MapEntry(key: kind, value: page) in pagesOver.entries) {
+      testWidgets('closing a $kind page over it is a showing', (tester) async {
+        final sdk = newSdk();
+        final engine = PopupsV3.of(sdk).engine;
+        final key = await pumpApp(tester, sdk);
+        engine.screenOpened('orders');
+        await openAndClose(
+          tester,
+          key.currentState!,
+          page(),
+          whileOpen: () => expect(engine.screen, 'orders'),
+        );
+        expect(engine.screen, 'account');
+      });
+    }
+
+    for (final MapEntry(key: kind, value: open) in notPagesOver.entries) {
+      testWidgets('closing $kind over it is not a showing', (tester) async {
+        final sdk = newSdk();
+        final engine = PopupsV3.of(sdk).engine;
+        final key = await pumpApp(tester, sdk);
+        engine.screenOpened('elsewhere');
+        await showAndClose(tester, key.currentState!, open);
+        expect(engine.screen, 'elsewhere');
+      });
+    }
 
     testWidgets('a code of the host\'s', (tester) async {
       final sdk = newSdk();

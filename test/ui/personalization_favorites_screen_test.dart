@@ -7,6 +7,8 @@ import 'package:rees46_sdk/rees46_sdk.dart';
 import 'package:rees46_sdk/src/pigeon/personalization_api.g.dart' as pigeon;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'showings_support.dart';
+
 const String _block = 'favorites-block';
 
 /// Host API that answers the favorites block from memory and records the favorites
@@ -568,6 +570,101 @@ void main() {
       );
       await tester.pump();
       expect(PopupsV3.of(sdk).engine.screen, isNull);
+    });
+  });
+
+  group('showings', () {
+    Future<GlobalKey<NavigatorState>> pumpApp(WidgetTester tester) async {
+      final key = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: key,
+          home: PersonalizationFavoritesScreen(sdk: sdk, blockCode: _block),
+        ),
+      );
+      await settle(tester);
+      expect(api.requests, [_block]);
+      expect(PopupsV3.of(sdk).engine.screen, 'favorites');
+      return key;
+    }
+
+    for (final MapEntry(key: kind, value: page) in pagesOver.entries) {
+      testWidgets('closing a $kind page over it is a showing: the screen is '
+          'reported and the block asked again', (tester) async {
+        final engine = PopupsV3.of(sdk).engine;
+        final key = await pumpApp(tester);
+        engine.screenOpened('product');
+        await openAndClose(
+          tester,
+          key.currentState!,
+          page(),
+          whileOpen: () {
+            expect(api.requests, [_block]);
+            expect(engine.screen, 'product');
+          },
+        );
+        expect(engine.screen, 'favorites');
+        expect(api.requests, [_block, _block]);
+      });
+    }
+
+    for (final MapEntry(key: kind, value: open) in notPagesOver.entries) {
+      testWidgets('closing $kind over it is not a showing', (tester) async {
+        final engine = PopupsV3.of(sdk).engine;
+        final key = await pumpApp(tester);
+        engine.screenOpened('elsewhere');
+        await showAndClose(tester, key.currentState!, open);
+        expect(engine.screen, 'elsewhere');
+        expect(api.requests, [_block]);
+      });
+    }
+
+    testWidgets('a page of the root navigator over a nested one is a page '
+        'too', (tester) async {
+      final engine = PopupsV3.of(sdk).engine;
+      final root = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: root,
+          home: Navigator(
+            onGenerateRoute: (_) => MaterialPageRoute<void>(
+              builder: (_) =>
+                  PersonalizationFavoritesScreen(sdk: sdk, blockCode: _block),
+            ),
+          ),
+        ),
+      );
+      await settle(tester);
+      engine.screenOpened('product');
+      await openAndClose(tester, root.currentState!, pagesOver.values.first());
+      expect(engine.screen, 'favorites');
+      expect(api.requests, [_block, _block]);
+    });
+
+    testWidgets('a back swipe let go halfway is not a showing; one all the '
+        'way is', (tester) async {
+      final engine = PopupsV3.of(sdk).engine;
+      final key = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        iosApp(
+          key,
+          PersonalizationFavoritesScreen(sdk: sdk, blockCode: _block),
+        ),
+      );
+      await settle(tester);
+      key.currentState!.push(iosPage());
+      await tester.pumpAndSettle();
+      engine.screenOpened('product');
+
+      await swipeBack(tester, all: false);
+      expect(key.currentState!.canPop(), isTrue);
+      expect(engine.screen, 'product');
+      expect(api.requests, [_block]);
+
+      await swipeBack(tester, all: true);
+      expect(key.currentState!.canPop(), isFalse);
+      expect(engine.screen, 'favorites');
+      expect(api.requests, [_block, _block]);
     });
   });
 }

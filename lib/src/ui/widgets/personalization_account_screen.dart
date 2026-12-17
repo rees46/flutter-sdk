@@ -9,6 +9,7 @@ import '../components/personalization_profile_card.dart';
 import '../personalization_icons.dart';
 import '../personalization_spacing.dart';
 import '../personalization_theme.dart';
+import 'personalization_showings.dart';
 
 /// Карточка покупателя на [PersonalizationAccountScreen].
 ///
@@ -115,7 +116,10 @@ class PersonalizationAccountLoyalty {
 /// Ни профиля, ни карты, ни одного пункта — пустой экран.
 ///
 /// Попапы v3: при каждом показе — первом и после возврата со страницы, открытой поверх, —
-/// экран сам сообщает `sdk.popups.screenOpened(screenName)`; `null` — не сообщать. Его
+/// экран сам сообщает `sdk.popups.screenOpened(screenName)`; `null` — не сообщать.
+/// Показ — экран снова виден после любой непрозрачной страницы (`MaterialPageRoute`,
+/// `PageRouteBuilder`, `fullscreenDialog`, страница корневого навигатора); закрытый
+/// диалог или шит — не показ, жест «назад», отпущенный на полпути, — тоже. Его
 /// маршрут поэтому не называют кодом экрана для `PersonalizationScreenObserver`, иначе
 /// экран будет сообщён дважды. Инстанс SDK экрану нужен только для этого: [sdk] явно,
 /// иначе [shopId] или единственный зарегистрированный (`REES46.getInstance`), и ищется он
@@ -247,36 +251,12 @@ typedef _Item = ({
 });
 
 class _PersonalizationAccountScreenState
-    extends State<PersonalizationAccountScreen> {
+    extends State<PersonalizationAccountScreen>
+    with PersonalizationShowings<PersonalizationAccountScreen> {
   static const String _name = 'PersonalizationAccountScreen';
-
-  /// Вторичная анимация маршрута экрана: идёт вперёд, когда поверх открывают страницу,
-  /// назад до конца — когда её закрыли и экран снова виден.
-  Animation<double>? _covering;
-  bool _covered = false;
 
   /// Инстанс не нашёлся — в лог один раз, а не на каждый показ.
   bool _unresolvedLogged = false;
-
-  @override
-  void initState() {
-    super.initState();
-    // После кадра: попап, который вызовет показ, не встаёт посреди сборки.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _report();
-    });
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final covering = ModalRoute.of(context)?.secondaryAnimation;
-    if (identical(covering, _covering)) return;
-    _covering?.removeStatusListener(_coveringChanged);
-    _covering = covering;
-    _covered = covering != null && covering.status != AnimationStatus.dismissed;
-    covering?.addStatusListener(_coveringChanged);
-  }
 
   @override
   void didUpdateWidget(PersonalizationAccountScreen oldWidget) {
@@ -286,21 +266,9 @@ class _PersonalizationAccountScreenState
     }
   }
 
+  /// Каждый показ — попапам v3.
   @override
-  void dispose() {
-    _covering?.removeStatusListener(_coveringChanged);
-    super.dispose();
-  }
-
-  void _coveringChanged(AnimationStatus status) {
-    if (status == AnimationStatus.dismissed) {
-      if (!_covered) return;
-      _covered = false;
-      _report();
-    } else {
-      _covered = true;
-    }
-  }
+  void shown({required bool first}) => _report();
 
   /// Инстанс для попапов: явный или найденный по [PersonalizationAccountScreen.shopId];
   /// не нашёлся — `null`, экран работает дальше.

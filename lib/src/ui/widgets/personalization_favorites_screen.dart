@@ -14,6 +14,7 @@ import '../personalization_spacing.dart';
 import '../personalization_theme.dart';
 import 'personalization_favorites.dart';
 import 'personalization_load_state.dart';
+import 'personalization_showings.dart';
 import 'product_mapping.dart';
 
 /// Экран избранного с данными SDK: заголовок страницы и плитка карточек товара в две
@@ -45,7 +46,10 @@ import 'product_mapping.dart';
 /// без обработчика кнопки нет.
 ///
 /// Попапы v3: при каждом показе — первом и после возврата со страницы, открытой поверх, —
-/// экран сам сообщает `sdk.popups.screenOpened(screenName)`; `null` — не сообщать. Его
+/// экран сам сообщает `sdk.popups.screenOpened(screenName)`; `null` — не сообщать.
+/// Показ — экран снова виден после любой непрозрачной страницы (`MaterialPageRoute`,
+/// `PageRouteBuilder`, `fullscreenDialog`, страница корневого навигатора); закрытый
+/// диалог или шит — не показ, жест «назад», отпущенный на полпути, — тоже. Его
 /// маршрут поэтому не называют кодом экрана для `PersonalizationScreenObserver`, иначе
 /// экран будет сообщён дважды.
 class PersonalizationFavoritesScreen extends StatefulWidget {
@@ -142,7 +146,8 @@ class PersonalizationFavoritesScreen extends StatefulWidget {
 }
 
 class _PersonalizationFavoritesScreenState
-    extends State<PersonalizationFavoritesScreen> {
+    extends State<PersonalizationFavoritesScreen>
+    with PersonalizationShowings<PersonalizationFavoritesScreen> {
   static const String _name = 'PersonalizationFavoritesScreen';
 
   PersonalizationSdk? _sdk;
@@ -155,11 +160,6 @@ class _PersonalizationFavoritesScreenState
   final PersonalizationLoadController<List<PersonalizationProduct>> _load =
       PersonalizationLoadController<List<PersonalizationProduct>>();
 
-  /// Вторичная анимация маршрута экрана: идёт вперёд, когда поверх открывают страницу,
-  /// назад до конца — когда её закрыли и экран снова виден.
-  Animation<double>? _covering;
-  bool _covered = false;
-
   /// Запрос блока с этим кодом уже ответил: повторный показ загрузчика не рисует.
   bool _answeredOnce = false;
 
@@ -169,21 +169,6 @@ class _PersonalizationFavoritesScreenState
     _load.addListener(_answered);
     _resolve();
     _request();
-    // После кадра: попап, который вызовет показ, не встаёт посреди сборки.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _report();
-    });
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final covering = ModalRoute.of(context)?.secondaryAnimation;
-    if (identical(covering, _covering)) return;
-    _covering?.removeStatusListener(_coveringChanged);
-    _covering = covering;
-    _covered = covering != null && covering.status != AnimationStatus.dismissed;
-    covering?.addStatusListener(_coveringChanged);
   }
 
   @override
@@ -200,7 +185,6 @@ class _PersonalizationFavoritesScreenState
 
   @override
   void dispose() {
-    _covering?.removeStatusListener(_coveringChanged);
     _load
       ..removeListener(_answered)
       ..dispose();
@@ -271,15 +255,11 @@ class _PersonalizationFavoritesScreenState
     }
   }
 
-  void _coveringChanged(AnimationStatus status) {
-    if (status == AnimationStatus.dismissed) {
-      if (!_covered) return;
-      _covered = false;
-      _report();
-      _request(again: true);
-    } else {
-      _covered = true;
-    }
+  /// Показ: попапам v3; повторный — и новый запрос блока (первый ушёл со сборкой).
+  @override
+  void shown({required bool first}) {
+    _report();
+    if (!first) _request(again: true);
   }
 
   /// Экран показан — попапам v3.

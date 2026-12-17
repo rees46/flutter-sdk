@@ -23,6 +23,7 @@ import '../personalization_theme.dart';
 import '../personalization_typography.dart';
 import 'personalization_load_state.dart';
 import 'personalization_results_screen_base.dart';
+import 'personalization_showings.dart';
 
 /// Секция экрана подписок, в конец которой встаёт своя строка хоста.
 enum PersonalizationSubscriptionSection {
@@ -137,7 +138,10 @@ class PersonalizationSubscriptionLink {
 /// `serverCode` и любая другая ошибка — состояние ошибки.
 ///
 /// Попапы v3: при каждом показе — первом и после возврата со страницы, открытой поверх, —
-/// экран сам сообщает `sdk.popups.screenOpened(screenName)`; `null` — не сообщать. Его
+/// экран сам сообщает `sdk.popups.screenOpened(screenName)`; `null` — не сообщать.
+/// Показ — экран снова виден после любой непрозрачной страницы (`MaterialPageRoute`,
+/// `PageRouteBuilder`, `fullscreenDialog`, страница корневого навигатора); закрытый
+/// диалог или шит — не показ, жест «назад», отпущенный на полпути, — тоже. Его
 /// маршрут поэтому не называют кодом экрана для `PersonalizationScreenObserver`, иначе
 /// экран будет сообщён дважды.
 class PersonalizationSubscriptionsScreen extends StatefulWidget {
@@ -366,7 +370,8 @@ const List<List<_Flag>> _serviceToggles = <List<_Flag>>[
 ];
 
 class _PersonalizationSubscriptionsScreenState
-    extends State<PersonalizationSubscriptionsScreen> {
+    extends State<PersonalizationSubscriptionsScreen>
+    with PersonalizationShowings<PersonalizationSubscriptionsScreen> {
   static const String _name = 'PersonalizationSubscriptionsScreen';
 
   /// Иконка кнопки сохранения, пока идёт запрос: вместо неё рисуется загрузчик кита.
@@ -393,32 +398,12 @@ class _PersonalizationSubscriptionsScreenState
   bool _saving = false;
   bool _alert = false;
 
-  /// Вторичная анимация маршрута экрана: идёт вперёд, когда поверх открывают страницу,
-  /// назад до конца — когда её закрыли и экран снова виден.
-  Animation<double>? _covering;
-  bool _covered = false;
-
   @override
   void initState() {
     super.initState();
     _load.addListener(_answered);
     _resolve();
     _request();
-    // После кадра: попап, который вызовет показ, не встаёт посреди сборки.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _report();
-    });
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final covering = ModalRoute.of(context)?.secondaryAnimation;
-    if (identical(covering, _covering)) return;
-    _covering?.removeStatusListener(_coveringChanged);
-    _covering = covering;
-    _covered = covering != null && covering.status != AnimationStatus.dismissed;
-    covering?.addStatusListener(_coveringChanged);
   }
 
   @override
@@ -442,7 +427,6 @@ class _PersonalizationSubscriptionsScreenState
 
   @override
   void dispose() {
-    _covering?.removeStatusListener(_coveringChanged);
     _load
       ..removeListener(_answered)
       ..dispose();
@@ -565,15 +549,9 @@ class _PersonalizationSubscriptionsScreenState
     }
   }
 
-  void _coveringChanged(AnimationStatus status) {
-    if (status == AnimationStatus.dismissed) {
-      if (!_covered) return;
-      _covered = false;
-      _report();
-    } else {
-      _covered = true;
-    }
-  }
+  /// Каждый показ — попапам v3.
+  @override
+  void shown({required bool first}) => _report();
 
   /// Экран показан — попапам v3.
   void _report() {
