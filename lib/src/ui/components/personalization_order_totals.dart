@@ -74,8 +74,9 @@ class PersonalizationOrderTotals {
 /// Рисует данные [totals] (`PersonalizationOrder.totals`): экран деталей заказа ставит
 /// их под лентой товаров, а хост может поставить их и на свой экран.
 ///
-/// Без заголовка — без его строки; без итоговой строки — без нижнего разделителя;
-/// ничего нет — ничего не рисуется.
+/// Без заголовка — без его строки; разделитель — только перед непустой частью: без
+/// итоговой строки или без заголовка и строк над ней — без нижнего разделителя, двух
+/// подряд не бывает; ничего нет — ничего не рисуется.
 class PersonalizationOrderTotalsView extends StatelessWidget {
   const PersonalizationOrderTotalsView({super.key, required this.totals});
 
@@ -108,7 +109,8 @@ class PersonalizationOrderTotalsView extends StatelessWidget {
           ),
         for (final row in totals.rows) _row(theme, row, emphasized: false),
         if (total != null) ...<Widget>[
-          divider,
+          // Над итоговой строкой — только если выше что-то есть.
+          if (title.isNotEmpty || totals.rows.isNotEmpty) divider,
           _row(theme, total, emphasized: true),
         ],
       ],

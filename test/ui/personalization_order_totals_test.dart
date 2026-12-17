@@ -285,8 +285,8 @@ void main() {
     });
   }
 
-  testWidgets('without the total: no lower divider; without the title: no '
-      'line of it', (tester) async {
+  testWidgets('without the total: no lower divider; with the total only: one '
+      'divider above it, never two in a row', (tester) async {
     await _pump(
       tester,
       const PersonalizationOrderTotals(
@@ -307,10 +307,24 @@ void main() {
         total: PersonalizationOrderTotalsRow(label: 'To pay', value: '2'),
       ),
     );
+    expect(_dividers, findsOneWidget);
+    expect(
+      tester.getSize(find.byType(PersonalizationOrderTotalsView)).height,
+      1 + 8 + 28,
+    );
+
+    // The title alone above the total: a divider between them.
+    await _pump(
+      tester,
+      const PersonalizationOrderTotals(
+        title: '1 item',
+        total: PersonalizationOrderTotalsRow(label: 'To pay', value: '2'),
+      ),
+    );
     expect(_dividers, findsNWidgets(2));
     expect(
       tester.getSize(find.byType(PersonalizationOrderTotalsView)).height,
-      1 + 8 + 1 + 8 + 28,
+      1 + 8 + 28 + 8 + 1 + 8 + 28,
     );
   });
 
