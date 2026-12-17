@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../../errors/sdk_error.dart';
 import '../../models/subscription_models.dart';
 import '../../multi_instance/rees46.dart';
 import '../../personalization_sdk.dart';
@@ -39,10 +40,11 @@ enum PersonalizationSubscriptionSection {
 /// Своя строка хоста на [PersonalizationSubscriptionsScreen]: переключатель канала,
 /// которого нет в API подписок (например, звонок курьера). Рисуется в своей [section]
 /// после строк кита; изменённое значение уходит в
-/// [PersonalizationSubscriptionsScreen.onSaveCustom] по кнопке сохранения.
+/// [PersonalizationSubscriptionsScreen.onSaveCustom] по кнопке сохранения. «Unsubscribe
+/// from all mailings» выключает и строки хоста в секциях promo и other.
 @immutable
-class PersonalizationSubscriptionCustomRow {
-  const PersonalizationSubscriptionCustomRow({
+class PersonalizationSubscriptionRow {
+  const PersonalizationSubscriptionRow({
     required this.id,
     required this.section,
     required this.title,
@@ -102,14 +104,16 @@ class PersonalizationSubscriptionLink {
 /// Переключатель из нескольких флагов включён, если включён хоть один; выключение ставит
 /// все его флаги в `false`, включение — в `true`. «Unsubscribe from all mailings» — не
 /// переключатель, а действие: ставит в `false` все `*Bulk` и `*Chain` всех каналов, с web
-/// push и wallet; сервисные не трогает.
+/// push и wallet, и выключает строки хоста в секциях promo и other; сервисные не трогает.
 ///
 /// Изменения локальные до кнопки [saveText]: она доступна, только когда состояние
 /// отличается от загруженного, и шлёт в `manage` только флаги, чьё значение отличается от
-/// загруженного. Пока запрос идёт, кнопка недоступна, с загрузчиком на месте иконки;
-/// повторное нажатие второго запроса не шлёт. Успех — новое состояние считается
-/// загруженным, тост [savedText]. Ошибка — изменения остаются, [onError] и тост
-/// [saveErrorText]. Ушли назад, не сохранив, — изменения теряются без вопроса.
+/// загруженного (изменены только строки хоста — `manage` не зовётся). Пока запрос идёт,
+/// кнопка недоступна, с загрузчиком на месте иконки; повторное нажатие второго запроса не
+/// шлёт. Успех — новое состояние считается загруженным, тост [savedText]. Ошибка —
+/// изменения остаются, [onError] и тост [saveErrorText]. Тосты — сверху экрана, чтобы не
+/// закрывать кнопку сохранения и предупреждение внизу. Ушли назад, не сохранив, —
+/// изменения теряются без вопроса; страница, открытая поверх экрана, их не сбрасывает.
 ///
 /// Когда пользователь выключает последний включённый сервисный канал (Email, SMS, Push и
 /// сервисные строки хоста), внизу экрана встаёт предупреждение [alertText] с крестиком.
@@ -121,7 +125,16 @@ class PersonalizationSubscriptionLink {
 /// контакт в профиль (`sdk.profile.set`); экран ничего не блокирует.
 ///
 /// Пока идёт `check()` — загрузчик; ошибка — [errorText] с кнопкой [retryText] (новый
-/// `check()`), как у экранов выдачи, и [onError].
+/// `check()`), как у экранов выдачи, и [onError]. `check()` идёт при первом показе и
+/// после неудачной загрузки по [retryText], при возврате на экран — нет.
+///
+/// Покупатель, которого сервер ещё не знает (новое устройство), — не ошибка: на `check()`
+/// сервер отвечает HTTP 400 `{"status":"error","message":"Client not found"}`, и экран
+/// показывает все переключатели выключенными, а сохраняет как обычно. Тело ответа SDK до
+/// Dart не доносит: [SdkException] несёт [SdkErrorHttp] с кодом 400 и пустым
+/// `serverCode` (сервер машинного кода пока не шлёт) — по ним этот ответ и узнаётся,
+/// как и по `serverCode` `Client not found`, если его передадут. 400 с другим
+/// `serverCode` и любая другая ошибка — состояние ошибки.
 ///
 /// Попапы v3: при каждом показе — первом и после возврата со страницы, открытой поверх, —
 /// экран сам сообщает `sdk.popups.screenOpened(screenName)`; `null` — не сообщать. Его
@@ -137,7 +150,7 @@ class PersonalizationSubscriptionsScreen extends StatefulWidget {
     this.onLinkClick,
     this.contacts,
     this.onContactClick,
-    this.customRows = const <PersonalizationSubscriptionCustomRow>[],
+    this.customRows = const <PersonalizationSubscriptionRow>[],
     this.onSaveCustom,
     this.onBack,
     this.onError,
@@ -190,7 +203,7 @@ class PersonalizationSubscriptionsScreen extends StatefulWidget {
   final VoidCallback? onContactClick;
 
   /// Свои строки хоста; пустой список — их нет.
-  final List<PersonalizationSubscriptionCustomRow> customRows;
+  final List<PersonalizationSubscriptionRow> customRows;
 
   /// Сохранение изменённых строк хоста: id → новое значение. Зовётся по кнопке
   /// сохранения вместе с `manage`, только когда строки хоста изменены. Ошибка (исключение
@@ -223,10 +236,10 @@ class PersonalizationSubscriptionsScreen extends StatefulWidget {
   final String contactsTitleText;
   final String saveText;
 
-  /// Тост после сохранения.
+  /// Тост после сохранения, сверху экрана.
   final String savedText;
 
-  /// Тост, когда сохранить не удалось.
+  /// Тост, когда сохранить не удалось, сверху экрана.
   final String saveErrorText;
 
   /// Предупреждение, когда выключен последний сервисный канал.
@@ -372,7 +385,7 @@ class _PersonalizationSubscriptionsScreenState
   /// Флаги на экране.
   Map<_Flag, bool> _local = <_Flag, bool>{};
 
-  /// Сохранённые значения строк хоста поверх [PersonalizationSubscriptionCustomRow.value]
+  /// Сохранённые значения строк хоста поверх [PersonalizationSubscriptionRow.value]
   /// и значения на экране.
   final Map<String, bool> _customSaved = <String, bool>{};
   final Map<String, bool> _customLocal = <String, bool>{};
@@ -463,8 +476,71 @@ class _PersonalizationSubscriptionsScreenState
       _load.load(() => Future<SubscriptionStatus>.error(error));
       return;
     }
-    _load.load(() => sdk.subscriptions.check());
+    _load.load(() => _check(sdk));
   }
+
+  /// `check()`; покупатель, которого сервер ещё не знает, — все подписки выключены.
+  static Future<SubscriptionStatus> _check(PersonalizationSdk sdk) async {
+    try {
+      return await sdk.subscriptions.check();
+    } on SdkException catch (error) {
+      if (!_unknownClient(error)) rethrow;
+      debugPrint(
+        '$_name: the server does not know the customer yet — every '
+        'subscription is off',
+      );
+      return _nothing;
+    }
+  }
+
+  /// Ответ сервера «Client not found» (HTTP 400) на `check()`: тела ответа SDK не
+  /// отдаёт, в [SdkErrorHttp] только код и `serverCode`, которого сервер пока не шлёт.
+  static bool _unknownClient(SdkException exception) =>
+      switch (exception.error) {
+        SdkErrorHttp(code: 400, :final serverCode) =>
+          serverCode == null ||
+              serverCode.isEmpty ||
+              serverCode == _clientNotFound,
+        _ => false,
+      };
+
+  static const String _clientNotFound = 'Client not found';
+
+  /// Подписки покупателя, которого сервер не знает: ни одной.
+  static const SubscriptionStatus _nothing = SubscriptionStatus(
+    exists: false,
+    emailBulk: false,
+    emailChain: false,
+    emailTransactional: false,
+    smsBulk: false,
+    smsChain: false,
+    smsTransactional: false,
+    webPushBulk: false,
+    webPushChain: false,
+    webPushTransactional: false,
+    mobilePushBulk: false,
+    mobilePushChain: false,
+    mobilePushTransactional: false,
+    telegramBulk: false,
+    telegramChain: false,
+    telegramTransactional: false,
+    whatsappBulk: false,
+    whatsappChain: false,
+    whatsappTransactional: false,
+    maxBulk: false,
+    maxChain: false,
+    maxTransactional: false,
+    walletBulk: false,
+    walletChain: false,
+    walletTransactional: false,
+    hasWebPush: false,
+    hasMobilePush: false,
+    emailInvalid: false,
+    emailBlacklisted: false,
+    emailBounced: false,
+    emailSuppressed: false,
+    emailConfirmed: false,
+  );
 
   void _retry() {
     if (_sdk == null) _resolve();
@@ -515,10 +591,10 @@ class _PersonalizationSubscriptionsScreenState
 
   bool _on(List<_Flag> flags) => flags.any((flag) => _local[flag] ?? false);
 
-  bool _customSavedOf(PersonalizationSubscriptionCustomRow row) =>
+  bool _customSavedOf(PersonalizationSubscriptionRow row) =>
       _customSaved[row.id] ?? row.value;
 
-  bool _customOf(PersonalizationSubscriptionCustomRow row) =>
+  bool _customOf(PersonalizationSubscriptionRow row) =>
       _customLocal[row.id] ?? _customSavedOf(row);
 
   /// Включён ли хоть один сервисный канал: кита и строк хоста.
@@ -539,7 +615,7 @@ class _PersonalizationSubscriptionsScreenState
     });
   }
 
-  void _setCustom(PersonalizationSubscriptionCustomRow row, bool value) {
+  void _setCustom(PersonalizationSubscriptionRow row, bool value) {
     setState(() {
       _customLocal[row.id] = value;
       _warn(row.section == PersonalizationSubscriptionSection.service, value);
@@ -552,7 +628,18 @@ class _PersonalizationSubscriptionsScreenState
     _alert = !value && !_anyService;
   }
 
-  void _unsubscribe() => _set(_unsubscribeAll, false);
+  /// «Unsubscribe from all»: массовые и цепочки всех каналов и строки хоста в promo и
+  /// other; сервисные не трогает, поэтому и предупреждения не бывает.
+  void _unsubscribe() => setState(() {
+    for (final flag in _unsubscribeAll) {
+      _local[flag] = false;
+    }
+    for (final row in widget.customRows) {
+      if (row.section != PersonalizationSubscriptionSection.service) {
+        _customLocal[row.id] = false;
+      }
+    }
+  });
 
   /// Флаги, чьё значение на экране отличается от загруженного.
   Map<_Flag, bool> get _changes {
@@ -622,11 +709,16 @@ class _PersonalizationSubscriptionsScreenState
     }
   }
 
+  /// Тост сверху: снизу он закрыл бы кнопку сохранения и предупреждение.
   void _toast(String text) {
     if (text.isEmpty || Overlay.maybeOf(context, rootOverlay: true) == null) {
       return;
     }
-    PersonalizationToast.show(context, text);
+    PersonalizationToast.show(
+      context,
+      text,
+      position: PersonalizationToastPosition.top,
+    );
   }
 
   Future<void> _openLink(String url) async {

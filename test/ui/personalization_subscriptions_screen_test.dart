@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rees46_sdk/rees46_sdk.dart';
 import 'package:rees46_sdk/src/pigeon/personalization_api.g.dart' as pigeon;
@@ -217,6 +218,25 @@ Future<void> _toastGone(WidgetTester tester) async {
   await tester.pump(PersonalizationToast.fadeDuration);
 }
 
+/// The toast titled [text] stands at the top of the screen, 16 under its edge (the
+/// test's screen has no safe area), not over Save and the alert at the bottom.
+void _expectToastOnTop(WidgetTester tester, String text) {
+  final toast = find.ancestor(
+    of: find.text(text),
+    matching: find.byType(PersonalizationToast),
+  );
+  expect(toast, findsOneWidget);
+  expect(tester.getTopLeft(toast).dy, PersonalizationSpacing.xl);
+}
+
+/// A failure of the native SDK as the bridge hands it to Dart: an `http` error with
+/// its status and the server's machine code (the answer's body never comes).
+PlatformException _http(int code, {String? serverCode}) => PlatformException(
+  code: 'http',
+  message: 'The server answered $code',
+  details: <String, Object?>{'httpCode': code, 'serverCode': serverCode},
+);
+
 void main() {
   late _FakeHostApi api;
   late PersonalizationSdk sdk;
@@ -236,8 +256,8 @@ void main() {
 
   Future<void> pumpScreen(
     WidgetTester tester, {
-    List<PersonalizationSubscriptionCustomRow> customRows =
-        const <PersonalizationSubscriptionCustomRow>[],
+    List<PersonalizationSubscriptionRow> customRows =
+        const <PersonalizationSubscriptionRow>[],
     FutureOr<void> Function(Map<String, bool>)? onSaveCustom,
     ValueChanged<Object>? onError,
   }) async {
@@ -485,6 +505,7 @@ void main() {
       await _tap(tester, find.text(_save));
       await settle(tester);
       expect(find.text('Saved'), findsOneWidget);
+      _expectToastOnTop(tester, 'Saved');
       expect(_saveEnabled(tester), isFalse);
       expect(_checked(tester, _email), isFalse);
       await _toastGone(tester);
@@ -512,8 +533,12 @@ void main() {
       await settle(tester);
       expect(errors, hasLength(1));
       expect(
-        find.text(PersonalizationSubscriptionsScreen.defaultSaveErrorText),
-        findsOneWidget,
+        PersonalizationSubscriptionsScreen.defaultSaveErrorText,
+        'Could not save the changes. Try again.',
+      );
+      _expectToastOnTop(
+        tester,
+        PersonalizationSubscriptionsScreen.defaultSaveErrorText,
       );
       expect(find.text('Saved'), findsNothing);
       expect(_checked(tester, _mailings), isFalse);
@@ -604,6 +629,62 @@ void main() {
       await _tap(tester, find.text('Unsubscribe from all mailings'));
       expect(_saveEnabled(tester), isFalse);
     });
+
+    testWidgets('turns the host\'s rows in Promo and Other off too, not the '
+        'service one; Save hands only those that were on to onSaveCustom', (
+      tester,
+    ) async {
+      final saved = <Map<String, bool>>[];
+      api.status = _status(<String>{'emailTransactional', 'emailBulk'});
+      await pumpScreen(
+        tester,
+        customRows: const <PersonalizationSubscriptionRow>[
+          PersonalizationSubscriptionRow(
+            id: 'courier',
+            section: PersonalizationSubscriptionSection.service,
+            title: 'Courier call',
+            value: true,
+          ),
+          PersonalizationSubscriptionRow(
+            id: 'offers',
+            section: PersonalizationSubscriptionSection.promo,
+            title: 'Calls with offers',
+            value: true,
+          ),
+          PersonalizationSubscriptionRow(
+            id: 'survey',
+            section: PersonalizationSubscriptionSection.other,
+            title: 'Surveys',
+            value: true,
+          ),
+          PersonalizationSubscriptionRow(
+            id: 'quiz',
+            section: PersonalizationSubscriptionSection.other,
+            title: 'Quizzes',
+            value: false,
+          ),
+        ],
+        onSaveCustom: saved.add,
+      );
+      await _tap(tester, find.text('Unsubscribe from all mailings'));
+      expect(_checked(tester, 'Courier call'), isTrue);
+      expect(_checked(tester, 'Calls with offers'), isFalse);
+      expect(_checked(tester, 'Surveys'), isFalse);
+      expect(_checked(tester, 'Quizzes'), isFalse);
+      expect(_checked(tester, _email), isTrue);
+      expect(find.byType(PersonalizationAlertBar), findsNothing);
+      // Local until Save.
+      expect(saved, isEmpty);
+
+      await _tap(tester, find.text(_save));
+      await settle(tester);
+      expect(saved, <Map<String, bool>>[
+        <String, bool>{'offers': false, 'survey': false},
+      ]);
+      expect(_flags(api.requests.single), <String, bool>{'emailBulk': false});
+      expect(_saveEnabled(tester), isFalse);
+      await _toastGone(tester);
+    });
   });
 
   group('the alert on the last service channel', () {
@@ -660,8 +741,8 @@ void main() {
       api.status = _status(<String>{'emailTransactional'});
       await pumpScreen(
         tester,
-        customRows: const <PersonalizationSubscriptionCustomRow>[
-          PersonalizationSubscriptionCustomRow(
+        customRows: const <PersonalizationSubscriptionRow>[
+          PersonalizationSubscriptionRow(
             id: 'courier-call',
             section: PersonalizationSubscriptionSection.service,
             title: 'Courier call',
@@ -679,21 +760,21 @@ void main() {
   });
 
   group('rows of the host', () {
-    const rows = <PersonalizationSubscriptionCustomRow>[
-      PersonalizationSubscriptionCustomRow(
+    const rows = <PersonalizationSubscriptionRow>[
+      PersonalizationSubscriptionRow(
         id: 'courier',
         section: PersonalizationSubscriptionSection.service,
         title: 'Courier call',
         description: 'Before the delivery',
         value: true,
       ),
-      PersonalizationSubscriptionCustomRow(
+      PersonalizationSubscriptionRow(
         id: 'offers',
         section: PersonalizationSubscriptionSection.promo,
         title: 'Calls with offers',
         value: false,
       ),
-      PersonalizationSubscriptionCustomRow(
+      PersonalizationSubscriptionRow(
         id: 'survey',
         section: PersonalizationSubscriptionSection.other,
         title: 'Surveys',
@@ -807,6 +888,95 @@ void main() {
       expect(errors, hasLength(1));
     });
 
+    testWidgets('a customer the server does not know yet (400 "Client not '
+        'found": a 400 without a server code) is every toggle off, no error; '
+        'Save works as usual', (tester) async {
+      final errors = <Object>[];
+      api.checkFailure = _http(400);
+      await pumpScreen(tester, onError: errors.add);
+      expect(errors, isEmpty);
+      expect(
+        find.text(PersonalizationSubscriptionsScreen.defaultErrorText),
+        findsNothing,
+      );
+      expect(find.text('Retry'), findsNothing);
+      expect(find.byType(PersonalizationToggle), findsNWidgets(6));
+      expect(_toggles(tester).values, everyElement(isFalse));
+      expect(_saveEnabled(tester), isFalse);
+      // Nothing on to lose: no alert on loading.
+      expect(find.byType(PersonalizationAlertBar), findsNothing);
+
+      await _flip(tester, _email);
+      await _flip(tester, _messengers);
+      await _tap(tester, find.text(_save));
+      await settle(tester);
+      expect(_flags(api.requests.single), <String, bool>{
+        'emailTransactional': true,
+        'telegramBulk': true,
+        'whatsappBulk': true,
+        'maxBulk': true,
+      });
+      expect(find.text('Saved'), findsOneWidget);
+      expect(errors, isEmpty);
+      expect(api.checks, 1);
+      await _toastGone(tester);
+    });
+
+    testWidgets('a 400 that names "Client not found" in its server code is the '
+        'same customer', (tester) async {
+      final errors = <Object>[];
+      api.checkFailure = _http(400, serverCode: 'Client not found');
+      await pumpScreen(tester, onError: errors.add);
+      expect(errors, isEmpty);
+      expect(_toggles(tester).values, everyElement(isFalse));
+    });
+
+    testWidgets('another 400 and any other failure are the error with Retry', (
+      tester,
+    ) async {
+      for (final failure in <Object>[
+        _http(400, serverCode: 'invalid_did'),
+        _http(404),
+        _http(500),
+        PlatformException(code: 'network'),
+        StateError('offline'),
+      ]) {
+        final errors = <Object>[];
+        api
+          ..checkFailure = failure
+          ..checks = 0;
+        await tester.pumpWidget(const SizedBox());
+        await pumpScreen(tester, onError: errors.add);
+        final reason = '$failure';
+        expect(errors, hasLength(1), reason: reason);
+        expect(
+          find.text(PersonalizationSubscriptionsScreen.defaultErrorText),
+          findsOneWidget,
+          reason: reason,
+        );
+        expect(find.text('Retry'), findsOneWidget, reason: reason);
+        expect(
+          find.byType(PersonalizationToggle),
+          findsNothing,
+          reason: reason,
+        );
+        expect(api.checks, 1, reason: reason);
+      }
+      // The SDK's error is what onError gets.
+      api.checkFailure = _http(400, serverCode: 'invalid_did');
+      final errors = <Object>[];
+      await tester.pumpWidget(const SizedBox());
+      await pumpScreen(tester, onError: errors.add);
+      expect(
+        errors.single,
+        isA<SdkException>().having(
+          (e) => e.error,
+          'error',
+          const SdkErrorHttp(400, serverCode: 'invalid_did'),
+        ),
+      );
+    });
+
     testWidgets('no SDK instance: the error state and onError', (tester) async {
       final errors = <Object>[];
       await tester.pumpWidget(
@@ -904,6 +1074,7 @@ void main() {
         'a page over it is closed', (tester) async {
       final engine = PopupsV3.of(sdk).engine;
       final key = GlobalKey<NavigatorState>();
+      api.status = _status(<String>{'emailBulk'});
       await tester.pumpWidget(
         MaterialApp(
           navigatorKey: key,
@@ -911,6 +1082,9 @@ void main() {
         ),
       );
       expect(engine.screen, 'subscriptions');
+      await settle(tester);
+      await _flip(tester, _mailings);
+      expect(_saveEnabled(tester), isTrue);
 
       engine.screenOpened('rules');
       key.currentState!.push(
@@ -922,6 +1096,8 @@ void main() {
       expect(engine.screen, 'subscriptions');
       // The status is not asked again: changes not saved yet stay.
       expect(api.checks, 1);
+      expect(_checked(tester, _mailings), isFalse);
+      expect(_saveEnabled(tester), isTrue);
     });
 
     testWidgets('a code of the host\'s', (tester) async {
