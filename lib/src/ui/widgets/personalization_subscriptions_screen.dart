@@ -128,7 +128,10 @@ class PersonalizationSubscriptionLink {
 /// Пока идёт `check()` — загрузчик; ошибка — [errorText] с кнопкой [retryText] (новый
 /// `check()`), как у экранов выдачи, и [onError]. SDK, ещё не готовый к запросам, — та
 /// же ошибка загрузки. `check()` идёт при первом показе; после неудачной загрузки — по
-/// [retryText] и на следующем показе. Загруженное на показе не перечитывается.
+/// [retryText] и на следующем показе. Загруженное на показе не перечитывается, пока
+/// покупатель тот же: экран помнит `sdk.deviceId`, для которого ушёл `check()`, и на
+/// показе с другим (или без него — `deleteUserCredentials`) грузит заново, а
+/// несохранённые изменения, и строк хоста тоже, теряются.
 ///
 /// Покупатель, которого сервер ещё не знает (новое устройство), — не ошибка: на `check()`
 /// сервер отвечает HTTP 400 `{"status":"error","message":"Client not found"}`, и экран
@@ -388,6 +391,12 @@ class _PersonalizationSubscriptionsScreenState
   /// загружены.
   Map<_Flag, bool>? _loaded;
 
+  /// Устройство покупателя (`sdk.deviceId`), для которого ушёл последний `check()`.
+  String? _loadedFor;
+
+  /// Номер загрузки: сохранение, ответившее после новой загрузки, состояние не трогает.
+  int _loads = 0;
+
   /// Флаги на экране.
   Map<_Flag, bool> _local = <_Flag, bool>{};
 
@@ -450,12 +459,17 @@ class _PersonalizationSubscriptionsScreenState
     _sdk = sdk;
   }
 
-  /// Новый `check()`: экран снова грузится, несохранённое теряется.
+  /// Новый `check()`: экран снова грузится, несохранённое теряется — и строк хоста:
+  /// их значения снова от хоста.
   void _request() {
     final sdk = _sdk;
+    _loads++;
     _loaded = null;
     _local = <_Flag, bool>{};
+    _customSaved.clear();
+    _customLocal.clear();
     _alert = false;
+    _loadedFor = sdk?.deviceId;
     if (sdk == null) {
       final error = _resolveError ?? StateError('no SDK instance');
       _load.load(() => Future<SubscriptionStatus>.error(error));
@@ -550,13 +564,16 @@ class _PersonalizationSubscriptionsScreenState
     }
   }
 
-  /// Показ: попапам v3. Повторный после неудачной загрузки ещё и грузит заново;
-  /// загруженное и несохранённое остаются.
+  /// Показ: попапам v3. Повторный ещё и грузит заново, если загрузка не удалась или
+  /// покупатель сменился; иначе загруженное и несохранённое остаются.
   @override
   void shown({required bool first}) {
     _report();
     if (first) return;
-    if (_load.value is PersonalizationLoadError<SubscriptionStatus>) _retry();
+    final failed = _load.value is PersonalizationLoadError<SubscriptionStatus>;
+    final sdk = _sdk;
+    final otherCustomer = sdk != null && sdk.deviceId != _loadedFor;
+    if (failed || otherCustomer) _retry();
   }
 
   /// Экран показан — попапам v3.
@@ -651,6 +668,7 @@ class _PersonalizationSubscriptionsScreenState
     final changes = _changes;
     final custom = _customChanges;
     final onSaveCustom = widget.onSaveCustom;
+    final load = _loads;
     setState(() => _saving = true);
 
     final failures = await Future.wait<Object?>(<Future<Object?>>[
@@ -668,6 +686,9 @@ class _PersonalizationSubscriptionsScreenState
     final customError = failures[1];
     setState(() {
       _saving = false;
+      // Загружено заново, пока шёл запрос (покупатель сменился), — это уже не его
+      // состояние.
+      if (load != _loads) return;
       // Сохранённое — новое загруженное; изменения, сделанные пока шёл запрос, остаются.
       final loaded = _loaded;
       if (manageError == null && loaded != null) {

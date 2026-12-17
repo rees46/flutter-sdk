@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rees46_sdk/rees46_sdk.dart';
+import 'package:rees46_sdk/src/core/native_events.dart';
 import 'package:rees46_sdk/src/pigeon/personalization_api.g.dart' as pigeon;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/wire.dart';
 import 'showings_support.dart';
@@ -153,7 +155,26 @@ class _FakeHostApi extends pigeon.PersonalizationHostApi {
     opened.add(url);
     return true;
   }
+
+  /// `deleteUserCredentials`: the customer is forgotten, the new device id is not
+  /// there yet.
+  @override
+  Future<pigeon.SdkSnapshotWire> deleteUserCredentials(String? shopId) async =>
+      _snapshot(shopId ?? '', null);
 }
+
+pigeon.SdkSnapshotWire _snapshot(String shopId, String? deviceId) =>
+    pigeon.SdkSnapshotWire(
+      shopId: shopId,
+      state: 'ready',
+      deviceId: deviceId,
+      agentEnabled: false,
+      pushTokens: <pigeon.PushTokenWire>[],
+    );
+
+/// The native side tells the shop of [sdk] its device id [deviceId].
+void _device(PersonalizationSdk sdk, String? deviceId) =>
+    NativeEvents.instance.onSnapshot(_snapshot(sdk.shopId!, deviceId));
 
 Widget _host(Widget screen) => MaterialApp(
   home: Align(
@@ -1197,12 +1218,19 @@ void main() {
   });
 
   group('showings', () {
-    Future<GlobalKey<NavigatorState>> pumpApp(WidgetTester tester) async {
+    Future<GlobalKey<NavigatorState>> pumpApp(
+      WidgetTester tester, {
+      List<PersonalizationSubscriptionRow> customRows =
+          const <PersonalizationSubscriptionRow>[],
+    }) async {
       final key = GlobalKey<NavigatorState>();
       await tester.pumpWidget(
         MaterialApp(
           navigatorKey: key,
-          home: PersonalizationSubscriptionsScreen(sdk: sdk),
+          home: PersonalizationSubscriptionsScreen(
+            sdk: sdk,
+            customRows: customRows,
+          ),
         ),
       );
       await settle(tester);
@@ -1267,5 +1295,85 @@ void main() {
         expect(api.checks, 1);
       });
     }
+
+    testWidgets('a showing for another customer (deleteUserCredentials) loads '
+        'again and drops the changes not saved, of the host\'s rows too; the '
+        'same customer keeps them', (tester) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      _device(sdk, 'did-1');
+      api.status = _status(<String>{'emailBulk'});
+      final key = await pumpApp(
+        tester,
+        customRows: const <PersonalizationSubscriptionRow>[
+          PersonalizationSubscriptionRow(
+            id: 'offers',
+            section: PersonalizationSubscriptionSection.promo,
+            title: 'Calls with offers',
+            value: false,
+          ),
+        ],
+      );
+      await _flip(tester, _mailings);
+      await _flip(tester, 'Calls with offers');
+      expect(_saveEnabled(tester), isTrue);
+
+      // The same customer: nothing is asked, the changes stay.
+      await openAndClose(tester, key.currentState!, pagesOver.values.first());
+      expect(api.checks, 1);
+      expect(_saveEnabled(tester), isTrue);
+
+      // Log out while a page is over the screen: no device id until a new one
+      // comes.
+      api.status = _status(<String>{'smsBulk', 'emailTransactional'});
+      key.currentState!.push(pagesOver.values.first());
+      await tester.pumpAndSettle();
+      await tester.runAsync(sdk.deleteUserCredentials);
+      expect(sdk.deviceId, isNull);
+      key.currentState!.pop();
+      await tester.pumpAndSettle();
+      await settle(tester);
+      expect(api.checks, 2);
+      expect(_checked(tester, _mailings), isTrue);
+      expect(_checked(tester, _email), isTrue);
+      expect(_checked(tester, 'Calls with offers'), isFalse);
+      expect(_saveEnabled(tester), isFalse);
+
+      // The new device id: the check went without one, so it is asked once more.
+      _device(sdk, 'did-2');
+      await openAndClose(tester, key.currentState!, pagesOver.values.first());
+      await settle(tester);
+      expect(api.checks, 3);
+      await openAndClose(tester, key.currentState!, pagesOver.values.first());
+      expect(api.checks, 3);
+    });
+
+    testWidgets('a save that answers after the screen loaded again for another '
+        'customer leaves the new status alone', (tester) async {
+      _device(sdk, 'did-1');
+      api.status = _status(<String>{'emailBulk'});
+      final key = await pumpApp(tester);
+      await _flip(tester, _mailings);
+      api.holdManage = Completer<void>();
+      await _tap(tester, find.text(_save));
+      expect(api.requests, hasLength(1));
+
+      api.status = _status(<String>{'emailBulk', 'smsBulk'});
+      key.currentState!.push(pagesOver.values.first());
+      await tester.pumpAndSettle();
+      _device(sdk, 'did-2');
+      key.currentState!.pop();
+      // Save's loader spins: the page's way out, not a settle.
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await settle(tester);
+      expect(api.checks, 2);
+      expect(_checked(tester, _mailings), isTrue);
+
+      api.holdManage!.complete();
+      await settle(tester);
+      expect(_checked(tester, _mailings), isTrue);
+      expect(_saveEnabled(tester), isFalse);
+      await _toastGone(tester);
+    });
   });
 }
