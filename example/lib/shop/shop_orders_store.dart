@@ -68,10 +68,12 @@ class ShopOrder {
 
   /// The order for the kit's order screens. The demo's shop takes no order further
   /// than placed: every one is current, "Placed on `date`", info, delivered by courier
-  /// for free; its totals are the units, the subtotal, the delivery and the sum to pay.
+  /// for free; its totals are the units, the subtotal, the delivery (free, success) and
+  /// the sum to pay. Its number is short: the last 6 characters of the id, as in every
+  /// demo.
   PersonalizationOrder get kitOrder => PersonalizationOrder(
     id: id,
-    number: id.replaceFirst(RegExp('^demo-'), ''),
+    number: shopOrderNumber(id),
     statusText: 'Placed on ${shopOrderDate(placedAt)}',
     delivery: delivery,
     status: PersonalizationOrderStatus.info,
@@ -96,6 +98,7 @@ class ShopOrder {
           label: 'Delivery',
           note: '$delivery:',
           value: 'Free',
+          tone: PersonalizationOrderTotalsTone.success,
         ),
       ],
       total: PersonalizationOrderTotalsRow(
@@ -105,6 +108,11 @@ class ShopOrder {
     ),
   );
 }
+
+/// The number of a demo order on its screen: the last 6 characters of its id
+/// ("demo-1797521430826" → "430826"); a shorter id as it is.
+String shopOrderNumber(String id) =>
+    id.length <= 6 ? id : id.substring(id.length - 6);
 
 /// "1 item", "5 items".
 String shopItemsText(int units) => '$units ${units == 1 ? 'item' : 'items'}';

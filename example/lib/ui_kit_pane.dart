@@ -2342,7 +2342,8 @@ final List<PersonalizationOrderItem> _orderItems = [
   _orderItem('bottle', '1 500 ₽', 1),
 ];
 
-/// The finished order of the mock-up's details (686:7267).
+/// The finished order of the mock-up's details (686:7267): the discount in success,
+/// the bonuses in warning, as there.
 final PersonalizationOrder _receivedOrder = PersonalizationOrder(
   id: 'o-345',
   number: '345',
@@ -2355,8 +2356,16 @@ final PersonalizationOrder _receivedOrder = PersonalizationOrder(
     title: '2 items',
     rows: [
       PersonalizationOrderTotalsRow(label: 'Subtotal', value: '2 000 ₽'),
-      PersonalizationOrderTotalsRow(label: 'Discount', value: '−500 ₽'),
-      PersonalizationOrderTotalsRow(label: 'Bonuses', value: '−500'),
+      PersonalizationOrderTotalsRow(
+        label: 'Discount',
+        value: '−500 ₽',
+        tone: PersonalizationOrderTotalsTone.success,
+      ),
+      PersonalizationOrderTotalsRow(
+        label: 'Bonuses',
+        value: '−500',
+        tone: PersonalizationOrderTotalsTone.warning,
+      ),
       PersonalizationOrderTotalsRow(
         label: 'Delivery',
         note: 'Courier:',
@@ -2368,7 +2377,8 @@ final PersonalizationOrder _receivedOrder = PersonalizationOrder(
   actionText: 'Rate products',
 );
 
-/// The current order of the mock-up's details (686:7568).
+/// The current order of the mock-up's details (686:7568): the discount and the free
+/// delivery in success, the bonuses in warning, as there.
 final PersonalizationOrder _expectedOrder = PersonalizationOrder(
   id: 'o-348',
   number: '348',
@@ -2380,12 +2390,21 @@ final PersonalizationOrder _expectedOrder = PersonalizationOrder(
     title: '5 items',
     rows: [
       PersonalizationOrderTotalsRow(label: 'Subtotal', value: '27 350 ₽'),
-      PersonalizationOrderTotalsRow(label: 'Discount', value: '−500 ₽'),
-      PersonalizationOrderTotalsRow(label: 'Bonuses', value: '−500'),
+      PersonalizationOrderTotalsRow(
+        label: 'Discount',
+        value: '−500 ₽',
+        tone: PersonalizationOrderTotalsTone.success,
+      ),
+      PersonalizationOrderTotalsRow(
+        label: 'Bonuses',
+        value: '−500',
+        tone: PersonalizationOrderTotalsTone.warning,
+      ),
       PersonalizationOrderTotalsRow(
         label: 'Delivery',
         note: 'Pickup point:',
         value: 'Free',
+        tone: PersonalizationOrderTotalsTone.success,
       ),
     ],
     total: PersonalizationOrderTotalsRow(label: 'To pay', value: '25 000 ₽'),

@@ -221,7 +221,8 @@ void main() {
         total: 1700,
       ).kitOrder;
       expect(order.id, 'demo-$_placedAt');
-      expect(order.number, '$_placedAt');
+      // Short: the last 6 characters of the id.
+      expect(order.number, '$_placedAt'.substring('$_placedAt'.length - 6));
       expect(order.statusText, 'Placed on December 17');
       expect(order.delivery, 'Courier');
       expect(order.status, PersonalizationOrderStatus.info);
@@ -240,15 +241,37 @@ void main() {
       final totals = order.totals!;
       expect(totals.title, '3 items');
       expect(
-        [for (final row in totals.rows) (row.label, row.note, row.value)],
         [
-          ('Subtotal', null, formatShopPrice(1700, '₽')),
-          ('Delivery', 'Courier:', 'Free'),
+          for (final row in totals.rows)
+            (row.label, row.note, row.value, row.tone),
+        ],
+        [
+          (
+            'Subtotal',
+            null,
+            formatShopPrice(1700, '₽'),
+            PersonalizationOrderTotalsTone.neutral,
+          ),
+          (
+            'Delivery',
+            'Courier:',
+            'Free',
+            PersonalizationOrderTotalsTone.success,
+          ),
         ],
       );
       expect(totals.total!.label, 'To pay');
       expect(totals.total!.value, formatShopPrice(1700, '₽'));
     });
+
+    test(
+      'the number: the last 6 characters of the id; a short id as it is',
+      () {
+        expect(shopOrderNumber('demo-1797521430826'), '430826');
+        expect(shopOrderNumber('demo-1'), 'demo-1');
+        expect(shopOrderNumber('12345'), '12345');
+      },
+    );
 
     test('one unit is "1 item"', () {
       expect(shopItemsText(1), '1 item');
@@ -416,12 +439,16 @@ void main() {
       expect(find.text('Placed on December 17'), findsOneWidget);
       expect(find.text('Courier'), findsOneWidget);
       expect(find.text('2 pcs'), findsOneWidget);
+      expect(find.text('1 pc'), findsOneWidget);
       expect(find.byType(PersonalizationButtonGroup), findsOneWidget);
 
       await tester.tap(find.text('Placed on December 17'));
       await tester.pumpAndSettle();
       expect(find.byType(ShopOrderScreen), findsOneWidget);
-      expect(find.text('Order #$_placedAt'), findsOneWidget);
+      expect(
+        find.text('Order #${'$_placedAt'.substring('$_placedAt'.length - 6)}'),
+        findsOneWidget,
+      );
       expect(find.text('3 items'), findsOneWidget);
       expect(find.text('To pay'), findsOneWidget);
       expect(find.text('Courier:'), findsOneWidget);
