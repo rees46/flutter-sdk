@@ -161,6 +161,97 @@ void main() {
     }
   });
 
+  testWidgets('expanded: the group takes the width, the segments share it '
+      'equally, the text in the middle and cut with an ellipsis', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      kitHost(
+        SizedBox(
+          width: 370,
+          child: PersonalizationButtonGroup(
+            items: _texts,
+            view: PersonalizationButtonGroupView.secondary,
+            expanded: true,
+          ),
+        ),
+      ),
+    );
+    final group = tester.getRect(find.byType(PersonalizationButtonGroup));
+    expect(group.size, const Size(370, 40));
+    Rect segment(String label) => tester.getRect(
+      find
+          .ancestor(of: find.text(label), matching: find.byType(DecoratedBox))
+          .first,
+    );
+    // 2 around and between: (370 - 2 - 2 - 2) / 2 = 182, as in the layout.
+    expect(segment('Current').size, const Size(182, 36));
+    expect(segment('Finished').size, const Size(182, 36));
+    expect(segment('Current').left - group.left, 2);
+    expect(segment('Finished').left - segment('Current').right, 2);
+    expect(
+      tester.getCenter(find.text('Current')).dx,
+      moreOrLessEquals(segment('Current').center.dx, epsilon: 0.5),
+    );
+    expect(
+      tester.widget<Text>(find.text('Current')).overflow,
+      TextOverflow.ellipsis,
+    );
+
+    // Too narrow for the texts: cut, nothing overflows.
+    await tester.pumpWidget(
+      kitHost(
+        const SizedBox(
+          width: 120,
+          child: PersonalizationButtonGroup(items: _texts, expanded: true),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    expect(tester.getSize(find.byType(PersonalizationButtonGroup)).width, 120);
+
+    // Not expanded: by its texts, as before.
+    await tester.pumpWidget(
+      kitHost(
+        const SizedBox(
+          width: 370,
+          child: Align(child: PersonalizationButtonGroup(items: _texts)),
+        ),
+      ),
+    );
+    expect(
+      tester.getSize(find.byType(PersonalizationButtonGroup)).width,
+      lessThan(370),
+    );
+  });
+
+  testWidgets('expanded icon segments share the width too', (tester) async {
+    await tester.pumpWidget(
+      kitHost(
+        SizedBox(
+          width: 200,
+          child: PersonalizationButtonGroup(
+            items: _icons,
+            expanded: true,
+            iconBuilder: kitIcon,
+          ),
+        ),
+      ),
+    );
+    expect(
+      tester.getSize(find.byType(PersonalizationButtonGroup)),
+      const Size(200, 40),
+    );
+    final icons = kitIcons(tester);
+    expect(icons, hasLength(2));
+    final left = tester.getTopLeft(find.byType(PersonalizationButtonGroup)).dx;
+    final first = tester.getCenter(find.byWidget(icons.first)).dx - left;
+    final second = tester.getCenter(find.byWidget(icons.last)).dx - left;
+    // Each in the middle of its half: (200 - 6) / 2 = 97 wide.
+    expect(first, moreOrLessEquals(2 + 97 / 2, epsilon: 0.5));
+    expect(second, moreOrLessEquals(2 + 97 + 2 + 97 / 2, epsilon: 0.5));
+  });
+
   testWidgets('icon segments keep their sizes', (tester) async {
     for (final (size, drawn) in [
       (PersonalizationButtonGroupSize.md, const Size(78, 40)),
