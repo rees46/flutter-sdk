@@ -32,13 +32,16 @@ import 'personalization_showings.dart';
 /// открытой поверх (статусы меняются). Пока идёт первая загрузка — загрузчик по центру;
 /// её ошибка — [errorText] с кнопкой [retryText] и [onError]. Повторная загрузка
 /// список на экране не прячет; её ошибка — только [onError], список остаётся. Без
-/// [loader] заказов нет. Ответ загрузки, которую обогнала следующая, отбрасывается.
+/// [loader] заказов нет; [loader], заданный экрану, который уже на экране и ничего не
+/// загрузил (до того его не было), сразу запускает загрузку — хост часто задаёт его
+/// позже. Ответ загрузки, которую обогнала следующая, отбрасывается.
 ///
 /// Заказы раскладываются по вкладкам по [PersonalizationOrder.finished], порядок — как
 /// отдал хост. Вкладка по умолчанию — «Current»; если текущих нет, а завершённые есть, —
 /// «Finished». Выбранная вкладка остаётся при обновлениях списка. Пустая вкладка (в
-/// другой заказы есть) — [noCurrentText] / [noFinishedText]. Заказов нет совсем — без
-/// вкладок: сумки, [emptyText] и кнопка [startShoppingText] (только с
+/// другой заказы есть) — короткий текст [noCurrentText] / [noFinishedText] по центру
+/// места под вкладками, LG Default Text/Hint, без иконки и кнопки. Заказов нет совсем —
+/// без вкладок: сумки, [emptyText] и кнопка [startShoppingText] (только с
 /// [onStartShopping]).
 ///
 /// Нажатие на карточку — [onOrderClick] (детали заказа — [PersonalizationOrderScreen]
@@ -187,10 +190,13 @@ class _PersonalizationOrdersScreenState
   /// Открыта вкладка «Finished»; `null` — ещё не выбрана (заказов не было).
   bool? _finishedTab;
 
+  /// Была удачная загрузка [PersonalizationOrdersScreen.loader].
+  bool _loaded = false;
+
   @override
   void initState() {
     super.initState();
-    _load(initial: true);
+    _load(inBuild: true);
   }
 
   @override
@@ -198,6 +204,11 @@ class _PersonalizationOrdersScreenState
     super.didUpdateWidget(oldWidget);
     if (oldWidget.sdk != widget.sdk || oldWidget.shopId != widget.shopId) {
       _reporter.reset();
+    }
+    // Загрузчик пришёл, когда экран уже стоит, а загружено ничего не было: грузим
+    // сразу, не дожидаясь следующего показа.
+    if (oldWidget.loader == null && widget.loader != null && !_loaded) {
+      _load(inBuild: true);
     }
   }
 
@@ -212,11 +223,12 @@ class _PersonalizationOrdersScreenState
     if (!first) _load();
   }
 
-  /// Новая загрузка; [initial] — из [initState], где `setState` ещё нельзя.
-  void _load({bool initial = false}) {
+  /// Новая загрузка; [inBuild] — из [initState] или [didUpdateWidget], где сборка и так
+  /// следует и `setState` не нужен.
+  void _load({bool inBuild = false}) {
     final load = ++_loads;
     final loader = widget.loader;
-    void update(VoidCallback change) => initial ? change() : setState(change);
+    void update(VoidCallback change) => inBuild ? change() : setState(change);
     if (loader == null) {
       update(() {
         _loading = false;
@@ -225,12 +237,17 @@ class _PersonalizationOrdersScreenState
       });
       return;
     }
-    update(() => _loading = true);
+    update(() {
+      _loading = true;
+      // Без загрузчика «заказов нет» было не загружено — пока грузится, загрузчик.
+      if (!_loaded) _orders = null;
+    });
     Future<List<PersonalizationOrder>>.sync(loader).then(
       (orders) {
         if (!mounted || load != _loads) return;
         setState(() {
           _loading = false;
+          _loaded = true;
           _error = null;
           _show(orders);
         });

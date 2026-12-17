@@ -352,6 +352,71 @@ void main() {
       expect(errors, [isA<StateError>()]);
     });
 
+    testWidgets('a loader given to a screen already shown with nothing loaded '
+        'starts a load at once', (tester) async {
+      await tester.pumpWidget(
+        _host(const PersonalizationOrdersScreen(screenName: null)),
+      );
+      await tester.pump();
+      expect(find.byType(PersonalizationState), findsOneWidget);
+
+      final loader = _Loader();
+      await tester.pumpWidget(
+        _host(
+          PersonalizationOrdersScreen(screenName: null, loader: loader.call),
+        ),
+      );
+      expect(loader.calls, hasLength(1));
+      // Nothing was loaded: the loader, not "no orders", while it loads.
+      expect(find.byType(PersonalizationLoader), findsOneWidget);
+      expect(find.byType(PersonalizationState), findsNothing);
+
+      loader.last.complete(_mockUp);
+      await tester.pumpAndSettle();
+      expect(_titles(tester), ['Being assembled', 'Expected on October 7']);
+    });
+
+    testWidgets('a new loader of a screen that has loaded, or has a loader '
+        'already, waits for the next showing', (tester) async {
+      final first = _Loader();
+      await tester.pumpWidget(
+        _host(
+          PersonalizationOrdersScreen(screenName: null, loader: first.call),
+        ),
+      );
+      first.last.complete(_mockUp);
+      await tester.pumpAndSettle();
+      final second = _Loader();
+      await tester.pumpWidget(
+        _host(
+          PersonalizationOrdersScreen(screenName: null, loader: second.call),
+        ),
+      );
+      await tester.pump();
+      expect(second.calls, isEmpty);
+      expect(_titles(tester), ['Being assembled', 'Expected on October 7']);
+
+      // A failed first load: a host that builds a new closure each time (say,
+      // in its onError) does not load it again and again.
+      var builds = 0;
+      Widget failing() => _host(
+        PersonalizationOrdersScreen(
+          key: const ValueKey('failing'),
+          screenName: null,
+          loader: () async {
+            builds++;
+            throw StateError('offline');
+          },
+        ),
+      );
+      await tester.pumpWidget(failing());
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(failing());
+      await tester.pumpAndSettle();
+      expect(builds, 1);
+      expect(find.text('Could not load the orders.'), findsOneWidget);
+    });
+
     testWidgets('the host\'s texts of the error', (tester) async {
       await tester.pumpWidget(
         _host(
