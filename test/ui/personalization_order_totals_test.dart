@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rees46_sdk/src/ui/personalization_ui.dart';
@@ -206,6 +208,82 @@ void main() {
       tester.getRect(find.byType(PersonalizationOrderTotalsView)).right,
     );
   });
+
+  for (final scale in [1.0, 1.5, 2.0]) {
+    testWidgets('a long value or large text at 328 ($scale×): the label and '
+        'the value share the row, the value wraps at the end, nothing goes '
+        'out', (tester) async {
+      const rows = [
+        PersonalizationOrderTotalsRow(
+          label: 'Delivery',
+          note: 'Courier:',
+          value: 'Free of charge, same day',
+        ),
+        PersonalizationOrderTotalsRow(
+          label: 'Delivery',
+          value: 'Free of charge, same day',
+        ),
+        PersonalizationOrderTotalsRow(
+          label: 'Delivery',
+          note: 'Pickup point:',
+          value: '129 870 ₽',
+        ),
+      ];
+      await tester.pumpWidget(
+        kitHost(
+          MediaQuery(
+            data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+            child: const SizedBox(
+              width: 328,
+              child: SingleChildScrollView(
+                child: PersonalizationOrderTotalsView(
+                  totals: PersonalizationOrderTotals(
+                    rows: rows,
+                    total: PersonalizationOrderTotalsRow(
+                      label: 'To pay',
+                      value: 'Free of charge, same day',
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      final box = tester.getRect(find.byType(PersonalizationOrderTotalsView));
+      expect(box.width, 328);
+      final line = 28 * scale;
+      for (final text in tester.widgetList<Text>(
+        find.descendant(
+          of: find.byType(PersonalizationOrderTotalsView),
+          matching: find.byType(Text),
+        ),
+      )) {
+        final rect = tester.getRect(find.byWidget(text));
+        expect(rect.left, greaterThanOrEqualTo(box.left), reason: text.data);
+        expect(rect.right, lessThanOrEqualTo(box.right), reason: text.data);
+        expect(rect.width, greaterThan(0), reason: text.data);
+      }
+      for (final value in tester.widgetList<Text>(
+        find.text('Free of charge, same day'),
+      )) {
+        final rect = tester.getRect(find.byWidget(value));
+        expect(rect.right, box.right);
+        expect(value.textAlign, TextAlign.end);
+        // The test font is 1 em a letter: it never fits in one line here.
+        expect(rect.height, greaterThan(line));
+      }
+      for (final label in tester.widgetList<Text>(find.text('Delivery'))) {
+        final rect = tester.getRect(find.byWidget(label));
+        // At least half the row (less the gap) or the label by itself.
+        expect(
+          rect.width,
+          greaterThanOrEqualTo(math.min((328 - 8) / 2, 8 * 18 * scale)),
+        );
+      }
+    });
+  }
 
   testWidgets('without the total: no lower divider; without the title: no '
       'line of it', (tester) async {
