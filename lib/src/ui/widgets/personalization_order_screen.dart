@@ -60,7 +60,7 @@ class PersonalizationOrderScreen extends StatefulWidget {
     this.repeatText = defaultRepeatText,
     this.returnText = defaultReturnText,
     this.cancelText = defaultCancelText,
-    this.quantityFormat = defaultQuantityFormat,
+    this.quantityText = defaultQuantityText,
     this.backLabel = 'Back',
     this.iconBuilder,
   });
@@ -95,8 +95,9 @@ class PersonalizationOrderScreen extends StatefulWidget {
   final String returnText;
   final String cancelText;
 
-  /// Бейдж количества на товаре: `%d` — число штук.
-  final String quantityFormat;
+  /// Текст бейджа количества на товаре по числу штук (больше 0): «1 pc», «2 pcs».
+  /// Пустая строка — без бейджа.
+  final String Function(int quantity) quantityText;
 
   /// Подпись «назад» для скринридера.
   final String backLabel;
@@ -116,7 +117,10 @@ class PersonalizationOrderScreen extends StatefulWidget {
   static const String defaultRepeatText = 'Repeat';
   static const String defaultReturnText = 'Return';
   static const String defaultCancelText = 'Cancel';
-  static const String defaultQuantityFormat = '%d pcs';
+
+  /// Бейдж количества по умолчанию: «1 pc», «2 pcs».
+  static String defaultQuantityText(int quantity) =>
+      defaultOrderQuantityText(quantity);
 
   /// Заголовок заказа [order] по [format]: номер, без него — id, на месте `%s`.
   static String titleOf(PersonalizationOrder order, String format) {
@@ -160,7 +164,7 @@ class _PersonalizationOrderScreenState extends State<PersonalizationOrderScreen>
       horizontal: PersonalizationSpacing.paddingX,
     );
     final onProductClick = widget.onProductClick;
-    final products = orderCardProducts(order, widget.quantityFormat);
+    final products = orderCardProducts(order, widget.quantityText);
     final totals = order.totals;
     final content = Column(
       mainAxisSize: MainAxisSize.min,

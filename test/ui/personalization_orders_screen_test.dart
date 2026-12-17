@@ -97,7 +97,8 @@ void main() {
     onProductClick,
     ValueChanged<PersonalizationOrder>? onOrderAction,
     VoidCallback? onStartShopping,
-    String quantityFormat = PersonalizationOrdersScreen.defaultQuantityFormat,
+    String Function(int) quantityText =
+        PersonalizationOrdersScreen.defaultQuantityText,
   }) async {
     await tester.pumpWidget(
       _host(
@@ -110,7 +111,7 @@ void main() {
           onProductClick: onProductClick,
           onOrderAction: onOrderAction,
           onStartShopping: onStartShopping,
-          quantityFormat: quantityFormat,
+          quantityText: quantityText,
           iconBuilder: kitIcon,
         ),
       ),
@@ -171,28 +172,47 @@ void main() {
       expect(find.text('2 pcs'), findsWidgets);
     });
 
-    testWidgets('the badge takes the host\'s format; no quantity, no badge', (
-      tester,
-    ) async {
-      await pumpOrders(tester, [
-        const PersonalizationOrder(
-          id: '1',
-          statusText: 'Placed',
-          items: [
-            PersonalizationOrderItem(id: 'a', price: '1', quantity: 3),
-            PersonalizationOrderItem(id: 'b', price: '2', quantity: 0),
-          ],
-        ),
-      ], quantityFormat: '%d шт.');
-      final products = tester
-          .widget<PersonalizationOrderCard>(
-            find.byType(PersonalizationOrderCard),
-          )
-          .products;
-      expect(
-        [for (final product in products) product.quantityText],
-        ['3 шт.', null],
+    const quantities = PersonalizationOrder(
+      id: '1',
+      statusText: 'Placed',
+      items: [
+        PersonalizationOrderItem(id: 'a', price: '1', quantity: 1),
+        PersonalizationOrderItem(id: 'b', price: '2', quantity: 3),
+        PersonalizationOrderItem(id: 'c', price: '3', quantity: 0),
+        PersonalizationOrderItem(id: 'd', price: '4', quantity: -1),
+      ],
+    );
+    List<String?> badges(WidgetTester tester) => [
+      for (final product
+          in tester
+              .widget<PersonalizationOrderCard>(
+                find.byType(PersonalizationOrderCard),
+              )
+              .products)
+        product.quantityText,
+    ];
+
+    testWidgets('the badge by default: "1 pc", "3 pcs"; no quantity, no '
+        'badge', (tester) async {
+      await pumpOrders(tester, [quantities]);
+      expect(badges(tester), ['1 pc', '3 pcs', null, null]);
+      expect(PersonalizationOrdersScreen.defaultQuantityText(1), '1 pc');
+      expect(PersonalizationOrdersScreen.defaultQuantityText(2), '2 pcs');
+    });
+
+    testWidgets('the badge takes the host\'s text, asked for a quantity above '
+        '0 only; an empty text is no badge', (tester) async {
+      final asked = <int>[];
+      await pumpOrders(
+        tester,
+        [quantities],
+        quantityText: (quantity) {
+          asked.add(quantity);
+          return quantity == 1 ? '' : '$quantity шт.';
+        },
       );
+      expect(badges(tester), [null, '3 шт.', null, null]);
+      expect(asked.toSet(), {1, 3});
     });
 
     for (final (name, orders, selected) in [

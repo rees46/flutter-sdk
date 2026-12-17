@@ -120,6 +120,7 @@ export 'widgets/personalization_account_screen.dart';
 export 'widgets/personalization_order.dart'
     hide
         orderQuantityText,
+        defaultOrderQuantityText,
         orderItemImage,
         orderCardProducts,
         OrderScreenReporter;

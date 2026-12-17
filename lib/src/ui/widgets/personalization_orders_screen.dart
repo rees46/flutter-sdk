@@ -76,7 +76,7 @@ class PersonalizationOrdersScreen extends StatefulWidget {
     this.startShoppingText = defaultStartShoppingText,
     this.errorText = defaultErrorText,
     this.retryText = defaultRetryText,
-    this.quantityFormat = defaultQuantityFormat,
+    this.quantityText = defaultQuantityText,
     this.backLabel = 'Back',
     this.iconBuilder,
   });
@@ -130,8 +130,9 @@ class PersonalizationOrdersScreen extends StatefulWidget {
   final String errorText;
   final String retryText;
 
-  /// Бейдж количества на товаре: `%d` — число штук.
-  final String quantityFormat;
+  /// Текст бейджа количества на товаре по числу штук (больше 0): «1 pc», «2 pcs».
+  /// Пустая строка — без бейджа.
+  final String Function(int quantity) quantityText;
 
   /// Подпись «назад» для скринридера.
   final String backLabel;
@@ -156,7 +157,10 @@ class PersonalizationOrdersScreen extends StatefulWidget {
   static const String defaultStartShoppingText = 'Place an order';
   static const String defaultErrorText = 'Could not load the orders.';
   static const String defaultRetryText = 'Retry';
-  static const String defaultQuantityFormat = '%d pcs';
+
+  /// Бейдж количества по умолчанию: «1 pc», «2 pcs».
+  static String defaultQuantityText(int quantity) =>
+      defaultOrderQuantityText(quantity);
 
   @override
   State<PersonalizationOrdersScreen> createState() =>
@@ -407,7 +411,7 @@ class _PersonalizationOrdersScreenState
       title: order.statusText,
       delivery: order.delivery,
       status: order.status,
-      products: orderCardProducts(order, widget.quantityFormat),
+      products: orderCardProducts(order, widget.quantityText),
       onProductTap: onProductClick == null
           ? null
           : (index) => onProductClick(order, order.items[index]),

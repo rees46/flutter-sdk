@@ -36,8 +36,8 @@ class PersonalizationOrderItem {
   /// Своя картинка вместо [imageUrl]: ассет, файл, картинка из кэша хоста.
   final ImageProvider? image;
 
-  /// Сколько штук: бейдж на картинке по формату экрана («2 pcs»); 0 и меньше — без
-  /// бейджа.
+  /// Сколько штук: бейдж на картинке, текст — функцией экрана `quantityText` («1 pc»,
+  /// «2 pcs»); 0 и меньше — без бейджа.
   final int quantity;
 }
 
@@ -88,9 +88,20 @@ class PersonalizationOrder {
   final String? actionText;
 }
 
-/// Бейдж количества по [format] (`%d` — число); 0 и меньше — без бейджа.
-String? orderQuantityText(String format, int quantity) =>
-    quantity > 0 ? format.replaceAll('%d', '$quantity') : null;
+/// Бейдж количества: текст хоста [quantityText]; 0 и меньше или пустой текст — без
+/// бейджа.
+String? orderQuantityText(
+  String Function(int quantity) quantityText,
+  int quantity,
+) {
+  if (quantity <= 0) return null;
+  final text = quantityText(quantity);
+  return text.isEmpty ? null : text;
+}
+
+/// Бейдж количества по умолчанию: «1 pc», «2 pcs».
+String defaultOrderQuantityText(int quantity) =>
+    quantity == 1 ? '1 pc' : '$quantity pcs';
 
 /// Картинка товара: своя, иначе по адресу; нет ни той, ни другой — `null`.
 ImageProvider? orderItemImage(PersonalizationOrderItem item) {
@@ -103,13 +114,13 @@ ImageProvider? orderItemImage(PersonalizationOrderItem item) {
 /// Товары заказа для ленты [PersonalizationOrderProduct].
 List<PersonalizationOrderCardProduct> orderCardProducts(
   PersonalizationOrder order,
-  String quantityFormat,
+  String Function(int quantity) quantityText,
 ) => <PersonalizationOrderCardProduct>[
   for (final item in order.items)
     PersonalizationOrderCardProduct(
       image: orderItemImage(item),
       price: item.price,
-      quantityText: orderQuantityText(quantityFormat, item.quantity),
+      quantityText: orderQuantityText(quantityText, item.quantity),
     ),
 ];
 

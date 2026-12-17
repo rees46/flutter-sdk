@@ -176,9 +176,8 @@ void main() {
     }
 
     testWidgets('the products 4 apart from the side margin, 16 under the '
-        'header, with "2 pcs"; a tap gives the order and the product', (
-      tester,
-    ) async {
+        'header, with "2 pcs" and "1 pc"; a tap gives the order and the '
+        'product', (tester) async {
       final taps = <String>[];
       await tester.pumpWidget(
         _host(
@@ -200,9 +199,41 @@ void main() {
         16,
       );
       expect(find.text('2 pcs'), findsOneWidget);
-      expect(find.text('1 pcs'), findsOneWidget);
+      expect(find.text('1 pc'), findsOneWidget);
       await tester.tap(products.last);
       expect(taps, ['o-345/b']);
+    });
+
+    testWidgets('the badge takes the host\'s text; no quantity, no badge', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _host(
+          PersonalizationOrderScreen(
+            order: const PersonalizationOrder(
+              id: '1',
+              statusText: 'Placed',
+              items: [
+                PersonalizationOrderItem(id: 'a', price: '1', quantity: 3),
+                PersonalizationOrderItem(id: 'b', price: '2', quantity: 0),
+              ],
+            ),
+            screenName: null,
+            quantityText: (quantity) => '× $quantity',
+          ),
+        ),
+      );
+      expect(
+        [
+          for (final product in tester.widgetList<PersonalizationOrderProduct>(
+            find.byType(PersonalizationOrderProduct),
+          ))
+            product.quantityText,
+        ],
+        ['× 3', null],
+      );
+      expect(PersonalizationOrderScreen.defaultQuantityText(1), '1 pc');
+      expect(PersonalizationOrderScreen.defaultQuantityText(5), '5 pcs');
     });
 
     testWidgets('the strip goes under the right edge and scrolls', (
