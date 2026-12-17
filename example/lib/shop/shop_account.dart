@@ -11,10 +11,17 @@ import 'shop_subscriptions.dart';
 /// each opening the kit's screen. Orders, Messages and Reviews have no handlers yet,
 /// so the kit does not show them. The kit's screen reports `account` to popups v3
 /// itself.
+///
+/// The kit's screen has no title of its own; the demo puts the kit's page title
+/// "Account" with "back" over it, as the other account screens have it, so the screen
+/// can be left where there is no system back (iOS).
 class ShopAccountScreen extends StatelessWidget {
   const ShopAccountScreen({super.key, required this.shopId});
 
   final String shopId;
+
+  /// The page title over the kit's screen.
+  static const String titleText = 'Account';
 
   /// Opens the account on top of the current screen. The route has no name: the kit's
   /// screen reports its code itself, and the shop's navigator observer would report a
@@ -33,11 +40,29 @@ class ShopAccountScreen extends StatelessWidget {
       // The account's own account button does nothing.
       header: ShopHeader(shopId: shopId, onAccount: () {}),
       // No safe area around: the kit's screen keeps its list above the home indicator.
-      body: PersonalizationAccountScreen(
-        shopId: shopId,
-        onFavorites: () => ShopFavoritesScreen.open(context, shopId),
-        onSubscriptions: () => ShopSubscriptionsScreen.open(context, shopId),
-        iconBuilder: shopIcon,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: PersonalizationSpacing.paddingX,
+            ),
+            child: PersonalizationPageTitle(
+              title: titleText,
+              onBack: () => Navigator.of(context).maybePop(),
+              iconBuilder: shopIcon,
+            ),
+          ),
+          Expanded(
+            child: PersonalizationAccountScreen(
+              shopId: shopId,
+              onFavorites: () => ShopFavoritesScreen.open(context, shopId),
+              onSubscriptions: () =>
+                  ShopSubscriptionsScreen.open(context, shopId),
+              iconBuilder: shopIcon,
+            ),
+          ),
+        ],
       ),
     );
   }

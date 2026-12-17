@@ -73,13 +73,56 @@ void main() {
     );
 
     // The account's own account button does nothing; the system's back returns.
-    await tester.tap(find.bySemanticsLabel('Account').last);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(ShopHeader),
+        matching: find.bySemanticsLabel('Account'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.byType(ShopAccountScreen), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.byType(ShopAccountScreen), findsNothing);
   });
+
+  testWidgets(
+    'the kit\'s page title "Account" with back stands over the kit\'s '
+    'screen; back returns',
+    (tester) async {
+      await pumpHome(tester);
+      await tester.tap(find.bySemanticsLabel('Account'));
+      await tester.pumpAndSettle();
+      final title = find.byType(PersonalizationPageTitle);
+      expect(title, findsOneWidget);
+      expect(tester.widget<PersonalizationPageTitle>(title).title, 'Account');
+      expect(
+        find.descendant(of: title, matching: find.text('Account')),
+        findsOneWidget,
+      );
+      // Over the screen, the Header above it.
+      expect(
+        tester.getBottomLeft(title).dy,
+        lessThanOrEqualTo(
+          tester.getTopLeft(find.byType(PersonalizationAccountScreen)).dy,
+        ),
+      );
+      expect(
+        tester.getTopLeft(title).dy,
+        greaterThanOrEqualTo(
+          tester.getBottomLeft(find.byType(ShopHeader).last).dy,
+        ),
+      );
+      // As the other screens of the account: the kit's side margin.
+      expect(tester.getTopLeft(title).dx, PersonalizationSpacing.paddingX);
+
+      await tester.tap(
+        find.descendant(of: title, matching: find.bySemanticsLabel('Back')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(ShopAccountScreen), findsNothing);
+    },
+  );
 
   testWidgets('Subscriptions open the kit\'s screen with the shop\'s links and '
       'contact; it reports "subscriptions" to popups v3 itself', (
