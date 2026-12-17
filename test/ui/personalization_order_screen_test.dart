@@ -31,17 +31,21 @@ const PersonalizationOrder _received = PersonalizationOrder(
   ),
 );
 
-/// The screen in a 400×600 box at the top of an app (the test window is 800×600).
-Widget _host(Widget screen, {EdgeInsets padding = EdgeInsets.zero}) =>
-    MaterialApp(
-      home: MediaQuery(
-        data: MediaQueryData(size: const Size(800, 600), padding: padding),
-        child: Align(
-          alignment: Alignment.topLeft,
-          child: SizedBox(width: 400, height: 600, child: screen),
-        ),
-      ),
-    );
+/// The screen in a 400×600 box (or [width]×600) at the top of an app (the test
+/// window is 800×600).
+Widget _host(
+  Widget screen, {
+  EdgeInsets padding = EdgeInsets.zero,
+  double width = 400,
+}) => MaterialApp(
+  home: MediaQuery(
+    data: MediaQueryData(size: const Size(800, 600), padding: padding),
+    child: Align(
+      alignment: Alignment.topLeft,
+      child: SizedBox(width: width, height: 600, child: screen),
+    ),
+  ),
+);
 
 Finder get _buttons => find.byType(PersonalizationButton);
 
@@ -404,6 +408,63 @@ void main() {
       expect(_labels(tester), ['Отменить']);
       expect(tester.getRect(_buttons).width, 400 - 32);
     });
+
+    for (final width in [360.0, 402.0]) {
+      testWidgets('three buttons fit in $width: the icon next to the label in '
+          'the middle of each, a long label cut with an ellipsis', (
+        tester,
+      ) async {
+        await tester.pumpWidget(
+          _host(
+            PersonalizationOrderScreen(
+              order: _received,
+              screenName: null,
+              onRepeat: (_) {},
+              onReturn: (_) {},
+              onCancel: (_) {},
+              repeatText: 'Repeat the whole order',
+              returnText: 'Go',
+              iconBuilder: kitIcon,
+            ),
+            width: width,
+          ),
+        );
+        expect(tester.takeException(), isNull);
+        expect(_buttons, findsNWidgets(3));
+        for (var i = 0; i < 3; i++) {
+          final button = tester.getRect(_buttons.at(i));
+          expect(button.width, moreOrLessEquals((width - 32 - 32) / 3));
+          final icon = tester.getRect(
+            find.descendant(of: _buttons.at(i), matching: find.byType(KitIcon)),
+          );
+          final label = tester.getRect(
+            find.descendant(of: _buttons.at(i), matching: find.byType(Text)),
+          );
+          expect(icon.left, greaterThanOrEqualTo(button.left + 12));
+          expect(label.right, lessThanOrEqualTo(button.right - 16 + 0.01));
+          expect(label.left - icon.right, 8);
+          // In the middle of the button's content box (12 at the start, 16 at the
+          // end).
+          expect(
+            (icon.left + label.right) / 2,
+            moreOrLessEquals(
+              (button.left + 12 + button.right - 16) / 2,
+              epsilon: 0.5,
+            ),
+          );
+        }
+        // "Go" fits with room to spare; the long one is cut.
+        final go = tester.getRect(find.text('Go'));
+        expect(go.width, 2 * 16);
+        final long = find.text('Repeat the whole order');
+        expect(tester.widget<Text>(long).overflow, TextOverflow.ellipsis);
+        expect(tester.widget<Text>(long).maxLines, 1);
+        expect(
+          tester.getSize(long).width,
+          lessThan('Repeat the whole order'.length * 16),
+        );
+      });
+    }
 
     testWidgets('the content scrolls over the panel; the panel keeps clear of '
         'the bottom safe area', (tester) async {
