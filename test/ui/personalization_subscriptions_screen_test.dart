@@ -882,6 +882,69 @@ void main() {
       expect(_saveEnabled(tester), isTrue);
       await _toastGone(tester);
     });
+
+    Widget screenWith(
+      List<PersonalizationSubscriptionRow> rows,
+      FutureOr<void> Function(Map<String, bool>) onSaveCustom,
+    ) => _host(
+      PersonalizationSubscriptionsScreen(
+        sdk: sdk,
+        customRows: rows,
+        onSaveCustom: onSaveCustom,
+      ),
+    );
+
+    PersonalizationSubscriptionRow calls(bool value) =>
+        PersonalizationSubscriptionRow(
+          id: 'calls',
+          section: PersonalizationSubscriptionSection.promo,
+          title: 'Calls',
+          value: value,
+        );
+
+    testWidgets('a value the host passes after a save is the row\'s each '
+        'time, back to the old one too', (tester) async {
+      final saved = <Map<String, bool>>[];
+      await tester.pumpWidget(screenWith([calls(false)], saved.add));
+      await settle(tester);
+      await _flip(tester, 'Calls');
+      await _tap(tester, find.text(_save));
+      await settle(tester);
+      expect(saved, [
+        <String, bool>{'calls': true},
+      ]);
+      await _toastGone(tester);
+
+      // The host takes the save in.
+      await tester.pumpWidget(screenWith([calls(true)], saved.add));
+      expect(_checked(tester, 'Calls'), isTrue);
+      expect(_saveEnabled(tester), isFalse);
+
+      // It is turned off elsewhere: the host's value wins over the screen's save.
+      await tester.pumpWidget(screenWith([calls(false)], saved.add));
+      expect(_checked(tester, 'Calls'), isFalse);
+      expect(_saveEnabled(tester), isFalse);
+      expect(saved, hasLength(1));
+    });
+
+    testWidgets('a row the host takes away comes back with the host\'s value, '
+        'not the one saved before', (tester) async {
+      final saved = <Map<String, bool>>[];
+      await tester.pumpWidget(screenWith([calls(false)], saved.add));
+      await settle(tester);
+      await _flip(tester, 'Calls');
+      await _tap(tester, find.text(_save));
+      await settle(tester);
+      await _toastGone(tester);
+      // The host has not passed the saved value: the screen keeps its save.
+      expect(_checked(tester, 'Calls'), isTrue);
+
+      await tester.pumpWidget(screenWith(const [], saved.add));
+      expect(find.text('Calls'), findsNothing);
+      await tester.pumpWidget(screenWith([calls(false)], saved.add));
+      expect(_checked(tester, 'Calls'), isFalse);
+      expect(_saveEnabled(tester), isFalse);
+    });
   });
 
   group('the check', () {

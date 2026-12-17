@@ -423,16 +423,21 @@ class _PersonalizationSubscriptionsScreenState
       _resolve();
       _request();
     }
-    // Новое значение строки от хоста — её сохранённое состояние.
+    // Новое значение строки от хоста — её сохранённое состояние. Строка ушла из
+    // списка — её сохранённое и несохранённое забыты: вернётся со значением хоста.
     final old = <String, bool>{
       for (final row in oldWidget.customRows) row.id: row.value,
     };
+    final ids = <String>{};
     for (final row in widget.customRows) {
+      ids.add(row.id);
       if (old.containsKey(row.id) && old[row.id] != row.value) {
         _customSaved.remove(row.id);
         _customLocal.remove(row.id);
       }
     }
+    _customSaved.removeWhere((id, _) => !ids.contains(id));
+    _customLocal.removeWhere((id, _) => !ids.contains(id));
   }
 
   @override
