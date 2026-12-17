@@ -35,10 +35,12 @@ import 'product_mapping.dart';
 /// блока рекомендаций с алгоритмом «Избранное» — на каждый показ экрана (первый и после
 /// возврата со страницы, открытой поверх) уходит один запрос рекомендаций (как у
 /// `PersonalizationRecommenderBlock`), ответ сливается в избранное
-/// ([PersonalizationFavorites.merge]) и никогда его не урезает. Ошибка и пустой ответ
-/// список не трогают: строка в лог и [onError], без экрана ошибки. Без [blockCode]
-/// сервер не трогается. Пока первый запрос идёт и избранное пусто — загрузчик, а не
-/// пустое состояние; повторные запросы загрузчика не показывают.
+/// ([PersonalizationFavorites.merge]) и никогда его не урезает. Ответ на запрос,
+/// ушедший до `deleteUserCredentials`, — избранное прежнего покупателя: в стёртое он не
+/// сливается. Ошибка и пустой ответ список не трогают: строка в лог и [onError], без
+/// экрана ошибки. Без [blockCode] сервер не трогается. Пока первый запрос идёт и
+/// избранное пусто — загрузчик, а не пустое состояние; повторные запросы загрузчика не
+/// показывают.
 ///
 /// Сердце карточки здесь всегда залито; нажатие убирает товар из избранного
 /// (`remove_wish`), карточка уходит. Нажатие на карточку отдаёт товар в [onProductTap]
@@ -163,6 +165,10 @@ class _PersonalizationFavoritesScreenState
   /// Запрос блока с этим кодом уже ответил: повторный показ загрузчика не рисует.
   bool _answeredOnce = false;
 
+  /// Поколение стираний избранного, при котором ушёл запрос блока: стёрто, пока он шёл
+  /// (`deleteUserCredentials`), — ответ про прежнего покупателя и не сливается.
+  int _requestWipes = 0;
+
   @override
   void initState() {
     super.initState();
@@ -220,6 +226,8 @@ class _PersonalizationFavoritesScreenState
       _load.reset();
       return;
     }
+    final favorites = _favorites;
+    if (favorites != null) _requestWipes = favoritesWipesOf(favorites);
     _load.load(() async {
       final response = await sdk.getRecommendation(code);
       return <PersonalizationProduct>[
@@ -236,7 +244,10 @@ class _PersonalizationFavoritesScreenState
         :final data,
       ):
         _answeredOnce = true;
-        _favorites?.merge(data);
+        final favorites = _favorites;
+        if (favorites != null) {
+          mergeFavoritesUnlessWiped(favorites, _requestWipes, data);
+        }
       case PersonalizationLoadEmpty<List<PersonalizationProduct>>():
         _answeredOnce = true;
         debugPrint(

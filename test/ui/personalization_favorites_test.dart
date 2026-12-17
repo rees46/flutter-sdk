@@ -4,6 +4,8 @@ import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rees46_sdk/rees46_sdk.dart';
 import 'package:rees46_sdk/src/pigeon/personalization_api.g.dart' as pigeon;
+import 'package:rees46_sdk/src/ui/widgets/personalization_favorites.dart'
+    show favoritesWipesOf, mergeFavoritesUnlessWiped;
 import 'package:shared_preferences/shared_preferences.dart';
 
 const String _shop = 'shop-1';
@@ -462,6 +464,35 @@ void main() {
       expect(_prefs!.containsKey(_key), isFalse);
       expect((await restart()).items, isEmpty);
     });
+
+    test(
+      'an answer of the favorites block asked before the wipe is the '
+      'earlier customer\'s and is dropped; one asked after it merges',
+      () async {
+        final favorites = await restart();
+        await favorites.add(_product('1'));
+        final before = favoritesWipesOf(favorites);
+
+        await sdk.deleteUserCredentials();
+        await mergeFavoritesUnlessWiped(favorites, before, [_product('old')]);
+        expect(favorites.items, isEmpty);
+        expect(_prefs!.containsKey(_key), isFalse);
+
+        await mergeFavoritesUnlessWiped(
+          favorites,
+          favoritesWipesOf(favorites),
+          [_product('new')],
+        );
+        expect(_ids(favorites), ['new']);
+        expect(
+          favorites.items.single.origin,
+          PersonalizationFavoriteOrigin.server,
+        );
+        // The public merge takes any answer, as before.
+        await favorites.merge([_product('any')]);
+        expect(_ids(favorites), ['new', 'any']);
+      },
+    );
 
     test('a failed call deletes nothing', () async {
       final favorites = await restart();

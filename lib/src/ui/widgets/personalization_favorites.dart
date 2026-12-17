@@ -125,6 +125,10 @@ class PersonalizationFavorites extends ChangeNotifier {
   /// Метки удаления: id → когда удалён, мс.
   final Map<String, int> _removed = <String, int>{};
 
+  /// Сколько раз избранное стёрто вместе с покупателем: ответ блока, запрошенный до
+  /// стирания, — избранное прежнего покупателя и в стёртое не сливается.
+  int _wipes = 0;
+
   /// Завершается, когда сохранённое прочитано с устройства; не падает никогда.
   late final Future<void> ready;
 
@@ -168,6 +172,7 @@ class PersonalizationFavorites extends ChangeNotifier {
   }
 
   Future<void> _wipe() async {
+    _wipes++;
     // Чтение после стирания вернуло бы стёртое: сначала дочитать.
     if (!_loaded) await ready;
     _removed.clear();
@@ -263,6 +268,19 @@ class PersonalizationFavorites extends ChangeNotifier {
     if (!changed) return Future<void>.value();
     _set(items);
     return _save();
+  }
+
+  /// [merge], если с поколения [wipes] избранное не стиралось; проверяется и после
+  /// чтения с устройства, которого ждёт слияние.
+  Future<void> _mergeUnlessWiped(
+    int wipes,
+    List<PersonalizationProduct> products,
+  ) {
+    if (wipes != _wipes) return Future<void>.value();
+    if (!_loaded) {
+      return ready.then((_) => _mergeUnlessWiped(wipes, products));
+    }
+    return merge(products);
   }
 
   void _set(List<PersonalizationFavorite> items) {
@@ -450,6 +468,19 @@ class PersonalizationFavorites extends ChangeNotifier {
 /// [sdk] вместе с метками удаления. Из пакета не экспортируется.
 Future<void> forgetFavoritesOf(PersonalizationSdk sdk) =>
     PersonalizationFavorites._forgetCustomer(sdk);
+
+/// Поколение стираний [favorites] (`deleteUserCredentials`): экран избранного запоминает
+/// его перед запросом блока. Из пакета не экспортируется.
+int favoritesWipesOf(PersonalizationFavorites favorites) => favorites._wipes;
+
+/// Ответ блока «Избранное», запрошенный при поколении стираний [wipes], в [favorites]
+/// ([PersonalizationFavorites.merge]); стёрто с тех пор — ответ отбрасывается. Из пакета
+/// не экспортируется.
+Future<void> mergeFavoritesUnlessWiped(
+  PersonalizationFavorites favorites,
+  int wipes,
+  List<PersonalizationProduct> products,
+) => favorites._mergeUnlessWiped(wipes, products);
 
 /// Снимок товара без подписи кнопки: её ставит экран, который рисует карточку.
 PersonalizationProduct _snapshot(PersonalizationProduct product) =>

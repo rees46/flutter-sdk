@@ -107,7 +107,8 @@ export 'widgets/personalization_search_results_screen.dart';
 export 'widgets/personalization_category_screen.dart';
 export 'widgets/personalization_recommender_block.dart';
 // Избранное на устройстве и его экран.
-export 'widgets/personalization_favorites.dart' hide forgetFavoritesOf;
+export 'widgets/personalization_favorites.dart'
+    hide forgetFavoritesOf, favoritesWipesOf, mergeFavoritesUnlessWiped;
 export 'widgets/personalization_favorites_screen.dart';
 // Экран подписок кабинета.
 export 'widgets/personalization_subscriptions_screen.dart';

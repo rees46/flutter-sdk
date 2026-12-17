@@ -497,6 +497,44 @@ void main() {
     expect(api.removals, isEmpty);
   });
 
+  testWidgets('an answer of the block asked before deleteUserCredentials is '
+      'the earlier customer\'s: it is not merged into the wiped favorites; '
+      'the next showing asks again and merges', (tester) async {
+    final key = GlobalKey<NavigatorState>();
+    api
+      ..products = [_answer('old-1')]
+      ..hold = Completer<void>();
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorKey: key,
+        home: PersonalizationFavoritesScreen(sdk: sdk, blockCode: _block),
+      ),
+    );
+    await tester.pump();
+    expect(api.requests, [_block]);
+
+    await tester.runAsync(sdk.deleteUserCredentials);
+    api.hold!.complete();
+    await settle(tester);
+    final favorites = PersonalizationFavorites.of(sdk);
+    expect(favorites.ids, isEmpty);
+    expect(_cards, findsNothing);
+    expect(_empty, findsOneWidget);
+    final stored = await tester.runAsync(SharedPreferences.getInstance);
+    expect(
+      stored!.getKeys().where((key) => key.startsWith('personalization.ui.')),
+      isEmpty,
+    );
+
+    api
+      ..hold = null
+      ..products = [_answer('new-1')];
+    await openAndClose(tester, key.currentState!, pagesOver.values.first());
+    await settle(tester);
+    expect(api.requests, [_block, _block]);
+    expect(favorites.ids, {'new-1'});
+  });
+
   testWidgets('a tap on a card hands the product over and sets no source; '
       'the card button goes to its handler', (tester) async {
     await favoritesOf(tester, ['1']);
