@@ -1358,6 +1358,21 @@ List<_Exhibit> _blockExhibits(String shopId) => [
     '2 and 33 (a tap shows a toast)',
     _accountScreen,
   ),
+  _Exhibit.wide(
+    'Orders screen — the mock-up: 2 current and 3 finished orders, Rate '
+    'products (a tap shows a toast)',
+    _ordersScreen,
+  ),
+  _Exhibit.wide(
+    'Order screen — finished: totals with Paid, Repeat and Return (a tap shows '
+    'a toast)',
+    (context) => _orderScreen(context, _receivedOrder, cancel: false),
+  ),
+  _Exhibit.wide(
+    'Order screen — current: totals with To pay, Repeat and Cancel (a tap '
+    'shows a toast)',
+    (context) => _orderScreen(context, _expectedOrder, cancel: true),
+  ),
 ];
 
 /// The recommender block the demo shop serves (api.rees46.ru).
@@ -2306,6 +2321,153 @@ Widget _accountScreen(BuildContext context) {
     onLogout: () => toast('Log out'),
     ordersBadge: 2,
     reviewsBadge: 33,
+    iconBuilder: _icon,
+  );
+}
+
+/// A product of the mock-up's orders: a picture of the showcase, a price, the units.
+PersonalizationOrderItem _orderItem(String seed, String price, int quantity) =>
+    PersonalizationOrderItem(
+      id: seed,
+      price: price,
+      image: _image(seed),
+      quantity: quantity,
+    );
+
+/// The four products the mock-up's orders show.
+final List<PersonalizationOrderItem> _orderItems = [
+  _orderItem('pegasus', '500 ₽', 2),
+  _orderItem('watch', '1 500 ₽', 1),
+  _orderItem('backpack', '350 ₽', 5),
+  _orderItem('bottle', '1 500 ₽', 1),
+];
+
+/// The finished order of the mock-up's details (686:7267).
+final PersonalizationOrder _receivedOrder = PersonalizationOrder(
+  id: 'o-345',
+  number: '345',
+  statusText: 'Received on September 30',
+  delivery: 'Courier',
+  status: PersonalizationOrderStatus.success,
+  finished: true,
+  items: _orderItems.take(2).toList(),
+  totals: const PersonalizationOrderTotals(
+    title: '2 items',
+    rows: [
+      PersonalizationOrderTotalsRow(label: 'Subtotal', value: '2 000 ₽'),
+      PersonalizationOrderTotalsRow(label: 'Discount', value: '−500 ₽'),
+      PersonalizationOrderTotalsRow(label: 'Bonuses', value: '−500'),
+      PersonalizationOrderTotalsRow(
+        label: 'Delivery',
+        note: 'Courier:',
+        value: '250 ₽',
+      ),
+    ],
+    total: PersonalizationOrderTotalsRow(label: 'Paid', value: '1 250 ₽'),
+  ),
+  actionText: 'Rate products',
+);
+
+/// The current order of the mock-up's details (686:7568).
+final PersonalizationOrder _expectedOrder = PersonalizationOrder(
+  id: 'o-348',
+  number: '348',
+  statusText: 'Expected on October 5',
+  delivery: 'Pickup point',
+  status: PersonalizationOrderStatus.info,
+  items: _orderItems,
+  totals: const PersonalizationOrderTotals(
+    title: '5 items',
+    rows: [
+      PersonalizationOrderTotalsRow(label: 'Subtotal', value: '27 350 ₽'),
+      PersonalizationOrderTotalsRow(label: 'Discount', value: '−500 ₽'),
+      PersonalizationOrderTotalsRow(label: 'Bonuses', value: '−500'),
+      PersonalizationOrderTotalsRow(
+        label: 'Delivery',
+        note: 'Pickup point:',
+        value: 'Free',
+      ),
+    ],
+    total: PersonalizationOrderTotalsRow(label: 'To pay', value: '25 000 ₽'),
+  ),
+);
+
+/// The orders of the mock-up's list (672:20183, 667:16275): two current, three
+/// finished, the colours of their bars as there.
+final List<PersonalizationOrder> _mockUpOrders = [
+  PersonalizationOrder(
+    id: 'o-347',
+    number: '347',
+    statusText: 'Being assembled',
+    delivery: 'Courier',
+    items: _orderItems,
+    actionText: 'Rate products',
+  ),
+  PersonalizationOrder(
+    id: 'o-346',
+    number: '346',
+    statusText: 'Expected on October 7',
+    delivery: 'Pickup point',
+    status: PersonalizationOrderStatus.info,
+    items: _orderItems.take(1).toList(),
+    actionText: 'Rate products',
+  ),
+  _receivedOrder,
+  PersonalizationOrder(
+    id: 'o-344',
+    number: '344',
+    statusText: 'Received on September 15',
+    delivery: 'Pickup point',
+    status: PersonalizationOrderStatus.success,
+    finished: true,
+    items: _orderItems,
+    actionText: 'Rate products',
+  ),
+  PersonalizationOrder(
+    id: 'o-343',
+    number: '343',
+    statusText: 'Cancelled on September 3',
+    delivery: 'Courier',
+    status: PersonalizationOrderStatus.warning,
+    finished: true,
+    items: _orderItems,
+    actionText: 'Rate products',
+  ),
+];
+
+/// The kit's orders screen with the mock-up's orders, as a host gives them from its
+/// backend; a tap only shows a toast. No screen code: nothing goes to popups v3 from
+/// the showcase.
+Widget _ordersScreen(BuildContext context) {
+  void toast(String text) => PersonalizationToast.show(context, text);
+  return PersonalizationOrdersScreen(
+    screenName: null,
+    loader: () async => _mockUpOrders,
+    onOrderClick: (order) => toast('Order #${order.number}'),
+    onProductClick: (order, item) =>
+        toast('Order #${order.number}: ${item.id}'),
+    onOrderAction: (order) => toast('Rate the products of #${order.number}'),
+    onBack: () => toast('Back'),
+    iconBuilder: _icon,
+  );
+}
+
+/// The kit's order screen with [order] of the mock-up: Repeat and, for a finished
+/// order, Return, for a current one Cancel — the host decides what an order allows.
+Widget _orderScreen(
+  BuildContext context,
+  PersonalizationOrder order, {
+  required bool cancel,
+}) {
+  void toast(String text) => PersonalizationToast.show(context, text);
+  return PersonalizationOrderScreen(
+    order: order,
+    screenName: null,
+    onRepeat: (order) => toast('Repeat #${order.number}'),
+    onReturn: cancel ? null : (order) => toast('Return #${order.number}'),
+    onCancel: cancel ? (order) => toast('Cancel #${order.number}') : null,
+    onProductClick: (order, item) => toast(item.id),
+    onBack: () => toast('Back'),
     iconBuilder: _icon,
   );
 }
