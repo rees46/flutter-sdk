@@ -322,13 +322,46 @@ void main() {
       expect(find.byType(PersonalizationButton), findsNothing);
     });
 
-    testWidgets('without a loader there are no orders', (tester) async {
+    testWidgets('without a loader nothing is loaded: the kit\'s loader, not '
+        '"no orders", on every showing', (tester) async {
+      final key = GlobalKey<NavigatorState>();
       await tester.pumpWidget(
-        _host(const PersonalizationOrdersScreen(screenName: null)),
+        MaterialApp(
+          navigatorKey: key,
+          home: const PersonalizationOrdersScreen(screenName: null),
+        ),
       );
       await tester.pump();
-      expect(find.byType(PersonalizationState), findsOneWidget);
-      expect(find.byType(PersonalizationLoader), findsNothing);
+      expect(find.byType(PersonalizationLoader), findsOneWidget);
+      expect(find.byType(PersonalizationState), findsNothing);
+      expect(find.text("You haven't ordered anything yet."), findsNothing);
+
+      key.currentState!.push(
+        MaterialPageRoute<void>(builder: (_) => const SizedBox()),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      key.currentState!.pop();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(PersonalizationLoader), findsOneWidget);
+      expect(find.byType(PersonalizationState), findsNothing);
+    });
+
+    testWidgets('a loader taken away keeps what it loaded: no "no orders" on '
+        'the next showing', (tester) async {
+      final key = GlobalKey<NavigatorState>();
+      Widget app(Future<List<PersonalizationOrder>> Function()? loader) =>
+          MaterialApp(
+            navigatorKey: key,
+            home: PersonalizationOrdersScreen(screenName: null, loader: loader),
+          );
+      await tester.pumpWidget(app(() async => _mockUp));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(app(null));
+      await openAndClose(tester, key.currentState!, pagesOver.values.first());
+      expect(find.byType(PersonalizationState), findsNothing);
+      expect(_titles(tester), ['Being assembled', 'Expected on October 7']);
     });
   });
 
@@ -407,7 +440,7 @@ void main() {
         _host(const PersonalizationOrdersScreen(screenName: null)),
       );
       await tester.pump();
-      expect(find.byType(PersonalizationState), findsOneWidget);
+      expect(find.byType(PersonalizationLoader), findsOneWidget);
 
       final loader = _Loader();
       await tester.pumpWidget(
@@ -420,6 +453,42 @@ void main() {
       expect(find.byType(PersonalizationLoader), findsOneWidget);
       expect(find.byType(PersonalizationState), findsNothing);
 
+      loader.last.complete(_mockUp);
+      await tester.pumpAndSettle();
+      expect(_titles(tester), ['Being assembled', 'Expected on October 7']);
+    });
+
+    testWidgets('the first load of a loader given later is a first load: its '
+        'failure is the error with Retry, not "no orders"', (tester) async {
+      final errors = <Object>[];
+      await tester.pumpWidget(
+        _host(
+          PersonalizationOrdersScreen(screenName: null, onError: errors.add),
+        ),
+      );
+      await tester.pump();
+
+      final loader = _Loader();
+      await tester.pumpWidget(
+        _host(
+          PersonalizationOrdersScreen(
+            screenName: null,
+            loader: loader.call,
+            onError: errors.add,
+            iconBuilder: kitIcon,
+          ),
+        ),
+      );
+      loader.last.completeError(StateError('offline'));
+      await tester.pump();
+      expect(errors, [isA<StateError>()]);
+      expect(find.text('Could not load the orders.'), findsOneWidget);
+      expect(find.byType(PersonalizationState), findsNothing);
+
+      await tester.tap(find.text('Retry'));
+      await tester.pump();
+      expect(loader.calls, hasLength(2));
+      expect(find.byType(PersonalizationLoader), findsOneWidget);
       loader.last.complete(_mockUp);
       await tester.pumpAndSettle();
       expect(_titles(tester), ['Being assembled', 'Expected on October 7']);
