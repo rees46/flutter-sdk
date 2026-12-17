@@ -666,6 +666,45 @@ void main() {
       });
     }
 
+    testWidgets('a showing after a failed first load is a Retry: the loader '
+        'while it loads, not the error', (tester) async {
+      final loader = _Loader();
+      final key = GlobalKey<NavigatorState>();
+      final errors = <Object>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: key,
+          home: PersonalizationOrdersScreen(
+            screenName: null,
+            loader: loader.call,
+            onError: errors.add,
+            iconBuilder: kitIcon,
+          ),
+        ),
+      );
+      await tester.pump();
+      loader.last.completeError(StateError('offline'));
+      await tester.pump();
+      expect(find.text('Retry'), findsOneWidget);
+
+      key.currentState!.push(
+        MaterialPageRoute<void>(builder: (_) => const SizedBox()),
+      );
+      await tester.pumpAndSettle();
+      key.currentState!.pop();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(loader.calls, hasLength(2));
+      expect(find.byType(PersonalizationLoader), findsOneWidget);
+      expect(find.text('Could not load the orders.'), findsNothing);
+      expect(find.text('Retry'), findsNothing);
+
+      loader.last.complete(_mockUp);
+      await tester.pumpAndSettle();
+      expect(_titles(tester), ['Being assembled', 'Expected on October 7']);
+      expect(errors, hasLength(1));
+    });
+
     testWidgets('a failed reload keeps the list: onError only, no error '
         'state', (tester) async {
       final (loader, key, errors) = await pumpLive(tester);
