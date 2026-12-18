@@ -40,7 +40,8 @@ import 'personalization_showings.dart';
 /// цифр, [confirmText], таймер повтора с 30 секунд и ссылка [resendText]. Проверка —
 /// `source.checkCode(phone, code, registration, form)`: хост получает анкету вместе с
 /// кодом и может завести покупателя сразу. `wrongCode` — ошибка поля; `error` — тост,
-/// [onError] и пустое поле; `ok` — шаг «успех».
+/// [onError] и пустое поле; `ok` — шаг «успех». Код из SMS, который хост получил сам,
+/// он подставляет через [controller] ([PersonalizationAuthController.fillCode]).
 ///
 /// Успех — по центру экрана, без заголовка, как в макете: иконка `check-rosette` 80×80
 /// (Brand/Primary, как на шаге кода), [successText] и кнопка [continueText] — она отдаёт
@@ -72,6 +73,7 @@ class PersonalizationRegistrationScreen extends StatefulWidget {
     this.shopId,
     this.screenName = defaultScreenName,
     this.source,
+    this.controller,
     this.onRegistered,
     this.onBack,
     this.onError,
@@ -112,6 +114,9 @@ class PersonalizationRegistrationScreen extends StatefulWidget {
 
   /// Коды шлёт и проверяет хост; `null` — кнопка [signUpText] недоступна.
   final PersonalizationAuthSource? source;
+
+  /// Подставить код снаружи ([PersonalizationAuthController.fillCode]).
+  final PersonalizationAuthController? controller;
 
   /// Кнопка [continueText] на шаге успеха: анкета зарегистрированного покупателя.
   final ValueChanged<PersonalizationRegistrationForm>? onRegistered;
@@ -547,6 +552,7 @@ class _PersonalizationRegistrationScreenState
           ),
           onVerified: () => setState(() => _step = _Step.success),
           active: active,
+          controller: widget.controller,
           onError: widget.onError,
           iconBuilder: widget.iconBuilder,
         ),

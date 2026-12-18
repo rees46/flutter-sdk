@@ -27,6 +27,7 @@ void main() {
 
   Widget login({
     PersonalizationAuthSource? source,
+    PersonalizationAuthController? controller,
     bool noSource = false,
     VoidCallback? onRegister,
     VoidCallback? onBack,
@@ -39,6 +40,7 @@ void main() {
     sdk: sdk ?? newSdk(),
     screenName: screenName,
     source: noSource ? null : source ?? auth.source,
+    controller: controller,
     onSignedIn: signedIn.add,
     onRegister: onRegister,
     onBack: onBack,
@@ -869,6 +871,101 @@ void main() {
     expect(auth.checks, hasLength(2));
     expect(auth.sends, hasLength(1));
     expect(signedIn, hasLength(1));
+  });
+
+  group('fillCode of the controller is typing', () {
+    testWidgets('a full code goes to the check at once; only its digits, cut '
+        'to the field; the error is taken off', (tester) async {
+      final controller = PersonalizationAuthController();
+      await tester.pumpWidget(authHost(login(controller: controller)));
+      // Not on the code step: nothing.
+      controller.fillCode('123456');
+      await tester.pump();
+      expect(auth.checks, isEmpty);
+
+      await toCode(tester);
+      controller.fillCode('12');
+      await tester.pump();
+      expect(tester.widget<EditableText>(codeInput).controller.text, '12');
+      expect(buttonOf(tester, 'Confirm').onPressed, isNull);
+      expect(auth.checks, isEmpty);
+
+      controller.fillCode('Your code: 000-000-9');
+      await tester.pump();
+      expect(auth.checks.map((check) => check.code), ['000000']);
+      expect(busy(tester, 'Confirm'), isTrue);
+      // While it is checked: not taken.
+      controller.fillCode('999999');
+      await tester.pump();
+      expect(auth.checks, hasLength(1));
+      auth.answerCheck(PersonalizationAuthResult.wrongCode);
+      await tester.pump();
+      expect(find.text('Wrong code'), findsOneWidget);
+
+      controller.fillCode('654321');
+      await tester.pump();
+      expect(find.text('Wrong code'), findsNothing);
+      expect(tester.widget<EditableText>(codeInput).controller.text, '654321');
+      expect(auth.checks.map((check) => check.code), ['000000', '654321']);
+      auth.answerCheck(PersonalizationAuthResult.ok);
+      await tester.pump();
+      expect(signedIn, ['+7 999']);
+      // Signed in: nothing more.
+      controller.fillCode('111111');
+      await tester.pump();
+      expect(auth.checks, hasLength(2));
+      expect(signedIn, hasLength(1));
+    });
+
+    testWidgets('a partial code fills its cells; the digit typed after it goes '
+        'to the end and the code to the check', (tester) async {
+      final controller = PersonalizationAuthController();
+      await tester.pumpWidget(authHost(login(controller: controller)));
+      await toCode(tester);
+      await tester.enterText(codeInput, '9');
+      await tester.pump();
+      // Over what is typed, as a paste.
+      controller.fillCode('12345');
+      await tester.pump();
+      final input = tester.widget<EditableText>(codeInput).controller;
+      expect(input.text, '12345');
+      expect(input.selection, const TextSelection.collapsed(offset: 5));
+      expect(buttonOf(tester, 'Confirm').onPressed, isNull);
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: '123456',
+          selection: TextSelection.collapsed(offset: 6),
+        ),
+      );
+      await tester.pump();
+      expect(auth.checks.map((check) => check.code), ['123456']);
+    });
+
+    testWidgets('after back and a new send the controller fills the new step; '
+        'a controller taken away fills nothing', (tester) async {
+      final controller = PersonalizationAuthController();
+      await tester.pumpWidget(authHost(login(controller: controller)));
+      await toCode(tester);
+      await tester.tap(find.bySemanticsLabel('Back'));
+      await tester.pump();
+      controller.fillCode('123456');
+      expect(auth.checks, isEmpty);
+      await tester.tap(find.text('Get code'));
+      await tester.pump();
+      auth.answerSend(PersonalizationAuthResult.ok);
+      await tester.pump();
+      await tester.pump();
+      controller.fillCode('123456');
+      await tester.pump();
+      expect(auth.checks, hasLength(1));
+      auth.answerCheck(PersonalizationAuthResult.wrongCode);
+      await tester.pump();
+
+      await tester.pumpWidget(authHost(login()));
+      controller.fillCode('654321');
+      await tester.pump();
+      expect(auth.checks, hasLength(1));
+    });
   });
 
   testWidgets('no source: the field is there, "Get code" is off, one warning, '

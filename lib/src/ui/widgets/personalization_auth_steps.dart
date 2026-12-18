@@ -1,5 +1,6 @@
 // Общее у экранов входа и регистрации: шаг «код», вызовы источника хоста, кнопка с
-// загрузчиком, раскладка экрана. Из пакета не экспортируется.
+// загрузчиком, раскладка экрана. Из пакета экспортируется только
+// [PersonalizationAuthController].
 
 import 'dart:async';
 
@@ -225,6 +226,20 @@ Widget authTitle({
 EdgeInsets authScrollPadding(double below) =>
     EdgeInsets.fromLTRB(20, 20, 20, 20 + below);
 
+/// Управление экраном входа ([PersonalizationLoginScreen]) или регистрации
+/// ([PersonalizationRegistrationScreen]) снаружи. Один контроллер — на один экран.
+class PersonalizationAuthController {
+  _AuthCodeStepState? _step;
+
+  /// Подставить код в поле шага «код» — как будто покупатель набрал его сам: код из SMS,
+  /// который хост получил сам (SMS Retriever, SMS User Consent и т. п.). Берутся только
+  /// цифры, не больше длины поля; набранное заменяется, ошибка поля снимается; полный
+  /// код сразу уходит на проверку, «Confirm» включается. Когда поле ввода не принимает
+  /// (экран не на шаге кода, код проверяется, отправляется заново или уже принят), —
+  /// ничего. Колбэки самого поля занимает экран, их хост не переназначает.
+  void fillCode(String code) => _step?._fill(code);
+}
+
 /// Шаг «код»: иконка, «код отправлен на телефон», поле кода, «Confirm» и таймер
 /// повтора — общий у входа и регистрации. Код уже отправлен, когда шаг появляется:
 /// таймер идёт с [authResendSeconds] по часам ([clock]: время в фоне и во сне тоже идёт
@@ -253,6 +268,7 @@ class AuthCodeStep extends StatefulWidget {
     required this.onVerified,
     required this.active,
     this.form,
+    this.controller,
     this.onError,
     this.iconBuilder,
   });
@@ -269,6 +285,7 @@ class AuthCodeStep extends StatefulWidget {
   final AuthCodeTexts texts;
   final VoidCallback onVerified;
   final bool active;
+  final PersonalizationAuthController? controller;
   final ValueChanged<Object>? onError;
   final AuthIconBuilder? iconBuilder;
 
@@ -312,6 +329,7 @@ class _AuthCodeStepState extends State<AuthCodeStep>
     super.initState();
     _code.addListener(_codeChanged);
     WidgetsBinding.instance.addObserver(this);
+    widget.controller?._step = this;
     _startTimer();
     _focusWhenShown();
   }
@@ -319,6 +337,11 @@ class _AuthCodeStepState extends State<AuthCodeStep>
   @override
   void didUpdateWidget(AuthCodeStep oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final old = oldWidget.controller;
+    if (old != widget.controller) {
+      if (old?._step == this) old?._step = null;
+      widget.controller?._step = this;
+    }
     if (oldWidget.active != widget.active) {
       if (widget.active) {
         // Снова показан: остаток — по часам, сразу.
@@ -339,6 +362,7 @@ class _AuthCodeStepState extends State<AuthCodeStep>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    if (widget.controller?._step == this) widget.controller?._step = null;
     _stopTimer();
     _code
       ..removeListener(_codeChanged)
@@ -415,6 +439,16 @@ class _AuthCodeStepState extends State<AuthCodeStep>
 
   /// Поле принимает ввод: код не проверяется, не отправляется заново и ещё не принят.
   bool get _accepting => !_checking && !_resending && !_verified;
+
+  void _fill(String code) {
+    if (!_accepting) return;
+    const length = PersonalizationCodeField.defaultLength;
+    final digits = code.replaceAll(RegExp(r'\D'), '');
+    _code
+      ..code = digits.length > length ? digits.substring(0, length) : digits
+      ..clearError();
+    if (_complete) _check();
+  }
 
   Future<void> _check() async {
     final code = _code.code;

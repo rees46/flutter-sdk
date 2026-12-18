@@ -127,9 +127,11 @@ export 'widgets/personalization_order.dart'
         OrderScreenReporter;
 export 'widgets/personalization_orders_screen.dart';
 export 'widgets/personalization_order_screen.dart';
-// Вход и регистрация по коду из SMS: источник хоста, модели и экраны. Общий шаг кода
-// (personalization_auth_steps.dart) не экспортируется.
+// Вход и регистрация по коду из SMS: источник хоста, модели и экраны. Из общего шага
+// кода (personalization_auth_steps.dart) — только контроллер экрана.
 export 'widgets/personalization_auth.dart';
+export 'widgets/personalization_auth_steps.dart'
+    show PersonalizationAuthController;
 export 'widgets/personalization_login_screen.dart';
 export 'widgets/personalization_registration_screen.dart';
 // Модели блока сторис живут рядом с остальными ответами SDK. Списком, а не целиком: модели

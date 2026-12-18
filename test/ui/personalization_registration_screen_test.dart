@@ -25,6 +25,7 @@ void main() {
   });
 
   Widget registration({
+    PersonalizationAuthController? controller,
     bool noSource = false,
     bool noRegistered = false,
     String? Function(String)? validatePhone,
@@ -32,6 +33,7 @@ void main() {
   }) => PersonalizationRegistrationScreen(
     sdk: sdk ?? newSdk(),
     source: noSource ? null : auth.source,
+    controller: controller,
     onRegistered: noRegistered ? null : registered.add,
     onError: errors.add,
     validatePhone: validatePhone,
@@ -401,6 +403,25 @@ void main() {
     await tester.pump();
     expect(await tester.binding.handlePopRoute(), isTrue);
     expect(registered, hasLength(1));
+  });
+
+  testWidgets('fillCode of the controller on the code step is typing: the code '
+      'with the form goes to the check', (tester) async {
+    final controller = PersonalizationAuthController();
+    await pump(tester, registration(controller: controller));
+    controller.fillCode('123456');
+    await toCode(tester);
+    expect(auth.checks, isEmpty);
+    controller.fillCode('123456');
+    await tester.pump();
+    expect(auth.checks.single.code, '123456');
+    expect(auth.checks.single.form?.name, 'Anna');
+    auth.answerCheck(PersonalizationAuthResult.ok);
+    await tester.pump();
+    expect(find.text('You are registered'), findsOneWidget);
+    controller.fillCode('654321');
+    await tester.pump();
+    expect(auth.checks, hasLength(1));
   });
 
   testWidgets('without onRegistered the success has no button', (tester) async {

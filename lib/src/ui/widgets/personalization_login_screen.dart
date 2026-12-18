@@ -38,6 +38,8 @@ import 'personalization_showings.dart';
 /// поле ввода не принимает. `wrongCode` — ошибка поля [wrongCodeText]; `error` — тост,
 /// [onError] и пустое поле; `ok` — [onSignedIn] с телефоном, один раз: поле и кнопка
 /// после этого выключены. Своего экрана успеха у входа нет: что дальше, решает хост.
+/// Код из SMS, который хост получил сам, он подставляет через [controller]
+/// ([PersonalizationAuthController.fillCode]) — как будто его набрали.
 ///
 /// «Назад» заголовка на шаге кода, системная кнопка «назад» Android и жест «назад»
 /// возвращают к телефону, а не закрывают экран. На iOS жест «назад» края экрана, пока
@@ -68,6 +70,7 @@ class PersonalizationLoginScreen extends StatefulWidget {
     this.shopId,
     this.screenName = defaultScreenName,
     this.source,
+    this.controller,
     this.onSignedIn,
     this.onRegister,
     this.onBack,
@@ -100,6 +103,9 @@ class PersonalizationLoginScreen extends StatefulWidget {
 
   /// Коды шлёт и проверяет хост; `null` — кнопка [getCodeText] недоступна.
   final PersonalizationAuthSource? source;
+
+  /// Подставить код снаружи ([PersonalizationAuthController.fillCode]).
+  final PersonalizationAuthController? controller;
 
   /// Код верный: покупатель с этим телефоном вошёл.
   final ValueChanged<String>? onSignedIn;
@@ -390,6 +396,7 @@ class _PersonalizationLoginScreenState extends State<PersonalizationLoginScreen>
           ),
           onVerified: () => widget.onSignedIn?.call(phone),
           active: active,
+          controller: widget.controller,
           onError: widget.onError,
           iconBuilder: widget.iconBuilder,
         ),
