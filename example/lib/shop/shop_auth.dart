@@ -119,14 +119,29 @@ class ShopCustomerStore extends ChangeNotifier {
 
   /// Signed in or out before the stored customer was read: the stored one is stale.
   bool _changed = false;
+  bool _read = false;
 
   /// Done once the stored customer is read; never fails.
   late final Future<void> ready;
 
-  /// The signed-in customer; `null` — no one.
+  /// The signed-in customer; `null` — no one, or not known yet ([loaded]).
   ShopCustomer? get customer => _customer;
 
+  /// Who is signed in is known: the stored customer is read (or could not be), or
+  /// someone signed in or out since the launch. Until then the account shows neither
+  /// "Log in" nor a profile.
+  bool get loaded => _read || _changed;
+
   Future<void> _load(Future<SharedPreferences> preferences) async {
+    try {
+      await _readStored(preferences);
+    } finally {
+      _read = true;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _readStored(Future<SharedPreferences> preferences) async {
     final SharedPreferences prefs;
     try {
       prefs = _preferences = await preferences;
@@ -151,9 +166,7 @@ class ShopCustomerStore extends ChangeNotifier {
         '${error.runtimeType}',
       );
       await _forget(prefs);
-      return;
     }
-    notifyListeners();
   }
 
   /// [customer] is signed in, on the device too.

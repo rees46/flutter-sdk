@@ -19,7 +19,8 @@ import 'shop_subscriptions.dart';
 /// and `deleteUserCredentials` is not called. There is no loyalty card. Of the menu
 /// only the parts of the account there are: Orders, Favorites and Subscriptions, each
 /// opening the kit's screen. Messages and Reviews have no handlers yet, so the kit does
-/// not show them. The kit's screen reports `account` to popups v3 itself.
+/// not show them. The kit's screen reports `account` to popups v3 itself. Until the
+/// stored customer is read ([ShopCustomerStore.loaded]) the account is empty.
 ///
 /// The kit's screen has no title of its own; the demo puts the kit's page title
 /// "Account" with "back" over it, as the other account screens have it, so the screen
@@ -78,6 +79,9 @@ class ShopAccountScreen extends StatelessWidget {
 
   Widget _account(BuildContext context) {
     final store = ShopStores.customer(shopId);
+    // Until the stored customer is read, neither "Log in" nor the profile: an empty
+    // space rather than "Log in" swapped for the card a moment later.
+    if (!store.loaded) return const SizedBox.shrink();
     final customer = store.customer;
     final name = customer?.name;
     final screen = PersonalizationAccountScreen(

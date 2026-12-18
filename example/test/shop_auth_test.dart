@@ -367,6 +367,42 @@ void main() {
     }
   });
 
+  testWidgets('after a cold start the account shows neither "Log in" nor the '
+      'profile until the stored customer is read', (tester) async {
+    for (final (stored, signedIn) in [
+      ('{"phone":"+79991234567","name":"Anna"}', true),
+      (null, false),
+    ]) {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        shopCustomerKey: ?stored,
+      });
+      SharedPreferences.resetStatic();
+      ShopStores.reset();
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: demoTheme(Brightness.light),
+          home: const ShopAccountScreen(shopId: _shop),
+        ),
+      );
+      // The first frame, built before the store was read.
+      expect(find.text(ShopAccountScreen.logInText), findsNothing);
+      expect(find.byType(PersonalizationProfileCard), findsNothing);
+
+      await ShopStores.customer(_shop).ready;
+      await tester.pump();
+      expect(
+        find.byType(PersonalizationProfileCard),
+        signedIn ? findsOneWidget : findsNothing,
+      );
+      expect(
+        find.text(ShopAccountScreen.logInText),
+        signedIn ? findsNothing : findsOneWidget,
+      );
+      if (signedIn) expect(find.text('Anna'), findsOneWidget);
+    }
+  });
+
   test('an unreadable stored customer is dropped', () async {
     SharedPreferences.setMockInitialValues(<String, Object>{
       shopCustomerKey: '{not json',

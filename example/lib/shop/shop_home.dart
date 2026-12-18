@@ -52,6 +52,8 @@ class _ShopPaneState extends State<ShopPane> {
   @override
   void initState() {
     super.initState();
+    // Who is signed in is read at the start, so the account knows it when it opens.
+    ShopStores.customer(widget.shopId);
     _loadCategories();
   }
 
