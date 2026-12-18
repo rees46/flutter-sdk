@@ -302,4 +302,63 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(tester.getRect(find.text(label)).height, 20);
   });
+
+  group('the box in the middle of the label\'s first line at any scale of the '
+      'system\'s text', () {
+    Widget scaled(double scale, Widget child) => _host(
+      MediaQuery(
+        data: MediaQueryData(
+          size: const Size(400, 800),
+          textScaler: TextScaler.linear(scale),
+        ),
+        child: child,
+      ),
+    );
+
+    for (final (size, fontSize) in [
+      (PersonalizationCheckboxWithLabelSize.md, 16.0),
+      (PersonalizationCheckboxWithLabelSize.sm, 14.0),
+    ]) {
+      for (final scale in [0.85, 1.0, 1.3, 2.0]) {
+        testWidgets('one line, ${size.name}, scale $scale', (tester) async {
+          await tester.pumpWidget(
+            scaled(
+              scale,
+              PersonalizationCheckboxWithLabel(
+                label: 'I want news',
+                size: size,
+                onChanged: (_) {},
+              ),
+            ),
+          );
+          final box = tester.getRect(_box);
+          final text = tester.getRect(find.text('I want news'));
+          final line = TextScaler.linear(scale).scale(fontSize) * 20 / fontSize;
+          expect(text.height, closeTo(line, 0.01));
+          expect(box.center.dy, closeTo(text.center.dy, 0.01));
+          expect(box.size, const Size(20, 20));
+          if (scale == 1.0) expect(box.top, text.top);
+        });
+      }
+    }
+
+    testWidgets('a long label at 1.3: the box on the middle of its first line, '
+        'the lines under it', (tester) async {
+      const label =
+          'I agree to the processing of personal data and accept the terms';
+      await tester.pumpWidget(
+        scaled(
+          1.3,
+          const SizedBox(
+            width: 200,
+            child: PersonalizationCheckboxWithLabel(label: label),
+          ),
+        ),
+      );
+      final box = tester.getRect(_box);
+      final text = tester.getRect(find.text(label));
+      expect(text.height, greaterThan(26 * 2));
+      expect(box.center.dy, closeTo(text.top + 26 / 2, 0.01));
+    });
+  });
 }
