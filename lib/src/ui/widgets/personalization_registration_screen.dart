@@ -50,7 +50,10 @@ import 'personalization_showings.dart';
 /// «Назад» заголовка на шаге кода, системная кнопка «назад» Android и жест «назад»
 /// возвращают к анкете (введённое остаётся); на шаге успеха «назад» — то же, что
 /// [continueText]. На iOS жест «назад» края экрана на этих шагах не работает
-/// ([PopScope]): назад — кнопкой заголовка.
+/// ([PopScope]): назад — кнопкой заголовка. «Назад» экран перехватывает, только пока он
+/// показан — признак тот же, что у показов для попапов: скрытая вкладка `IndexedStack`
+/// или страница под другой «назад» не забирают. Фокус в поле кода и клавиатура — тоже
+/// только на показанном экране.
 ///
 /// Без [source] анкета есть, а кнопка недоступна; в лог — предупреждение, один раз. Кит
 /// ничего не хранит и сам в REES46 не ходит: сохранить покупателя (`sdk.profile.set`) —
@@ -282,6 +285,9 @@ class _PersonalizationRegistrationScreenState
     screenName: widget.screenName,
   );
 
+  @override
+  void showingChanged() => setState(() {});
+
   Future<void> _signUp() async {
     final source = widget.source;
     if (source == null || _sending || !_consent) return;
@@ -358,8 +364,11 @@ class _PersonalizationRegistrationScreenState
     final step = _step == _Step.code && (source == null || form == null)
         ? _Step.form
         : _step;
+    final active = showing;
     return PopScope<Object?>(
+      // Не показан — «назад» не его: скрытая вкладка или страница под другой.
       canPop:
+          !active ||
           step == _Step.form ||
           (step == _Step.success && widget.onRegistered == null),
       onPopInvokedWithResult: (didPop, _) {
@@ -375,7 +384,7 @@ class _PersonalizationRegistrationScreenState
       },
       child: switch (step) {
         _Step.form => _formStep(context),
-        _Step.code => _codeStep(context, source!, form!),
+        _Step.code => _codeStep(context, source!, form!, active: active),
         _Step.success => _successStep(context),
       },
     );
@@ -503,8 +512,9 @@ class _PersonalizationRegistrationScreenState
   Widget _codeStep(
     BuildContext context,
     PersonalizationAuthSource source,
-    PersonalizationRegistrationForm form,
-  ) {
+    PersonalizationRegistrationForm form, {
+    required bool active,
+  }) {
     final note = widget.noteText;
     return authScreen(
       context,
@@ -528,6 +538,7 @@ class _PersonalizationRegistrationScreenState
             codeLabel: widget.codeLabel,
           ),
           onVerified: () => setState(() => _step = _Step.success),
+          active: active,
           onError: widget.onError,
           iconBuilder: widget.iconBuilder,
         ),

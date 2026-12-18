@@ -7,6 +7,7 @@ import 'kit_host.dart';
 import 'showings_support.dart';
 
 void main() {
+  final clock = useTestAuthClock();
   var shops = 0;
 
   /// A handle of a shop of its own per test, with no native side: popups v3 live per
@@ -500,6 +501,243 @@ void main() {
       expect(signedIn, isEmpty);
       expect(tester.takeException(), isNull);
     });
+  });
+
+  group('only while shown', () {
+    /// The login screen as a hidden or shown tab of an IndexedStack with no
+    /// navigator of its own, as a host's tabs may be; [shown] switches.
+    Future<Future<void> Function(bool shown)> inTabs(
+      WidgetTester tester,
+      Widget screen,
+    ) async {
+      var index = 0;
+      late StateSetter set;
+      await tester.pumpWidget(
+        authHost(
+          StatefulBuilder(
+            builder: (context, setState) {
+              set = setState;
+              return IndexedStack(
+                index: index,
+                children: [
+                  screen,
+                  const Center(child: Text('another tab')),
+                ],
+              );
+            },
+          ),
+        ),
+      );
+      return (shown) async {
+        set(() => index = shown ? 0 : 1);
+        await tester.pump();
+        await tester.pump();
+      };
+    }
+
+    /// The code field's input, on a hidden tab too (a finder skips those).
+    EditableText codeEditable(WidgetTester tester) =>
+        tester.widget<EditableText>(
+          find.descendant(
+            of: find.byType(PersonalizationCodeField, skipOffstage: false),
+            matching: find.byType(EditableText, skipOffstage: false),
+          ),
+        );
+
+    testWidgets(
+      'the system\'s back on the code step is the screen\'s only '
+      'while it is shown: on a hidden tab of an IndexedStack it is not taken',
+      (tester) async {
+        final show = await inTabs(tester, login());
+        await toCode(tester);
+        await show(false);
+        // Not taken: the app would leave, as on any other tab.
+        expect(await tester.binding.handlePopRoute(), isFalse);
+        await tester.pump();
+        expect(
+          find.byType(PersonalizationCodeField, skipOffstage: false),
+          findsOneWidget,
+        );
+
+        await show(true);
+        expect(await tester.binding.handlePopRoute(), isTrue);
+        await tester.pump();
+        expect(find.byType(PersonalizationCodeField), findsNothing);
+        // On the phone step back is not the screen's anyway.
+        expect(await tester.binding.handlePopRoute(), isFalse);
+      },
+    );
+
+    testWidgets('a return to the tab of an IndexedStack is a showing: the '
+        'screen reports "login" again', (tester) async {
+      final sdk = newSdk();
+      final engine = PopupsV3.of(sdk).engine;
+      final show = await inTabs(tester, login(sdk: sdk));
+      await tester.pump();
+      expect(engine.screen, 'login');
+      engine.screenOpened('elsewhere');
+      await show(false);
+      expect(engine.screen, 'elsewhere');
+      await show(true);
+      expect(engine.screen, 'login');
+    });
+
+    testWidgets(
+      'a code sent while a page is over the screen: the code step '
+      'comes, but the focus and the keyboard wait for the screen to be shown',
+      (tester) async {
+        final navigator = GlobalKey<NavigatorState>();
+        await tester.pumpWidget(authHost(login(), navigator: navigator));
+        await tester.enterText(inputOf('Phone'), '+7 999');
+        await tester.tap(find.text('Get code'));
+        await tester.pump();
+        final over = FocusNode();
+        addTearDown(over.dispose);
+        navigator.currentState!.push(
+          MaterialPageRoute<void>(
+            builder: (_) =>
+                Scaffold(body: TextField(focusNode: over, autofocus: true)),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(over.hasFocus, isTrue);
+
+        auth.answerSend(PersonalizationAuthResult.ok);
+        await tester.pump();
+        await tester.pump();
+        expect(
+          find.byType(PersonalizationCodeField, skipOffstage: false),
+          findsOneWidget,
+        );
+        // The page over it keeps the focus.
+        expect(over.hasFocus, isTrue);
+        expect(
+          tester
+              .widget<EditableText>(
+                find.descendant(
+                  of: find.byType(
+                    PersonalizationCodeField,
+                    skipOffstage: false,
+                  ),
+                  matching: find.byType(EditableText, skipOffstage: false),
+                ),
+              )
+              .focusNode
+              .hasFocus,
+          isFalse,
+        );
+
+        navigator.currentState!.pop();
+        await tester.pumpAndSettle();
+        expect(codeEditable(tester).focusNode.hasFocus, isTrue);
+        expect(tester.testTextInput.isVisible, isTrue);
+      },
+    );
+
+    testWidgets('a code sent while the tab is hidden: the focus comes when the '
+        'tab is shown', (tester) async {
+      final show = await inTabs(tester, login());
+      await tester.enterText(inputOf('Phone'), '+7 999');
+      await tester.tap(find.text('Get code'));
+      await tester.pump();
+      await show(false);
+      auth.answerSend(PersonalizationAuthResult.ok);
+      await tester.pump();
+      await tester.pump();
+      expect(codeEditable(tester).focusNode.hasFocus, isFalse);
+      await show(true);
+      expect(codeEditable(tester).focusNode.hasFocus, isTrue);
+    });
+
+    testWidgets('shown at once, the code step takes the focus itself', (
+      tester,
+    ) async {
+      await tester.pumpWidget(authHost(login()));
+      await toCode(tester);
+      expect(codeEditable(tester).focusNode.hasFocus, isTrue);
+    });
+  });
+
+  testWidgets('"Create an account" does nothing while the code is being sent', (
+    tester,
+  ) async {
+    var registers = 0;
+    await tester.pumpWidget(authHost(login(onRegister: () => registers++)));
+    await tester.enterText(inputOf('Phone'), '+7 999');
+    await tester.tap(find.text('Get code'));
+    await tester.pump();
+    await tester.tap(find.text('Create an account'));
+    await tester.pump();
+    expect(registers, 0);
+    auth.answerSend(const PersonalizationAuthResult.error('No'));
+    await tester.pump();
+    await toastGone(tester);
+    await tester.tap(find.text('Create an account'));
+    expect(registers, 1);
+  });
+
+  group('the resend timer goes by the clock', () {
+    testWidgets('time that passed with no timer (a phone asleep, an app '
+        'frozen in the background) counts: the next tick shows the link', (
+      tester,
+    ) async {
+      await tester.pumpWidget(authHost(login()));
+      await toCode(tester);
+      await tester.pump(const Duration(seconds: 5));
+      expect(find.text('Resend code in 25 s'), findsOneWidget);
+      clock.ahead += const Duration(minutes: 1);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.textContaining('Resend code in'), findsNothing);
+      expect(find.text('Send the code again'), findsOneWidget);
+    });
+
+    testWidgets('the app back on the screen counts the time at once, with no '
+        'tick', (tester) async {
+      await tester.pumpWidget(authHost(login()));
+      await toCode(tester);
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.text('Resend code in 28 s'), findsOneWidget);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      clock.ahead += const Duration(seconds: 20);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(find.text('Resend code in 8 s'), findsOneWidget);
+    });
+
+    testWidgets(
+      'under a page it does not tick; shown again, it counts the time '
+      'under the page at once',
+      (tester) async {
+        final navigator = GlobalKey<NavigatorState>();
+        await tester.pumpWidget(authHost(login(), navigator: navigator));
+        await toCode(tester);
+        navigator.currentState!.push(
+          MaterialPageRoute<void>(builder: (_) => const Scaffold()),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Resend code in 30 s', skipOffstage: false),
+          findsOneWidget,
+        );
+        await tester.pump(const Duration(seconds: 10));
+        // No tick while hidden: the step is not rebuilt.
+        expect(
+          find.text('Resend code in 30 s', skipOffstage: false),
+          findsOneWidget,
+        );
+        navigator.currentState!.pop();
+        await tester.pump();
+        // 10 s under the page and the page's own way in: 20 s left at once.
+        expect(find.text('Resend code in 20 s'), findsOneWidget);
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(seconds: 20));
+        expect(find.text('Send the code again'), findsOneWidget);
+      },
+    );
   });
 
   testWidgets('no source: the field is there, "Get code" is off, one warning, '

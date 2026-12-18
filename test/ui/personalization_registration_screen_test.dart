@@ -6,6 +6,7 @@ import 'auth_support.dart';
 import 'kit_host.dart';
 
 void main() {
+  useTestAuthClock();
   var shops = 0;
 
   /// A handle of a shop of its own per test, with no native side. Nothing goes to a
@@ -326,6 +327,53 @@ void main() {
     await tester.pump();
     await tester.binding.handlePopRoute();
     await tester.pump();
+    expect(registered, hasLength(1));
+  });
+
+  /// Fills the form, signs up, types a code and answers ok: the success.
+  Future<void> toSuccess(WidgetTester tester) async {
+    await toCode(tester);
+    await tester.enterText(codeInput, '123456');
+    await tester.pump();
+    auth.answerCheck(PersonalizationAuthResult.ok);
+    await tester.pump();
+    expect(find.text('You are registered'), findsOneWidget);
+  }
+
+  testWidgets('on a hidden tab of an IndexedStack the success takes no back: '
+      'no onRegistered, the app would leave; shown again, back is Continue', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var index = 0;
+    late StateSetter set;
+    await tester.pumpWidget(
+      authHost(
+        StatefulBuilder(
+          builder: (context, setState) {
+            set = setState;
+            return IndexedStack(
+              index: index,
+              children: [registration(), const Text('another tab')],
+            );
+          },
+        ),
+      ),
+    );
+    await toSuccess(tester);
+    set(() => index = 1);
+    await tester.pump();
+    await tester.pump();
+    expect(await tester.binding.handlePopRoute(), isFalse);
+    expect(await tester.binding.handlePopRoute(), isFalse);
+    expect(registered, isEmpty);
+
+    set(() => index = 0);
+    await tester.pump();
+    await tester.pump();
+    expect(await tester.binding.handlePopRoute(), isTrue);
     expect(registered, hasLength(1));
   });
 

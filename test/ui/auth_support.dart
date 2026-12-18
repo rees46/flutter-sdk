@@ -6,6 +6,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rees46_sdk/rees46_sdk.dart';
+import 'package:rees46_sdk/src/ui/widgets/personalization_auth_steps.dart'
+    show AuthCodeStep;
 
 typedef AuthSend = ({String phone, PersonalizationAuthPurpose purpose});
 typedef AuthCheck = ({
@@ -49,6 +51,25 @@ class FakeAuth {
       _checkAnswers.last.complete(result);
 
   void failCheck(Object error) => _checkAnswers.last.completeError(error);
+}
+
+/// The clock of the code step in a test: the test's own, moved by `tester.pump`, and
+/// [ahead] of it by what passed with no timer running — a phone asleep, an app in the
+/// background.
+class AuthClock {
+  Duration ahead = Duration.zero;
+}
+
+/// Puts the code step on the test's clock for every test of the file.
+AuthClock useTestAuthClock() {
+  final clock = AuthClock();
+  setUp(() {
+    clock.ahead = Duration.zero;
+    AuthCodeStep.clock = () =>
+        TestWidgetsFlutterBinding.instance.clock.now().add(clock.ahead);
+  });
+  tearDown(() => AuthCodeStep.clock = DateTime.now);
+  return clock;
 }
 
 /// [screen] as the body of a page of an app.

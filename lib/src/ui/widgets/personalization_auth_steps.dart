@@ -228,11 +228,18 @@ EdgeInsets authScrollPadding(double below) =>
 
 /// Шаг «код»: иконка, «код отправлен на телефон», поле кода, «Confirm» и таймер
 /// повтора — общий у входа и регистрации. Код уже отправлен, когда шаг появляется:
-/// таймер идёт с [authResendSeconds], потом — ссылка повтора, которая снова зовёт
-/// `sendCode` и перезапускает таймер. «Confirm» доступна, когда код набран; набранный
-/// до конца код уходит сразу. Пока идёт проверка, кнопка с загрузчиком, поле ввода не
-/// принимает. `wrongCode` — ошибка поля; `error` — тост с сообщением, `onError` и
-/// очистка поля; `ok` — [onVerified]. Ответ после ухода с шага не показывается.
+/// таймер идёт с [authResendSeconds] по часам ([clock]: время в фоне и во сне тоже идёт
+/// в счёт), потом — ссылка повтора, которая снова зовёт `sendCode` и перезапускает
+/// таймер. «Confirm» доступна, когда код набран; набранный до конца код уходит сразу.
+/// Пока идёт проверка, кнопка с загрузчиком, поле ввода не принимает. `wrongCode` —
+/// ошибка поля; `error` — тост с сообщением, `onError` и очистка поля; `ok` —
+/// [onVerified]. Ответ после ухода с шага не показывается.
+///
+/// [active] — экран показан (`PersonalizationShowings.showing`). Фокус в поле кода (и
+/// клавиатура) ставится, когда шаг впервые показан: ответ `sendCode`, пришедший, пока
+/// экран накрыт, клавиатуру поверх чужого экрана не поднимет. Таймер идёт, только пока
+/// шаг показан; при показе и при возврате приложения на экран остаток пересчитывается
+/// сразу.
 class AuthCodeStep extends StatefulWidget {
   const AuthCodeStep({
     super.key,
@@ -243,6 +250,7 @@ class AuthCodeStep extends StatefulWidget {
     required this.source,
     required this.texts,
     required this.onVerified,
+    required this.active,
     this.form,
     this.onError,
     this.iconBuilder,
@@ -259,6 +267,7 @@ class AuthCodeStep extends StatefulWidget {
   final PersonalizationRegistrationForm? form;
   final AuthCodeTexts texts;
   final VoidCallback onVerified;
+  final bool active;
   final ValueChanged<Object>? onError;
   final AuthIconBuilder? iconBuilder;
 
@@ -268,62 +277,147 @@ class AuthCodeStep extends StatefulWidget {
   /// Высота строки повтора.
   static const double resendHeight = 28;
 
+  /// Часы таймера повтора: настенное время, как у таймеров других платформ. Тесты
+  /// подменяют.
+  @visibleForTesting
+  static DateTime Function() clock = DateTime.now;
+
   @override
   State<AuthCodeStep> createState() => _AuthCodeStepState();
 }
 
-class _AuthCodeStepState extends State<AuthCodeStep> {
+class _AuthCodeStepState extends State<AuthCodeStep>
+    with WidgetsBindingObserver {
+  static const Duration _resendIn = Duration(seconds: authResendSeconds);
+
   final PersonalizationCodeFieldController _code =
       PersonalizationCodeFieldController();
+  final FocusNode _focus = FocusNode(debugLabel: 'AuthCodeStep');
+
+  /// Когда можно отправить код снова.
+  late DateTime _deadline;
   Timer? _timer;
-  int _left = 0;
+  int _left = authResendSeconds;
   bool _checking = false;
   bool _resending = false;
   bool _verified = false;
+
+  /// Фокус ещё не ставили: поставим, как только шаг показан.
+  bool _wantsFocus = true;
+  bool _focusPending = false;
 
   @override
   void initState() {
     super.initState();
     _code.addListener(_codeChanged);
+    WidgetsBinding.instance.addObserver(this);
     _startTimer();
+    _focusWhenShown();
+  }
+
+  @override
+  void didUpdateWidget(AuthCodeStep oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.active != widget.active) {
+      if (widget.active) {
+        // Снова показан: остаток — по часам, сразу.
+        _tick(rebuild: false);
+        _focusWhenShown();
+      } else {
+        _stopTimer();
+      }
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Приложение вернулось на экран: пока его не было, время шло.
+    if (state == AppLifecycleState.resumed && mounted) _tick();
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    _stopTimer();
     _code
       ..removeListener(_codeChanged)
       ..dispose();
+    _focus.dispose();
     super.dispose();
   }
 
   void _codeChanged() => setState(() {});
 
-  void _startTimer() {
-    _timer?.cancel();
-    _left = authResendSeconds;
-    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (!mounted) {
-        timer.cancel();
-        return;
-      }
-      setState(() {
-        _left--;
-        if (_left <= 0) {
-          _left = 0;
-          timer.cancel();
-          _timer = null;
-        }
-      });
+  void _focusWhenShown() {
+    if (!_wantsFocus || _focusPending || !widget.active) return;
+    _focusPending = true;
+    // После кадра: поле уже в дереве фокуса.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _focusPending = false;
+      if (!mounted || !_wantsFocus || !widget.active) return;
+      _wantsFocus = false;
+      _focus.requestFocus();
     });
+  }
+
+  /// Таймер с начала: [authResendSeconds] от этой минуты.
+  void _startTimer() {
+    final now = AuthCodeStep.clock();
+    _deadline = now.add(_resendIn);
+    _left = authResendSeconds;
+    _schedule(now);
+  }
+
+  void _stopTimer() {
+    _timer?.cancel();
+    _timer = null;
+  }
+
+  /// Остаток по часам; таймер — до следующей смены числа, пока шаг показан.
+  void _tick({bool rebuild = true}) {
+    final now = AuthCodeStep.clock();
+    var left = _deadline.difference(now);
+    if (left > _resendIn) {
+      // Часы перевели назад: не ждать дольше, чем положено.
+      _deadline = now.add(_resendIn);
+      left = _resendIn;
+    }
+    final seconds = left <= Duration.zero
+        ? 0
+        : (left.inMicroseconds + Duration.microsecondsPerSecond - 1) ~/
+              Duration.microsecondsPerSecond;
+    if (seconds != _left) {
+      if (rebuild) {
+        setState(() => _left = seconds);
+      } else {
+        _left = seconds;
+      }
+    }
+    _schedule(now);
+  }
+
+  void _schedule(DateTime now) {
+    _stopTimer();
+    if (_left <= 0 || !widget.active) return;
+    // Число сменится, когда до срока останется на секунду меньше, чем показано.
+    _timer = Timer(
+      _deadline.difference(now) - Duration(seconds: _left - 1),
+      () {
+        _timer = null;
+        if (mounted) _tick();
+      },
+    );
   }
 
   bool get _complete =>
       _code.code.length == PersonalizationCodeField.defaultLength;
 
+  /// Поле принимает ввод: код не проверяется и ещё не принят.
+  bool get _accepting => !_checking && !_verified;
+
   Future<void> _check() async {
     final code = _code.code;
-    if (_checking || _verified || !_complete) return;
+    if (!_accepting || !_complete) return;
     setState(() => _checking = true);
     final (result, error) = await authAsk(
       () => widget.source.checkCode(
@@ -426,8 +520,8 @@ class _AuthCodeStepState extends State<AuthCodeStep> {
         ),
         PersonalizationCodeField(
           controller: _code,
-          enabled: !_checking && !_verified,
-          autofocus: true,
+          focusNode: _focus,
+          enabled: _accepting,
           onComplete: (_) => _check(),
           errorText: texts.wrongCodeText,
           semanticsLabel: texts.codeLabel,
@@ -444,7 +538,7 @@ class _AuthCodeStepState extends State<AuthCodeStep> {
         authButton(
           label: texts.confirmText,
           busy: _checking,
-          onPressed: _complete && !_verified ? _check : null,
+          onPressed: _complete && _accepting ? _check : null,
           iconBuilder: widget.iconBuilder,
         ),
         // Строка повтора в 28 по макету — и с таймером, и со ссылкой, и с загрузчиком:

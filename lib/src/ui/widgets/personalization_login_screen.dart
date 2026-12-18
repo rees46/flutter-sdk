@@ -27,8 +27,8 @@ import 'personalization_showings.dart';
 /// [registerText] — только с [onRegister]. Телефон проверяет [validatePhone] хоста
 /// (текст ошибки или `null`); без неё пустой телефон — Danger [emptyPhoneText]. Ошибка
 /// уходит, когда телефон правят. Затем `source.sendCode(phone, login)`; пока он идёт,
-/// кнопка с загрузчиком; `ok` — шаг «код», ошибка — тост сверху с сообщением хоста (или
-/// [errorText]) и [onError].
+/// кнопка с загрузчиком, а ссылка [registerText] не работает; `ok` — шаг «код», ошибка —
+/// тост сверху с сообщением хоста (или [errorText]) и [onError].
 ///
 /// Шаг «код»: [codeSentText] с телефоном, как его показывает [formatPhone] (по
 /// умолчанию — как введён), поле кода из 6 цифр, кнопка [confirmText] и таймер
@@ -36,12 +36,17 @@ import 'personalization_showings.dart';
 /// `sendCode` и перезапускает таймер. Код уходит в `source.checkCode(phone, code, login,
 /// null)` по кнопке или сразу, как набран; пока идёт проверка, кнопка с загрузчиком, а
 /// поле ввода не принимает. `wrongCode` — ошибка поля [wrongCodeText]; `error` — тост,
-/// [onError] и пустое поле; `ok` — [onSignedIn] с телефоном. Своего экрана успеха у
-/// входа нет: что дальше, решает хост.
+/// [onError] и пустое поле; `ok` — [onSignedIn] с телефоном, один раз: поле и кнопка
+/// после этого выключены. Своего экрана успеха у входа нет: что дальше, решает хост.
 ///
 /// «Назад» заголовка на шаге кода, системная кнопка «назад» Android и жест «назад»
 /// возвращают к телефону, а не закрывают экран. На iOS жест «назад» края экрана, пока
-/// открыт шаг кода, не работает ([PopScope]): назад — кнопкой заголовка.
+/// открыт шаг кода, не работает ([PopScope]): назад — кнопкой заголовка. «Назад»
+/// экран перехватывает, только пока он показан — признак тот же, что у показов для
+/// попапов ниже: скрытая вкладка `IndexedStack` или страница под другой «назад» не
+/// забирают. Фокус в поле кода и клавиатура — тоже только на показанном экране: код,
+/// отправленный, пока экран накрыт, клавиатуру поверх чужого экрана не поднимет, фокус
+/// встанет при следующем показе.
 ///
 /// Без [source] поле есть, а кнопка [getCodeText] недоступна; в лог — предупреждение,
 /// один раз. Кит ничего не хранит о входе и сам в REES46 не ходит: сохранить
@@ -51,7 +56,8 @@ import 'personalization_showings.dart';
 ///
 /// Попапы v3: при каждом показе экран сам сообщает `sdk.popups.screenOpened(screenName)`
 /// ([defaultScreenName] — `login`); `null` — не сообщать. Показ — как у остальных
-/// экранов кабинета: первый и после возврата со страницы, открытой поверх. Инстанс SDK
+/// экранов кабинета: первый, после возврата со страницы, открытой поверх, и после
+/// возврата на вкладку `IndexedStack`. Инстанс SDK
 /// нужен только для этого: [sdk] явно, иначе [shopId] или единственный
 /// зарегистрированный (`REES46.getInstance`). Без инстанса экран работает и ничего не
 /// сообщает.
@@ -231,6 +237,9 @@ class _PersonalizationLoginScreenState extends State<PersonalizationLoginScreen>
     screenName: widget.screenName,
   );
 
+  @override
+  void showingChanged() => setState(() {});
+
   Future<void> _getCode() async {
     final source = widget.source;
     if (source == null || _sending) return;
@@ -279,14 +288,16 @@ class _PersonalizationLoginScreenState extends State<PersonalizationLoginScreen>
     // Источник забрали посреди шага кода — проверить код нечем: шаг телефона.
     final source = widget.source;
     final sentTo = source == null ? null : _sentTo;
+    final active = showing;
     return PopScope<Object?>(
-      canPop: sentTo == null,
+      // Не показан — «назад» не его: скрытая вкладка или страница под другой.
+      canPop: !active || sentTo == null,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && _sentTo != null) _backToPhone();
       },
       child: sentTo == null || source == null
           ? _phoneStep(context)
-          : _codeStep(context, source, sentTo),
+          : _codeStep(context, source, sentTo, active: active),
     );
   }
 
@@ -337,7 +348,8 @@ class _PersonalizationLoginScreenState extends State<PersonalizationLoginScreen>
           Center(
             child: PersonalizationLink(
               label: widget.registerText,
-              onTap: onRegister,
+              // Пока код отправляется, экран не уводят: ответ пришёл бы на чужой.
+              onTap: _sending ? null : onRegister,
             ),
           ),
         ],
@@ -352,8 +364,9 @@ class _PersonalizationLoginScreenState extends State<PersonalizationLoginScreen>
   Widget _codeStep(
     BuildContext context,
     PersonalizationAuthSource source,
-    String phone,
-  ) {
+    String phone, {
+    required bool active,
+  }) {
     final note = widget.noteText;
     return authScreen(
       context,
@@ -376,6 +389,7 @@ class _PersonalizationLoginScreenState extends State<PersonalizationLoginScreen>
             codeLabel: widget.codeLabel,
           ),
           onVerified: () => widget.onSignedIn?.call(phone),
+          active: active,
           onError: widget.onError,
           iconBuilder: widget.iconBuilder,
         ),
