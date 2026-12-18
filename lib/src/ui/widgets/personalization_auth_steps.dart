@@ -58,7 +58,8 @@ abstract final class AuthDefaults {
   static const String resendText = 'Send the code again';
   static const String wrongCodeText = PersonalizationCodeField.defaultErrorText;
   static const String errorText = 'Something went wrong. Try again.';
-  static const String codeLabel = 'SMS code';
+  static const String codeLabel =
+      PersonalizationCodeField.defaultSemanticsLabel;
 
   static String codeSentText(String phone) =>
       'We sent an SMS with a confirmation code to $phone';
@@ -264,6 +265,9 @@ class AuthCodeStep extends StatefulWidget {
   /// Иконка шага.
   static const double iconSize = 80;
 
+  /// Высота строки повтора.
+  static const double resendHeight = 28;
+
   @override
   State<AuthCodeStep> createState() => _AuthCodeStepState();
 }
@@ -394,11 +398,9 @@ class _AuthCodeStepState extends State<AuthCodeStep> {
     } else if (_resending) {
       resend = const PersonalizationLoader(size: 24);
     } else {
-      resend = Center(
-        child: PersonalizationLink(
-          label: texts.resendText,
-          onTap: _checking || _verified ? null : _resend,
-        ),
+      resend = PersonalizationLink(
+        label: texts.resendText,
+        onTap: _checking || _verified ? null : _resend,
       );
     }
     return Column(
@@ -431,7 +433,12 @@ class _AuthCodeStepState extends State<AuthCodeStep> {
           semanticsLabel: texts.codeLabel,
           // Под ячейками — ошибка, кнопка и таймер: клавиатура их не закрывает.
           scrollPadding: authScrollPadding(
-            PersonalizationCodeField.messageGap + 28 + 16 + 48 + 16 + 28,
+            PersonalizationCodeField.messageGap +
+                28 +
+                16 +
+                48 +
+                16 +
+                AuthCodeStep.resendHeight,
           ),
         ),
         authButton(
@@ -440,7 +447,14 @@ class _AuthCodeStepState extends State<AuthCodeStep> {
           onPressed: _complete && !_verified ? _check : null,
           iconBuilder: widget.iconBuilder,
         ),
-        resend,
+        // Строка повтора в 28 по макету — и с таймером, и со ссылкой, и с загрузчиком:
+        // ничего под ней не прыгает, когда одно сменяет другое.
+        ConstrainedBox(
+          constraints: const BoxConstraints(
+            minHeight: AuthCodeStep.resendHeight,
+          ),
+          child: Center(child: resend),
+        ),
       ],
     );
   }

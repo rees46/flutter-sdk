@@ -224,7 +224,10 @@ void main() {
       find.byType(PersonalizationState),
     );
     expect(state.icon, PersonalizationIcons.checkRosette);
-    expect(state.view, PersonalizationStateView.success);
+    // check-rosette 80 in Brand/Primary, as on the code step.
+    final icon = kitIconOf(tester, PersonalizationIcons.checkRosette);
+    expect(icon.size, 80);
+    expect(icon.color, PersonalizationColors.light.brandPrimary);
     expect(state.title, 'You are registered');
     expect(registered, isEmpty);
     // The success has no page title, as in the mock-up.

@@ -151,9 +151,16 @@ void main() {
         findsOneWidget,
       );
       expect(kitIconOf(tester, PersonalizationIcons.checkRosette).size, 80);
+      expect(
+        kitIconOf(tester, PersonalizationIcons.checkRosette).color,
+        PersonalizationColors.light.brandPrimary,
+      );
       // Still "Log in", with back now.
       expect(find.text('Log in'), findsOneWidget);
       expect(find.bySemanticsLabel('Back'), findsOneWidget);
+      // The code field is "Confirmation code" to the reader, as on the other
+      // platforms.
+      expect(find.bySemanticsLabel('Confirmation code'), findsOneWidget);
     });
 
     testWidgets('a send answered with an error: its message in a toast at the '
@@ -194,6 +201,97 @@ void main() {
   });
 
   group('the code step', () {
+    testWidgets('the mock-up\'s layout: check-rosette 80 in Brand 16 under the '
+        'title, the text 16 under it in the width less 16 a side, the cells '
+        '16 under it in the middle, "Confirm" 48 high 16 under the cells or '
+        '"Wrong code", the resend line 28 high 16 under the button', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(400, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      const colors = PersonalizationColors.light;
+      await tester.pumpWidget(authHost(login()));
+      await toCode(tester);
+
+      final title = tester.getRect(find.byType(PersonalizationPageTitle));
+      final iconFinder = kitIconFinder(PersonalizationIcons.checkRosette);
+      final icon = tester.getRect(iconFinder);
+      expect(
+        kitIconOf(tester, PersonalizationIcons.checkRosette).color,
+        colors.brandPrimary,
+      );
+      expect(icon.size, const Size(80, 80));
+      expect(icon.top - title.bottom, 16);
+      expect(icon.center.dx, 200);
+
+      final sent = tester.getRect(
+        find.text('We sent an SMS with a confirmation code to +7 999'),
+      );
+      expect(sent.top - icon.bottom, 16);
+      expect(sent.left, 16);
+      expect(sent.right, 400 - 16);
+      expect(
+        tester
+            .widget<Text>(
+              find.text('We sent an SMS with a confirmation code to +7 999'),
+            )
+            .textAlign,
+        TextAlign.center,
+      );
+
+      Rect cells() {
+        final boxes = [
+          for (final element
+              in find
+                  .descendant(
+                    of: find.byType(PersonalizationCodeField),
+                    matching: find.byType(DecoratedBox),
+                  )
+                  .evaluate())
+            (element.renderObject! as RenderBox).localToGlobal(Offset.zero) &
+                (element.renderObject! as RenderBox).size,
+        ];
+        return boxes.reduce((a, b) => a.expandToInclude(b));
+      }
+
+      expect(cells().top - sent.bottom, 16);
+      expect(cells().center.dx, 200);
+
+      Rect confirm() => tester.getRect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is PersonalizationButton && widget.label == 'Confirm',
+        ),
+      );
+      expect(confirm().top - cells().bottom, 16);
+      expect(confirm().height, 48);
+      expect(confirm().left, 16);
+      expect(confirm().right, 400 - 16);
+
+      final timer = tester.getRect(find.text('Resend code in 30 s'));
+      expect(timer.top - confirm().bottom, 16);
+      expect(timer.height, 28);
+      expect(timer.center.dx, 200);
+
+      // The link is a line of 28 as the timer: nothing under it moves.
+      await tester.pump(const Duration(seconds: 30));
+      final link = tester.getRect(find.text('Send the code again'));
+      expect(link.center.dy - confirm().bottom, 16 + 14);
+      expect(link.center.dx, 200);
+
+      // "Wrong code" 16 under the cells, 28 high; "Confirm" 16 under it.
+      await tester.enterText(codeInput, '000000');
+      await tester.pump();
+      auth.answerCheck(PersonalizationAuthResult.wrongCode);
+      await tester.pump();
+      final wrong = tester.getRect(find.text('Wrong code'));
+      expect(wrong.top - cells().bottom, 16);
+      expect(wrong.height, 28);
+      expect(wrong.center.dx, 200);
+      expect(confirm().top - wrong.bottom, 16);
+    });
+
     testWidgets('"Resend code in 30 s" counting down, then "Send the code '
         'again": it sends again and starts over from 30', (tester) async {
       await tester.pumpWidget(authHost(login()));

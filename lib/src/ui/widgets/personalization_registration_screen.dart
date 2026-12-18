@@ -9,6 +9,7 @@ import '../components/personalization_input_field.dart';
 import '../components/personalization_state.dart';
 import '../personalization_icons.dart';
 import '../personalization_spacing.dart';
+import '../personalization_theme.dart';
 import 'personalization_auth.dart';
 import 'personalization_auth_steps.dart';
 import 'personalization_order.dart' show OrderScreenReporter;
@@ -41,9 +42,10 @@ import 'personalization_showings.dart';
 /// кодом и может завести покупателя сразу. `wrongCode` — ошибка поля; `error` — тост,
 /// [onError] и пустое поле; `ok` — шаг «успех».
 ///
-/// Успех — по центру экрана, без заголовка, как в макете: иконка `check-rosette`
-/// (Semantic/Success), [successText] и кнопка [continueText] — она отдаёт анкету в
-/// [onRegistered]. Без [onRegistered] кнопки нет.
+/// Успех — по центру экрана, без заголовка, как в макете: иконка `check-rosette` 80×80
+/// (Brand/Primary, как на шаге кода), [successText] и кнопка [continueText] — она отдаёт
+/// анкету в [onRegistered]. Без [onRegistered] кнопки нет. В макете на успехе только
+/// иконка; текст и кнопка — наши: без кнопки с экрана не уйти.
 ///
 /// «Назад» заголовка на шаге кода, системная кнопка «назад» Android и жест «назад»
 /// возвращают к анкете (введённое остаётся); на шаге успеха «назад» — то же, что
@@ -537,18 +539,25 @@ class _PersonalizationRegistrationScreenState
     );
   }
 
-  Widget _successStep(BuildContext context) => authScreen(
-    context,
-    center: true,
-    children: <Widget>[
-      PersonalizationState(
-        icon: PersonalizationIcons.checkRosette,
-        view: PersonalizationStateView.success,
-        title: widget.successText,
-        actionText: widget.onRegistered == null ? null : widget.continueText,
-        onAction: _continue,
-        iconBuilder: widget.iconBuilder,
-      ),
-    ],
-  );
+  Widget _successStep(BuildContext context) {
+    final iconBuilder = widget.iconBuilder;
+    final brand = PersonalizationTheme.of(context).colors.brandPrimary;
+    return authScreen(
+      context,
+      center: true,
+      children: <Widget>[
+        PersonalizationState(
+          icon: PersonalizationIcons.checkRosette,
+          title: widget.successText,
+          actionText: widget.onRegistered == null ? null : widget.continueText,
+          onAction: _continue,
+          // Иконка — Brand/Primary, как на шаге кода, а не цвет вида состояния.
+          iconBuilder: iconBuilder == null
+              ? null
+              : (context, asset, size, _) =>
+                    iconBuilder(context, asset, size, brand),
+        ),
+      ],
+    );
+  }
 }
