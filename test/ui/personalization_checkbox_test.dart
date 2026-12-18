@@ -268,4 +268,38 @@ void main() {
     );
     semantics.dispose();
   });
+
+  testWidgets('a long label wraps in the width it has: the box at its first '
+      'line, nothing overflows; unbounded, it stays on one line', (
+    tester,
+  ) async {
+    const label =
+        'I agree to the processing of personal data and accept the terms';
+    await tester.pumpWidget(
+      _host(
+        const SizedBox(
+          width: 200,
+          child: PersonalizationCheckboxWithLabel(label: label),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    final text = tester.getRect(find.text(label));
+    expect(text.height, greaterThanOrEqualTo(60));
+    final whole = tester.getRect(find.byType(PersonalizationCheckboxWithLabel));
+    expect(whole.width, lessThanOrEqualTo(200));
+    expect(text.right, lessThanOrEqualTo(whole.right));
+    expect(tester.getRect(_box).top, text.top);
+
+    await tester.pumpWidget(
+      _host(
+        const SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: PersonalizationCheckboxWithLabel(label: label),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    expect(tester.getRect(find.text(label)).height, 20);
+  });
 }
