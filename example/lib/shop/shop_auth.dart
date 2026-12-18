@@ -144,7 +144,12 @@ class ShopCustomerStore extends ChangeNotifier {
         jsonDecode(text) as Map<String, Object?>,
       );
     } catch (error) {
-      debugPrint('Shop: the stored customer is unreadable, dropped — $error');
+      // The kind of the error only: its text may hold the record (the phone, the
+      // name, the e-mail), and debugPrint writes in a release build too.
+      debugPrint(
+        'Shop: the stored customer is unreadable, dropped — '
+        '${error.runtimeType}',
+      );
       await _forget(prefs);
       return;
     }

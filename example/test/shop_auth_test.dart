@@ -337,6 +337,36 @@ void main() {
     expect(after.customer, isNull);
   });
 
+  test('an unreadable stored customer is logged by the kind of the error '
+      'only, not by what is in it', () async {
+    for (final record in [
+      // Cut short, as when the process is killed in the middle of a write.
+      '{"phone":"+79991234567","name":"Anna","email":"anna@shop.io"',
+      // Not a customer.
+      '{"phone":79991234567,"name":"Anna","email":"anna@shop.io"}',
+    ]) {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        shopCustomerKey: record,
+      });
+      SharedPreferences.resetStatic();
+      final logs = <String>[];
+      final print = debugPrint;
+      debugPrint = (message, {wrapWidth}) => logs.add(message ?? '');
+      try {
+        await ShopCustomerStore(
+          preferences: SharedPreferences.getInstance(),
+        ).ready;
+      } finally {
+        debugPrint = print;
+      }
+      expect(logs, hasLength(1), reason: record);
+      expect(logs.single, contains('unreadable'));
+      for (final secret in ['9991234567', 'Anna', 'anna@shop.io']) {
+        expect(logs.single, isNot(contains(secret)), reason: record);
+      }
+    }
+  });
+
   test('an unreadable stored customer is dropped', () async {
     SharedPreferences.setMockInitialValues(<String, Object>{
       shopCustomerKey: '{not json',
