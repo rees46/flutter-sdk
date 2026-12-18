@@ -1,4 +1,7 @@
+import 'dart:ui' show Tristate;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rees46_sdk/src/ui/personalization_ui.dart';
 
@@ -516,6 +519,183 @@ void main() {
     await tester.tapAt(tester.getCenter(find.byType(PersonalizationCodeField)));
     await tester.pump();
     expect(tester.widget<EditableText>(_input).focusNode.hasFocus, isTrue);
+  });
+
+  testWidgets('disabled, the field is not enabled to the reader either: its '
+      'label, the digits and "not enabled"; enabled again, as before', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final controller = PersonalizationCodeFieldController(code: '123456');
+    Widget field(bool enabled) => _host(
+      PersonalizationCodeField(controller: controller, enabled: enabled),
+    );
+    await tester.pumpWidget(field(true));
+    await tester.showKeyboard(_input);
+    var data = tester
+        .getSemantics(find.bySemanticsLabel('Confirmation code'))
+        .getSemanticsData();
+    expect(data.flagsCollection.isEnabled, Tristate.isTrue);
+
+    await tester.pumpWidget(field(false));
+    expect(find.bySemanticsLabel('Confirmation code'), findsOneWidget);
+    data = tester
+        .getSemantics(find.bySemanticsLabel('Confirmation code'))
+        .getSemanticsData();
+    expect(data.flagsCollection.isEnabled, Tristate.isFalse);
+    expect(data.flagsCollection.isTextField, isTrue);
+    expect(data.value, '123456');
+    // Still one node: the cells are not read.
+    expect(find.bySemanticsLabel('1'), findsNothing);
+    // The keyboard stays.
+    expect(tester.widget<EditableText>(_input).focusNode.hasFocus, isTrue);
+
+    await tester.pumpWidget(field(true));
+    data = tester
+        .getSemantics(find.bySemanticsLabel('Confirmation code'))
+        .getSemanticsData();
+    expect(data.flagsCollection.isEnabled, Tristate.isTrue);
+    expect(data.value, '123456');
+    semantics.dispose();
+  });
+
+  testWidgets('a tap anywhere on any cell focuses the field: the system\'s '
+      'field is the whole row of cells', (tester) async {
+    for (final point in <Offset Function(Rect)>[
+      (cell) => cell.center,
+      (cell) => cell.topLeft + const Offset(1, 1),
+      (cell) => cell.bottomRight - const Offset(1, 1),
+    ]) {
+      for (final index in [0, 2, 3, 5]) {
+        await tester.pumpWidget(
+          _host(PersonalizationCodeField(key: UniqueKey())),
+        );
+        final cells = _cells(tester);
+        expect(
+          tester.getRect(
+            find.descendant(
+              of: find.byType(PersonalizationCodeField),
+              matching: find.byType(TextField),
+            ),
+          ),
+          cells.first.expandToInclude(cells.last),
+        );
+        await tester.tapAt(point(cells[index]));
+        await tester.pump();
+        expect(
+          tester.widget<EditableText>(_input).focusNode.hasFocus,
+          isTrue,
+          reason: 'cell $index',
+        );
+        // Let the tap go before the next one: not a double tap.
+        await tester.pump(const Duration(seconds: 1));
+      }
+    }
+  });
+
+  testWidgets('the host\'s focus node is the field\'s: requesting it opens the '
+      'keyboard', (tester) async {
+    final focus = FocusNode();
+    addTearDown(focus.dispose);
+    await tester.pumpWidget(_host(PersonalizationCodeField(focusNode: focus)));
+    expect(tester.widget<EditableText>(_input).focusNode, same(focus));
+    focus.requestFocus();
+    await tester.pump();
+    expect(tester.testTextInput.isVisible, isTrue);
+  });
+
+  group('the caret is always after the last digit, no selection handles', () {
+    // A tap on Android shows the handle of the caret over the text.
+    final android = TargetPlatformVariant.only(TargetPlatform.android);
+
+    Finder handles() => find.byWidgetPredicate(
+      (widget) =>
+          widget is CustomPaint &&
+          '${widget.painter.runtimeType}'.contains('Handle'),
+    );
+
+    testWidgets('a tap on the typed cells draws no handle; a tap on the first '
+        'cell leaves the caret at the end, and the next digit goes there', (
+      tester,
+    ) async {
+      final controller = PersonalizationCodeFieldController();
+      await tester.pumpWidget(
+        _host(PersonalizationCodeField(controller: controller)),
+      );
+      await tester.tapAt(_cells(tester)[3].center);
+      await tester.pump();
+      await _insert(tester, '123');
+      await tester.pump(const Duration(seconds: 1));
+
+      // Tap on the cells to bring the keyboard back, as the customer does.
+      await tester.tapAt(_cells(tester)[1].center);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(handles(), findsNothing);
+      await tester.pump(const Duration(seconds: 1));
+
+      await tester.tapAt(_cells(tester).first.centerLeft + const Offset(1, 0));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(handles(), findsNothing);
+      expect(
+        tester.widget<EditableText>(_input).controller.selection,
+        const TextSelection.collapsed(offset: 3),
+      );
+      // The keyboard puts the digit at the caret: the end.
+      await _insert(tester, '4');
+      expect(controller.code, '1234');
+      expect(_drawn(tester), '1234');
+
+      // A caret put in the middle by the keyboard goes back to the end too.
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: '1234',
+          selection: TextSelection.collapsed(offset: 1),
+        ),
+      );
+      await tester.pump();
+      expect(
+        tester.widget<EditableText>(_input).controller.selection,
+        const TextSelection.collapsed(offset: 4),
+      );
+      await tester.pump(const Duration(seconds: 1));
+    }, variant: android);
+
+    testWidgets('a long press still pastes: the code over the cells and '
+        'onComplete', (tester) async {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async => switch (call.method) {
+          'Clipboard.getData' => <String, Object?>{'text': '654321'},
+          'Clipboard.hasStrings' => <String, Object?>{'value': true},
+          _ => null,
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      final completed = <String>[];
+      final controller = PersonalizationCodeFieldController(code: '12');
+      await tester.pumpWidget(
+        _host(
+          PersonalizationCodeField(
+            controller: controller,
+            onComplete: completed.add,
+          ),
+        ),
+      );
+      await tester.longPressAt(_cells(tester)[1].center);
+      await tester.pumpAndSettle();
+      expect(handles(), findsNothing);
+      expect(find.text('Paste'), findsOneWidget);
+      await tester.tap(find.text('Paste'));
+      await tester.pumpAndSettle();
+      expect(controller.code, '654321');
+      expect(_drawn(tester), '654321');
+      expect(completed, ['654321']);
+    }, variant: android);
   });
 
   testWidgets('the digits and the cells in the dark scheme', (tester) async {

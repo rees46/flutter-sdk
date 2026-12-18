@@ -9,6 +9,7 @@ import 'package:flutter/services.dart'
         TextInputAction,
         TextInputFormatter,
         TextInputType,
+        TextRange,
         TextSelection;
 import 'package:flutter/widgets.dart';
 
@@ -87,12 +88,15 @@ final RegExp _nonDigits = RegExp(r'\D');
 /// Input Field LG (12). Цифра — 2XL 24/36 Text/Primary по центру ячейки, пустая ячейка —
 /// «_» Text/Hint, как в макете.
 ///
-/// Ввод — одно поле системы под ячейками: принимает только цифры, клавиатура цифровая,
+/// Ввод — одно поле системы под ячейками, во всю их ширину и высоту: касание любой
+/// ячейки ставит в него фокус. Принимает только цифры, клавиатура цифровая,
 /// автозаполнение кода из SMS (`AutofillHints.oneTimeCode`: подсказка над клавиатурой
 /// iOS, сервис автозаполнения Android). Вставка из буфера (долгое нажатие) и
 /// автозаполнение раскладывают код по ячейкам; лишнее отбрасывается, а вставленный
-/// поверх набранного код его заменяет. Стирание назад убирает последнюю цифру.
-/// Скринридер видит одно поле — [semanticsLabel] и набранные цифры, — а не ячейки.
+/// поверх набранного код его заменяет. Каретка всегда за последней цифрой, маркеров
+/// выделения нет: новые цифры дописываются в конец. Стирание назад убирает последнюю
+/// цифру. Скринридер видит одно поле — [semanticsLabel] и набранные цифры, — а не
+/// ячейки.
 ///
 /// [onComplete] зовётся, когда набраны все цифры: один раз на набор, и снова — после
 /// стирания и нового набора или вставки другого кода. Код, записанный хостом в
@@ -103,9 +107,9 @@ final RegExp _nonDigits = RegExp(r'\D');
 /// пустое сообщение — без строки). Ввод или стирание цифры её снимает.
 /// [PersonalizationCodeFieldController.clear] очищает поле.
 ///
-/// Недоступное поле ([enabled] `false`) ввода не принимает и рисуется Disabled, но фокус
-/// и клавиатуру не теряет: пока хост проверяет код, клавиатура не прячется, и после
-/// «неверного кода» его можно сразу набрать заново.
+/// Недоступное поле ([enabled] `false`) ввода не принимает, рисуется Disabled и для
+/// скринридера недоступно, но фокус и клавиатуру не теряет: пока хост проверяет код,
+/// клавиатура не прячется, и после «неверного кода» его можно сразу набрать заново.
 ///
 /// Поле построено на [TextField]: в предках нужны `MaterialLocalizations`, как у
 /// `PersonalizationInputField`.
@@ -113,6 +117,7 @@ class PersonalizationCodeField extends StatefulWidget {
   const PersonalizationCodeField({
     super.key,
     this.controller,
+    this.focusNode,
     this.length = defaultLength,
     this.enabled = true,
     this.autofocus = false,
@@ -125,6 +130,10 @@ class PersonalizationCodeField extends StatefulWidget {
 
   /// Код и ошибка; `null` — поле держит их само.
   final PersonalizationCodeFieldController? controller;
+
+  /// Фокус поля: по нему хост сам ставит фокус и открывает клавиатуру; `null` — поле
+  /// держит его само.
+  final FocusNode? focusNode;
 
   /// Сколько цифр в коде.
   final int length;
@@ -178,8 +187,8 @@ class PersonalizationCodeField extends StatefulWidget {
 
 class _PersonalizationCodeFieldState extends State<PersonalizationCodeField> {
   PersonalizationCodeFieldController? _ownController;
-  final TextEditingController _text = TextEditingController();
-  final FocusNode _focus = FocusNode();
+  final TextEditingController _text = _EndCaretController();
+  FocusNode? _ownFocus;
 
   /// Код, на котором последний раз звали onComplete; набор заново — снова.
   String? _completed;
@@ -187,6 +196,8 @@ class _PersonalizationCodeFieldState extends State<PersonalizationCodeField> {
   PersonalizationCodeFieldController get _controller =>
       widget.controller ??
       (_ownController ??= PersonalizationCodeFieldController());
+
+  FocusNode get _focus => widget.focusNode ?? (_ownFocus ??= FocusNode());
 
   @override
   void initState() {
@@ -204,6 +215,11 @@ class _PersonalizationCodeFieldState extends State<PersonalizationCodeField> {
       old?.removeListener(_controllerChanged);
       _controller.addListener(_controllerChanged);
     }
+    final oldFocus = oldWidget.focusNode ?? _ownFocus;
+    if (!identical(oldFocus, _focus)) {
+      oldFocus?.removeListener(_focusChanged);
+      _focus.addListener(_focusChanged);
+    }
     if (oldWidget.length != widget.length) _completed = null;
     _syncText();
   }
@@ -212,9 +228,8 @@ class _PersonalizationCodeFieldState extends State<PersonalizationCodeField> {
   void dispose() {
     _controller.removeListener(_controllerChanged);
     _ownController?.dispose();
-    _focus
-      ..removeListener(_focusChanged)
-      ..dispose();
+    _focus.removeListener(_focusChanged);
+    _ownFocus?.dispose();
     _text.dispose();
     super.dispose();
   }
@@ -392,6 +407,7 @@ class _PersonalizationCodeFieldState extends State<PersonalizationCodeField> {
 
   Widget _input(BuildContext context) {
     const transparent = Color(0x00000000);
+    final enabled = widget.enabled;
     // Ни текста, ни каретки, ни выделения поля системы не видно: их рисуют ячейки.
     return DefaultSelectionStyle(
       selectionColor: transparent,
@@ -399,29 +415,42 @@ class _PersonalizationCodeFieldState extends State<PersonalizationCodeField> {
       child: Material(
         type: MaterialType.transparency,
         child: MergeSemantics(
+          // Своё «доступно» у поля системы всегда да (его не выключить, не потеряв
+          // фокус), а при слиянии оно перекрыло бы обёртку: у недоступного поля
+          // скринридер слышит только обёртку — подпись, цифры и «недоступно».
           child: Semantics(
             label: widget.semanticsLabel,
-            enabled: widget.enabled,
-            child: TextField(
-              controller: _text,
-              focusNode: _focus,
-              autofocus: widget.autofocus,
-              keyboardType: TextInputType.number,
-              textInputAction: TextInputAction.done,
-              autofillHints: const <String>[AutofillHints.oneTimeCode],
-              inputFormatters: <TextInputFormatter>[
-                _CodeFormatter(
-                  length: widget.length,
-                  enabled: () => widget.enabled,
-                ),
-              ],
-              onChanged: _typed,
-              showCursor: false,
-              enableSuggestions: false,
-              autocorrect: false,
-              scrollPadding: widget.scrollPadding,
-              style: const TextStyle(color: transparent, fontSize: 1),
-              decoration: const InputDecoration.collapsed(hintText: null),
+            value: enabled ? null : _controller.code,
+            textField: true,
+            enabled: enabled,
+            focused: enabled ? null : _focus.hasFocus,
+            child: ExcludeSemantics(
+              excluding: !enabled,
+              child: TextField(
+                controller: _text,
+                focusNode: _focus,
+                autofocus: widget.autofocus,
+                keyboardType: TextInputType.number,
+                textInputAction: TextInputAction.done,
+                autofillHints: const <String>[AutofillHints.oneTimeCode],
+                inputFormatters: <TextInputFormatter>[
+                  _CodeFormatter(
+                    length: widget.length,
+                    enabled: () => widget.enabled,
+                  ),
+                ],
+                onChanged: _typed,
+                showCursor: false,
+                enableSuggestions: false,
+                autocorrect: false,
+                // Без маркеров выделения: каретка всё равно стоит в конце
+                // (_EndCaretController), а меню долгого нажатия со «Вставить» —
+                // системное, как у любого поля.
+                selectionControls: _noHandles,
+                scrollPadding: widget.scrollPadding,
+                style: const TextStyle(color: transparent, fontSize: 1),
+                decoration: const InputDecoration.collapsed(hintText: null),
+              ),
             ),
           ),
         ),
@@ -429,6 +458,29 @@ class _PersonalizationCodeFieldState extends State<PersonalizationCodeField> {
     );
   }
 }
+
+/// Поле системы, у которого каретка всегда за последней цифрой: касание, маркер или
+/// клавиши её не сдвинут, выделить часть кода нельзя. Вставка и автозаполнение идут
+/// через ту же каретку — в конец.
+class _EndCaretController extends TextEditingController {
+  @override
+  set value(TextEditingValue newValue) {
+    final end = newValue.text.length;
+    final composing = newValue.composing;
+    super.value = newValue.copyWith(
+      selection: TextSelection.collapsed(offset: end),
+      composing: composing.isValid && composing.end <= end
+          ? composing
+          : TextRange.empty,
+    );
+  }
+}
+
+/// Маркеров выделения нет; меню (вставка) строит `contextMenuBuilder` поля.
+class _NoHandleControls extends EmptyTextSelectionControls
+    with TextSelectionHandleControls {}
+
+final TextSelectionControls _noHandles = _NoHandleControls();
 
 /// Только цифры и не больше [length]; вставленный код целиком заменяет набранное.
 /// Недоступное поле правок не принимает.
