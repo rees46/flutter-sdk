@@ -1,0 +1,447 @@
+// Общее у экранов входа и регистрации: шаг «код», вызовы источника хоста, кнопка с
+// загрузчиком, раскладка экрана. Из пакета не экспортируется.
+
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+
+import '../components/personalization_button.dart';
+import '../components/personalization_code_field.dart';
+import '../components/personalization_link.dart';
+import '../components/personalization_loader.dart';
+import '../components/personalization_page_title.dart';
+import '../components/personalization_toast.dart';
+import '../personalization_icons.dart';
+import '../personalization_spacing.dart';
+import '../personalization_theme.dart';
+import '../personalization_typography.dart';
+import 'personalization_auth.dart';
+
+typedef AuthIconBuilder =
+    Widget Function(
+      BuildContext context,
+      String asset,
+      double size,
+      Color color,
+    );
+
+/// Тексты шага «код».
+@immutable
+class AuthCodeTexts {
+  const AuthCodeTexts({
+    required this.codeSentText,
+    required this.confirmText,
+    required this.resendText,
+    required this.resendInText,
+    required this.wrongCodeText,
+    required this.errorText,
+    required this.codeLabel,
+  });
+
+  final String Function(String phone) codeSentText;
+  final String confirmText;
+  final String resendText;
+  final String Function(int seconds) resendInText;
+  final String wrongCodeText;
+  final String errorText;
+  final String codeLabel;
+}
+
+/// Через сколько секунд можно отправить код снова.
+const int authResendSeconds = 30;
+
+/// Тексты экранов по умолчанию, общие для входа и регистрации.
+abstract final class AuthDefaults {
+  static const String phoneLabel = 'Phone';
+  static const String emptyPhoneText = 'Enter your phone number';
+  static const String confirmText = 'Confirm';
+  static const String resendText = 'Send the code again';
+  static const String wrongCodeText = PersonalizationCodeField.defaultErrorText;
+  static const String errorText = 'Something went wrong. Try again.';
+  static const String codeLabel = 'SMS code';
+
+  static String codeSentText(String phone) =>
+      'We sent an SMS with a confirmation code to $phone';
+
+  static String resendInText(int seconds) => 'Resend code in $seconds s';
+}
+
+/// Ошибка телефона: текст хоста ([validate]) или, без проверки хоста, [emptyText] для
+/// пустого; `null` — телефон годится.
+String? authPhoneError(
+  String phone,
+  String? Function(String phone)? validate,
+  String emptyText,
+) {
+  if (validate != null) return validate(phone);
+  return phone.isEmpty ? emptyText : null;
+}
+
+/// Ответ источника хоста и ошибка для `onError`: ответ-ошибка сам, брошенное —
+/// исключение. Брошенное — ошибка без сообщения.
+Future<(PersonalizationAuthResult, Object?)> authAsk(
+  Future<PersonalizationAuthResult> Function() call,
+) async {
+  try {
+    final result = await call();
+    return (result, result is PersonalizationAuthError ? result : null);
+  } catch (error) {
+    return (const PersonalizationAuthError(), error);
+  }
+}
+
+/// Неудачный ответ хоста: тост сверху с его сообщением (или [fallback]) и `onError`.
+void authFailed(
+  BuildContext context,
+  String name,
+  PersonalizationAuthResult result,
+  Object? error,
+  String fallback,
+  ValueChanged<Object>? onError,
+) {
+  final failure = error ?? const PersonalizationAuthError();
+  debugPrint('$name: $failure');
+  final message = result is PersonalizationAuthError ? result.message : null;
+  final text = message == null || message.isEmpty ? fallback : message;
+  // Сверху: снизу тост закрыл бы кнопку над клавиатурой.
+  if (text.isNotEmpty && Overlay.maybeOf(context, rootOverlay: true) != null) {
+    PersonalizationToast.show(
+      context,
+      text,
+      position: PersonalizationToastPosition.top,
+    );
+  }
+  onError?.call(failure);
+}
+
+/// Иконка кнопки на время запроса: вместо неё рисуется загрузчик кита.
+const String _busyIcon = 'personalization:auth-busy';
+
+/// Основная кнопка экрана: LG на всю ширину; пока идёт запрос ([busy]) — недоступна,
+/// с загрузчиком на месте иконки.
+Widget authButton({
+  required String label,
+  required bool busy,
+  required VoidCallback? onPressed,
+  AuthIconBuilder? iconBuilder,
+}) => PersonalizationButton(
+  label: label,
+  iconStart: busy ? _busyIcon : null,
+  iconBuilder: (context, asset, size, color) => asset == _busyIcon
+      ? FittedBox(child: PersonalizationLoader(size: size))
+      : iconBuilder?.call(context, asset, size, color) ??
+            const SizedBox.shrink(),
+  onPressed: busy ? null : onPressed,
+);
+
+/// Мелкая подпись хоста под формой.
+Widget authNote(BuildContext context, String text) {
+  final theme = PersonalizationTheme.of(context);
+  return Text(
+    text,
+    textAlign: TextAlign.center,
+    style: PersonalizationTypography.smDefault.copyWith(
+      fontFamily: theme.fontFamily.familyFor(FontWeight.w400),
+      package: theme.fontFamily.package,
+      color: theme.colors.textHint,
+    ),
+  );
+}
+
+/// Экран входа или регистрации: заголовок страницы над шагом, всё прокручивается вместе;
+/// поля 16, над заголовком поля нет, как у экранов кабинета; низ не уходит под нижнюю
+/// безопасную зону. Без ограничения высоты (колонка, чужой скролл) — по содержимому.
+/// [center] — шаг по центру высоты (успех регистрации).
+Widget authScreen(
+  BuildContext context, {
+  Widget? title,
+  required List<Widget> children,
+  bool center = false,
+}) {
+  final colors = PersonalizationTheme.of(context).colors;
+  final bottom = MediaQuery.paddingOf(context).bottom;
+  final body = Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: children,
+  );
+  final content = Padding(
+    padding: EdgeInsets.fromLTRB(
+      PersonalizationSpacing.paddingX,
+      PersonalizationSpacing.paddingY,
+      PersonalizationSpacing.paddingX,
+      PersonalizationSpacing.paddingY + bottom,
+    ),
+    child: center ? Center(child: body) : body,
+  );
+  final head = title == null
+      ? null
+      : Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: PersonalizationSpacing.paddingX,
+          ),
+          child: title,
+        );
+  return ColoredBox(
+    color: colors.backgroundGeneric,
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        if (!constraints.hasBoundedHeight) {
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[?head, content],
+          );
+        }
+        return CustomScrollView(
+          slivers: <Widget>[
+            if (head != null) SliverToBoxAdapter(child: head),
+            if (center)
+              SliverFillRemaining(hasScrollBody: false, child: content)
+            else
+              SliverToBoxAdapter(child: content),
+          ],
+        );
+      },
+    ),
+  );
+}
+
+/// Заголовок страницы экрана: «назад» — [onBack], без него кнопки нет.
+Widget authTitle({
+  required String title,
+  required VoidCallback? onBack,
+  required String backLabel,
+  AuthIconBuilder? iconBuilder,
+}) => PersonalizationPageTitle(
+  title: title,
+  onBack: onBack,
+  backLabel: backLabel,
+  iconBuilder: iconBuilder,
+);
+
+/// Сколько места под полем держать видимым, когда клавиатура открылась: до низа кнопки
+/// под ним и чуть дальше ([below] — высота того, что между полем и низом кнопки).
+EdgeInsets authScrollPadding(double below) =>
+    EdgeInsets.fromLTRB(20, 20, 20, 20 + below);
+
+/// Шаг «код»: иконка, «код отправлен на телефон», поле кода, «Confirm» и таймер
+/// повтора — общий у входа и регистрации. Код уже отправлен, когда шаг появляется:
+/// таймер идёт с [authResendSeconds], потом — ссылка повтора, которая снова зовёт
+/// `sendCode` и перезапускает таймер. «Confirm» доступна, когда код набран; набранный
+/// до конца код уходит сразу. Пока идёт проверка, кнопка с загрузчиком, поле ввода не
+/// принимает. `wrongCode` — ошибка поля; `error` — тост с сообщением, `onError` и
+/// очистка поля; `ok` — [onVerified]. Ответ после ухода с шага не показывается.
+class AuthCodeStep extends StatefulWidget {
+  const AuthCodeStep({
+    super.key,
+    required this.name,
+    required this.phone,
+    required this.phoneText,
+    required this.purpose,
+    required this.source,
+    required this.texts,
+    required this.onVerified,
+    this.form,
+    this.onError,
+    this.iconBuilder,
+  });
+
+  /// Имя экрана для лога.
+  final String name;
+
+  /// Телефон, на который ушёл код, и он же для показа ([phoneText]).
+  final String phone;
+  final String phoneText;
+  final PersonalizationAuthPurpose purpose;
+  final PersonalizationAuthSource source;
+  final PersonalizationRegistrationForm? form;
+  final AuthCodeTexts texts;
+  final VoidCallback onVerified;
+  final ValueChanged<Object>? onError;
+  final AuthIconBuilder? iconBuilder;
+
+  /// Иконка шага.
+  static const double iconSize = 80;
+
+  @override
+  State<AuthCodeStep> createState() => _AuthCodeStepState();
+}
+
+class _AuthCodeStepState extends State<AuthCodeStep> {
+  final PersonalizationCodeFieldController _code =
+      PersonalizationCodeFieldController();
+  Timer? _timer;
+  int _left = 0;
+  bool _checking = false;
+  bool _resending = false;
+  bool _verified = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _code.addListener(_codeChanged);
+    _startTimer();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _code
+      ..removeListener(_codeChanged)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _codeChanged() => setState(() {});
+
+  void _startTimer() {
+    _timer?.cancel();
+    _left = authResendSeconds;
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      setState(() {
+        _left--;
+        if (_left <= 0) {
+          _left = 0;
+          timer.cancel();
+          _timer = null;
+        }
+      });
+    });
+  }
+
+  bool get _complete =>
+      _code.code.length == PersonalizationCodeField.defaultLength;
+
+  Future<void> _check() async {
+    final code = _code.code;
+    if (_checking || _verified || !_complete) return;
+    setState(() => _checking = true);
+    final (result, error) = await authAsk(
+      () => widget.source.checkCode(
+        widget.phone,
+        code,
+        widget.purpose,
+        widget.form,
+      ),
+    );
+    // Ушли с шага или с экрана — ответ уже никому не нужен.
+    if (!mounted) return;
+    setState(() => _checking = false);
+    switch (result) {
+      case PersonalizationAuthOk():
+        setState(() => _verified = true);
+        widget.onVerified();
+      case PersonalizationAuthWrongCode():
+        _code.showError();
+      case PersonalizationAuthError():
+        _code.clear();
+        authFailed(
+          context,
+          widget.name,
+          result,
+          error,
+          widget.texts.errorText,
+          widget.onError,
+        );
+    }
+  }
+
+  Future<void> _resend() async {
+    if (_resending || _left > 0 || _verified) return;
+    setState(() => _resending = true);
+    final (result, error) = await authAsk(
+      () => widget.source.sendCode(widget.phone, widget.purpose),
+    );
+    if (!mounted) return;
+    setState(() => _resending = false);
+    if (result is PersonalizationAuthOk) {
+      // Новый код: старые цифры ни к чему.
+      _code.clear();
+      setState(_startTimer);
+      return;
+    }
+    authFailed(
+      context,
+      widget.name,
+      result,
+      error,
+      widget.texts.errorText,
+      widget.onError,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = PersonalizationTheme.of(context);
+    final colors = theme.colors;
+    final texts = widget.texts;
+    final hint = PersonalizationTypography.lgDefault.copyWith(
+      fontFamily: theme.fontFamily.familyFor(FontWeight.w400),
+      package: theme.fontFamily.package,
+    );
+    final Widget resend;
+    if (_left > 0) {
+      resend = Text(
+        texts.resendInText(_left),
+        textAlign: TextAlign.center,
+        style: hint.copyWith(color: colors.textHint),
+      );
+    } else if (_resending) {
+      resend = const PersonalizationLoader(size: 24);
+    } else {
+      resend = Center(
+        child: PersonalizationLink(
+          label: texts.resendText,
+          onTap: _checking || _verified ? null : _resend,
+        ),
+      );
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: PersonalizationSpacing.xl,
+      children: <Widget>[
+        Center(
+          child: SizedBox.square(
+            dimension: AuthCodeStep.iconSize,
+            child: widget.iconBuilder?.call(
+              context,
+              PersonalizationIcons.checkRosette,
+              AuthCodeStep.iconSize,
+              colors.brandPrimary,
+            ),
+          ),
+        ),
+        Text(
+          texts.codeSentText(widget.phoneText),
+          textAlign: TextAlign.center,
+          style: hint.copyWith(color: colors.textSecondary),
+        ),
+        PersonalizationCodeField(
+          controller: _code,
+          enabled: !_checking && !_verified,
+          autofocus: true,
+          onComplete: (_) => _check(),
+          errorText: texts.wrongCodeText,
+          semanticsLabel: texts.codeLabel,
+          // Под ячейками — ошибка, кнопка и таймер: клавиатура их не закрывает.
+          scrollPadding: authScrollPadding(
+            PersonalizationCodeField.messageGap + 28 + 16 + 48 + 16 + 28,
+          ),
+        ),
+        authButton(
+          label: texts.confirmText,
+          busy: _checking,
+          onPressed: _complete && !_verified ? _check : null,
+          iconBuilder: widget.iconBuilder,
+        ),
+        resend,
+      ],
+    );
+  }
+}

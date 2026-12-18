@@ -127,6 +127,10 @@ export 'widgets/personalization_order.dart'
         OrderScreenReporter;
 export 'widgets/personalization_orders_screen.dart';
 export 'widgets/personalization_order_screen.dart';
+// Вход и регистрация по коду из SMS: источник хоста, модели и экраны. Общий шаг кода
+// (personalization_auth_steps.dart) не экспортируется.
+export 'widgets/personalization_auth.dart';
+export 'widgets/personalization_login_screen.dart';
 // Модели блока сторис живут рядом с остальными ответами SDK. Списком, а не целиком: модели
 // опросов и «Поделиться» в той же библиотеке экспортирует `src/v3/personalization_v3.dart`.
 export '../stories/stories_response.dart'
