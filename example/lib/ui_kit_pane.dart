@@ -8,6 +8,7 @@ import 'package:rees46_sdk/rees46_sdk.dart';
 
 import 'app_theme_mode.dart';
 import 'demo_app.dart';
+import 'shop/shop_auth.dart';
 import 'stories_polls_demo.dart';
 
 part 'ui_kit_cards.dart';
@@ -18,7 +19,8 @@ part 'ui_kit_cards.dart';
 /// design file defines; "Blocks" shows the compositions built from them
 /// (the live recommender block of the demo shop, product cards, products blocks,
 /// instant search, the catalogue, the filters screen, in-app popups, the toast,
-/// the loyalty card, the account screen);
+/// the loyalty card, the account screen, the orders, the sign-in and the
+/// registration on the demo's stub of codes);
 /// "Cards" shows the cards of a cart, orders, messages, a profile, a product and its
 /// reviews, by group;
 /// "Search" runs the two data-bound search widgets against the demo shop: the
@@ -430,6 +432,11 @@ final List<_Exhibit> _componentExhibits = [
       ],
     );
   }),
+  _Exhibit(
+    'Code Field — empty; typed; with the error; 4 digits in one group (a full '
+    'code shows a toast)',
+    (context) => const _CodeFieldExhibit(),
+  ),
   _Exhibit('Field Label, Field Message — LG / MD / SM', (context) {
     return _Column(
       children: [
@@ -1362,6 +1369,16 @@ List<_Exhibit> _blockExhibits(String shopId) => [
     'Orders screen — the mock-up: 2 current and 3 finished orders, Rate '
     'products (a tap shows a toast)',
     _ordersScreen,
+  ),
+  _Exhibit.wide(
+    'Login screen — the demo\'s stub of codes, no network: any 6 digits sign '
+    'in, 000000 is a wrong code (the result shows a toast)',
+    _loginScreen,
+  ),
+  _Exhibit.wide(
+    'Registration screen — the same stub; Continue of the success shows the '
+    'form in a toast',
+    _registrationScreen,
   ),
   _Exhibit.wide(
     'Order screen — finished: totals with Paid, Repeat and Return (a tap shows '
@@ -2471,6 +2488,43 @@ Widget _ordersScreen(BuildContext context) {
   );
 }
 
+/// The kit's login screen with the demo's stub of codes ([shopAuthSource]): what a
+/// host gives it, its check and look of a phone, the demo's note. No screen code:
+/// nothing goes to popups v3 from the showcase.
+Widget _loginScreen(BuildContext context) {
+  void toast(String text) => PersonalizationToast.show(context, text);
+  return PersonalizationLoginScreen(
+    screenName: null,
+    source: ShopLoginScreen.stub,
+    onSignedIn: (phone) => toast('Signed in: ${shopPhoneText(phone)}'),
+    onRegister: () => toast('Create an account'),
+    onBack: () => toast('Back'),
+    validatePhone: shopValidatePhone,
+    formatPhone: shopPhoneText,
+    noteText: shopAuthNote,
+    iconBuilder: _icon,
+  );
+}
+
+/// The kit's registration screen with the same stub; Continue shows the form.
+Widget _registrationScreen(BuildContext context) {
+  void toast(String text) => PersonalizationToast.show(context, text);
+  return PersonalizationRegistrationScreen(
+    screenName: null,
+    source: ShopLoginScreen.stub,
+    onRegistered: (form) => toast(
+      'Registered: ${form.name}, ${shopPhoneText(form.phone)}'
+      '${form.email == null ? '' : ', ${form.email}'}'
+      '${form.newsletter ? ', news on' : ''}',
+    ),
+    onBack: () => toast('Back'),
+    validatePhone: shopValidatePhone,
+    formatPhone: shopPhoneText,
+    noteText: shopAuthNote,
+    iconBuilder: _icon,
+  );
+}
+
 /// The kit's order screen with [order] of the mock-up: Repeat and, for a finished
 /// order, Return, for a current one Cancel — the host decides what an order allows.
 Widget _orderScreen(
@@ -2492,6 +2546,52 @@ Widget _orderScreen(
 }
 
 // --- Stateful exhibits ------------------------------------------------------
+
+/// The code field in its states, each with its own controller: empty; typed and in
+/// focus; with the error "Wrong code" (the next digit takes it off); 4 digits.
+class _CodeFieldExhibit extends StatefulWidget {
+  const _CodeFieldExhibit();
+
+  @override
+  State<_CodeFieldExhibit> createState() => _CodeFieldExhibitState();
+}
+
+class _CodeFieldExhibitState extends State<_CodeFieldExhibit> {
+  final PersonalizationCodeFieldController _empty =
+      PersonalizationCodeFieldController();
+  final PersonalizationCodeFieldController _typed =
+      PersonalizationCodeFieldController(code: '123');
+  final PersonalizationCodeFieldController _wrong =
+      PersonalizationCodeFieldController(code: '123455')..showError();
+  final PersonalizationCodeFieldController _four =
+      PersonalizationCodeFieldController(code: '12');
+
+  @override
+  void dispose() {
+    for (final controller in [_empty, _typed, _wrong, _four]) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    void complete(String code) =>
+        PersonalizationToast.show(context, 'onComplete: $code');
+    return _Column(
+      children: [
+        PersonalizationCodeField(controller: _empty, onComplete: complete),
+        PersonalizationCodeField(controller: _typed, onComplete: complete),
+        PersonalizationCodeField(controller: _wrong, onComplete: complete),
+        PersonalizationCodeField(
+          controller: _four,
+          length: 4,
+          onComplete: complete,
+        ),
+      ],
+    );
+  }
+}
 
 /// A value the exhibit keeps: the kit's controls draw what the host gives them.
 class _Keep<T> extends StatefulWidget {
