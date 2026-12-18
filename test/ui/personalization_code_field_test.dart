@@ -47,15 +47,21 @@ List<Color> _borders(WidgetTester tester) => [
     (decoration.border! as Border).top.color,
 ];
 
-/// The digits drawn in the cells.
-String _drawn(WidgetTester tester) => [
+/// What the cells show, left to right: a digit or "_".
+List<Text> _cellTexts(WidgetTester tester) => [
   for (final text in tester.widgetList<Text>(
     find.descendant(
       of: find.byType(PersonalizationCodeField),
       matching: find.byType(Text),
     ),
   ))
-    if (text.data!.length == 1) text.data!,
+    if (text.data!.length == 1) text,
+];
+
+/// The digits drawn in the cells.
+String _drawn(WidgetTester tester) => [
+  for (final text in _cellTexts(tester))
+    if (text.data != '_') text.data!,
 ].join();
 
 /// What the system's input field holds.
@@ -108,6 +114,74 @@ void main() {
     final field = tester.getRect(find.byType(PersonalizationCodeField));
     expect(cells.first.left - field.left, (400 - width) / 2);
   });
+
+  testWidgets('an empty cell shows "_" in Text/Hint, a digit 2XL 24/36 in '
+      'Text/Primary; both in the middle of the cell, rounded 12 as the Input '
+      'Field LG', (tester) async {
+    final controller = PersonalizationCodeFieldController(code: '12');
+    await tester.pumpWidget(
+      _host(PersonalizationCodeField(controller: controller)),
+    );
+    final texts = _cellTexts(tester);
+    expect(
+      [for (final text in texts) text.data],
+      ['1', '2', '_', '_', '_', '_'],
+    );
+    expect(
+      [for (final text in texts) text.style!.color],
+      [
+        colors.textPrimary,
+        colors.textPrimary,
+        ...List.filled(4, colors.textHint),
+      ],
+    );
+    for (final text in texts) {
+      expect(text.style!.fontSize, 24);
+      expect(text.style!.height! * 24, closeTo(36, 0.01));
+      expect(text.style!.fontWeight, FontWeight.w400);
+    }
+    final cells = _cells(tester);
+    final drawn = find.descendant(
+      of: find.byType(PersonalizationCodeField),
+      matching: find.byWidgetPredicate(
+        (widget) => widget is Text && widget.data!.length == 1,
+      ),
+    );
+    final centres = [
+      for (final element in drawn.evaluate())
+        tester.getCenter(find.byElementPredicate((e) => e == element)),
+    ]..sort((a, b) => a.dx.compareTo(b.dx));
+    for (var i = 0; i < cells.length; i++) {
+      expect(centres[i].dx, closeTo(cells[i].center.dx, 0.01));
+      expect(centres[i].dy, closeTo(cells[i].center.dy, 0.01));
+    }
+    for (final decoration in _decorations(tester)) {
+      expect(decoration.borderRadius, BorderRadius.circular(12));
+    }
+    expect(PersonalizationRadius.buttonLg, 12);
+
+    // Typed full, no "_" is left; cleared, all six are back.
+    await tester.showKeyboard(_input);
+    await _insert(tester, '3456');
+    expect(_cellTexts(tester).map((text) => text.data).join(), '123456');
+    controller.clear();
+    await tester.pump();
+    expect(_cellTexts(tester).map((text) => text.data).join(), '______');
+  });
+
+  testWidgets(
+    'the cells take the radius of the Input Field LG from the theme',
+    (tester) async {
+      PersonalizationTheme.configure(
+        radius: const PersonalizationRadiusScale(buttonLg: 20),
+      );
+      addTearDown(PersonalizationTheme.configure);
+      await tester.pumpWidget(_host(const PersonalizationCodeField()));
+      for (final decoration in _decorations(tester)) {
+        expect(decoration.borderRadius, BorderRadius.circular(20));
+      }
+    },
+  );
 
   testWidgets('a length not a multiple of three is one group: 4 cells', (
     tester,
@@ -392,6 +466,11 @@ void main() {
     expect(_decorations(tester).map((decoration) => decoration.color).toSet(), {
       colors.backgroundInputDisabled,
     });
+    // Disabled, the digits are Text/Hint as the "_" of the empty cells.
+    expect(_cellTexts(tester).map((text) => text.data).join(), '12____');
+    expect(_cellTexts(tester).map((text) => text.style!.color).toSet(), {
+      colors.textHint,
+    });
     final node = tester.widget<EditableText>(_input).focusNode;
     expect(node.hasFocus, isTrue);
     await tester.pumpWidget(field(true));
@@ -419,6 +498,15 @@ void main() {
     // No node per cell: the digits are only the field's value.
     expect(find.bySemanticsLabel('1'), findsNothing);
     expect(find.bySemanticsLabel('2'), findsNothing);
+    expect(find.bySemanticsLabel('_'), findsNothing);
+    semantics.dispose();
+  });
+
+  testWidgets('the reader\'s label by default is "Confirmation code", as on '
+      'the other platforms', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(_host(const PersonalizationCodeField()));
+    expect(find.bySemanticsLabel('Confirmation code'), findsOneWidget);
     semantics.dispose();
   });
 

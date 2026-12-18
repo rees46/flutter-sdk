@@ -83,7 +83,9 @@ final RegExp _nonDigits = RegExp(r'\D');
 /// группами («123 456»), иначе — одной группой. Ячейки не шире места: в узкой колонке
 /// они сужаются поровну. Фон, рамка и Danger — токены Input Field: Background/Input,
 /// Line/Input, в фокусе у ячейки следующей цифры — Line/Input Focus, ошибка —
-/// Semantic/Danger, недоступное поле — Background/Input Disabled. Цифра — 4XL.
+/// Semantic/Danger, недоступное поле — Background/Input Disabled; скругление — как у
+/// Input Field LG (12). Цифра — 2XL 24/36 Text/Primary по центру ячейки, пустая ячейка —
+/// «_» Text/Hint, как в макете.
 ///
 /// Ввод — одно поле системы под ячейками: принимает только цифры, клавиатура цифровая,
 /// автозаполнение кода из SMS (`AutofillHints.oneTimeCode`: подсказка над клавиатурой
@@ -148,7 +150,10 @@ class PersonalizationCodeField extends StatefulWidget {
 
   static const int defaultLength = 6;
   static const String defaultErrorText = 'Wrong code';
-  static const String defaultSemanticsLabel = 'Code';
+  static const String defaultSemanticsLabel = 'Confirmation code';
+
+  /// Что стоит в пустой ячейке.
+  static const String emptyCellText = '_';
 
   /// Ячейка по макету.
   static const double cellWidth = 36;
@@ -354,8 +359,9 @@ class _PersonalizationCodeFieldState extends State<PersonalizationCodeField> {
         color: enabled
             ? colors.backgroundInput
             : colors.backgroundInputDisabled,
+        // Как у Input Field LG: поля экранов кита этого размера.
         borderRadius: BorderRadius.circular(
-          theme.radius.resolve(PersonalizationRadiusToken.buttonMd),
+          theme.radius.resolve(PersonalizationRadiusToken.buttonLg),
         ),
         border: Border.all(
           color: danger
@@ -369,12 +375,14 @@ class _PersonalizationCodeFieldState extends State<PersonalizationCodeField> {
         child: FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(
-            digit,
+            digit.isEmpty ? PersonalizationCodeField.emptyCellText : digit,
             maxLines: 1,
-            style: PersonalizationTypography.xl4Default.copyWith(
+            style: PersonalizationTypography.xl2Default.copyWith(
               fontFamily: theme.fontFamily.familyFor(FontWeight.w400),
               package: theme.fontFamily.package,
-              color: enabled ? colors.textPrimary : colors.textHint,
+              color: enabled && digit.isNotEmpty
+                  ? colors.textPrimary
+                  : colors.textHint,
             ),
           ),
         ),
