@@ -400,6 +400,8 @@ class _AuthCodeStepState extends State<AuthCodeStep>
 
   /// Остаток по часам; таймер — до следующей смены числа, пока шаг показан.
   void _tick({bool rebuild = true}) {
+    // Код принят: отсчёт стоит, и после показа, и после возврата приложения.
+    if (_verified) return;
     final now = AuthCodeStep.clock();
     var left = _deadline.difference(now);
     if (left > _resendIn) {
@@ -467,10 +469,13 @@ class _AuthCodeStepState extends State<AuthCodeStep>
     setState(() => _checking = false);
     switch (result) {
       case PersonalizationAuthOk():
+        // Шаг остановлен: отсчёт стоит, фокуса и клавиатуры нет.
         setState(() {
           _verified = true;
+          _wantsFocus = false;
           _stopTimer();
         });
+        _focus.unfocus();
         widget.onVerified();
       case PersonalizationAuthWrongCode():
         _code.showError();

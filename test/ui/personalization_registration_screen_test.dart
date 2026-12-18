@@ -332,6 +332,47 @@ void main() {
     expect(registered, hasLength(1));
   });
 
+  testWidgets('no success while a resend goes, so no ok of a resend comes '
+      'after it; the success has no focus, no keyboard and no countdown', (
+    tester,
+  ) async {
+    await pump(tester, registration());
+    await toCode(tester);
+    await tester.pump(const Duration(seconds: 30));
+    await tester.tap(find.text('Send the code again'));
+    await tester.pump();
+    expect(auth.sends, hasLength(2));
+    // The old code from the SMS, pasted while the resend goes: not taken.
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: '123456',
+        selection: TextSelection.collapsed(offset: 6),
+      ),
+    );
+    await tester.pump();
+    expect(auth.checks, isEmpty);
+    auth.answerSend(PersonalizationAuthResult.ok);
+    await tester.pump();
+    expect(find.text('Resend code in 30 s'), findsOneWidget);
+    expect(tester.widget<EditableText>(codeInput).controller.text, isEmpty);
+
+    await tester.enterText(codeInput, '123456');
+    await tester.pump();
+    auth.answerCheck(PersonalizationAuthResult.ok);
+    await tester.pump();
+    expect(find.text('You are registered'), findsOneWidget);
+    expect(tester.testTextInput.isVisible, isFalse);
+    expect(
+      FocusManager.instance.primaryFocus?.context?.widget,
+      isNot(isA<EditableText>()),
+    );
+    await tester.pump(const Duration(minutes: 1));
+    expect(find.text('You are registered'), findsOneWidget);
+    expect(find.textContaining('Resend code'), findsNothing);
+    expect(auth.sends, hasLength(2));
+    expect(auth.checks, hasLength(1));
+  });
+
   /// Fills the form, signs up, types a code and answers ok: the success.
   Future<void> toSuccess(WidgetTester tester) async {
     await toCode(tester);

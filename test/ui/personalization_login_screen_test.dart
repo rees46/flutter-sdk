@@ -875,6 +875,60 @@ void main() {
     expect(signedIn, hasLength(1));
   });
 
+  testWidgets('after ok the code step stands still: the focus and the keyboard '
+      'go, the countdown stops, also when shown again or when the app comes '
+      'back', (tester) async {
+    final navigator = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(authHost(login(), navigator: navigator));
+    await toCode(tester);
+    FocusNode focus() => tester.widget<EditableText>(codeInput).focusNode;
+    expect(focus().hasFocus, isTrue);
+    expect(tester.testTextInput.isVisible, isTrue);
+    await tester.pump(const Duration(seconds: 10));
+    await tester.enterText(codeInput, '123456');
+    await tester.pump();
+    auth.answerCheck(PersonalizationAuthResult.ok);
+    await tester.pump();
+    expect(signedIn, ['+7 999']);
+    expect(focus().hasFocus, isFalse);
+    expect(tester.testTextInput.isVisible, isFalse);
+    expect(find.text('Resend code in 20 s'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 10));
+    expect(find.text('Resend code in 20 s'), findsOneWidget);
+    // Under a page and back.
+    navigator.currentState!.push(
+      MaterialPageRoute<void>(builder: (_) => const Scaffold()),
+    );
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 5));
+    navigator.currentState!.pop();
+    await tester.pumpAndSettle();
+    expect(find.text('Resend code in 20 s'), findsOneWidget);
+    expect(focus().hasFocus, isFalse);
+    // The app away and back, the time gone by.
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    clock.ahead += const Duration(minutes: 1);
+    for (final state in [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Resend code in 20 s'), findsOneWidget);
+    expect(find.text('Send the code again'), findsNothing);
+    expect(auth.sends, hasLength(1));
+  });
+
   group('fillCode of the controller is typing', () {
     testWidgets('a full code goes to the check at once; only its digits, cut '
         'to the field; the error is taken off', (tester) async {
