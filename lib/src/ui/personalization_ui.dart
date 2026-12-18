@@ -131,6 +131,7 @@ export 'widgets/personalization_order_screen.dart';
 // (personalization_auth_steps.dart) не экспортируется.
 export 'widgets/personalization_auth.dart';
 export 'widgets/personalization_login_screen.dart';
+export 'widgets/personalization_registration_screen.dart';
 // Модели блока сторис живут рядом с остальными ответами SDK. Списком, а не целиком: модели
 // опросов и «Поделиться» в той же библиотеке экспортирует `src/v3/personalization_v3.dart`.
 export '../stories/stories_response.dart'
