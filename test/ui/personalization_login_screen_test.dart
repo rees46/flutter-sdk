@@ -740,6 +740,110 @@ void main() {
     );
   });
 
+  group('the resend and the check exclude each other', () {
+    testWidgets('while a resend goes, the field takes nothing and "Confirm" '
+        'sends nothing; its ok then empties the field', (tester) async {
+      await tester.pumpWidget(authHost(login()));
+      await toCode(tester);
+      await tester.enterText(codeInput, '000000');
+      await tester.pump();
+      auth.answerCheck(PersonalizationAuthResult.wrongCode);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 30));
+
+      await tester.tap(find.text('Send the code again'));
+      await tester.pump();
+      expect(auth.sends, hasLength(2));
+      expect(
+        tester
+            .widget<PersonalizationCodeField>(
+              find.byType(PersonalizationCodeField),
+            )
+            .enabled,
+        isFalse,
+      );
+      expect(buttonOf(tester, 'Confirm').onPressed, isNull);
+      await tester.tap(find.text('Confirm'), warnIfMissed: false);
+      // The old code from the SMS, pasted while the resend goes: not taken.
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: '111111',
+          selection: TextSelection.collapsed(offset: 6),
+        ),
+      );
+      await tester.pump();
+      expect(auth.checks, hasLength(1));
+
+      auth.answerSend(PersonalizationAuthResult.ok);
+      await tester.pump();
+      expect(tester.widget<EditableText>(codeInput).controller.text, isEmpty);
+      expect(find.text('Wrong code'), findsNothing);
+      await tester.enterText(codeInput, '222222');
+      await tester.pump();
+      expect(auth.checks.map((check) => check.code), ['000000', '222222']);
+    });
+
+    testWidgets('while a check goes, the link sends nothing', (tester) async {
+      await tester.pumpWidget(authHost(login()));
+      await toCode(tester);
+      await tester.pump(const Duration(seconds: 30));
+      await tester.enterText(codeInput, '123456');
+      await tester.pump();
+      await tester.tap(find.text('Send the code again'));
+      await tester.pump();
+      expect(auth.sends, hasLength(1));
+      auth.answerCheck(PersonalizationAuthResult.wrongCode);
+      await tester.pump();
+      await tester.tap(find.text('Send the code again'));
+      await tester.pump();
+      expect(auth.sends, hasLength(2));
+      auth.answerSend(PersonalizationAuthResult.ok);
+      await tester.pump();
+    });
+  });
+
+  testWidgets('ok is taken once: a double tap of "Confirm" checks once and '
+      'signs in once; after it the step takes nothing more', (tester) async {
+    await tester.pumpWidget(authHost(login()));
+    await toCode(tester);
+    await tester.pump(const Duration(seconds: 30));
+    await tester.enterText(codeInput, '000000');
+    await tester.pump();
+    auth.answerCheck(PersonalizationAuthResult.wrongCode);
+    await tester.pump();
+
+    await tester.tap(find.text('Confirm'));
+    await tester.tap(find.text('Confirm'), warnIfMissed: false);
+    await tester.pump();
+    expect(auth.checks, hasLength(2));
+    auth.answerCheck(PersonalizationAuthResult.ok);
+    await tester.pump();
+    expect(signedIn, ['+7 999']);
+
+    expect(buttonOf(tester, 'Confirm').onPressed, isNull);
+    expect(
+      tester
+          .widget<PersonalizationCodeField>(
+            find.byType(PersonalizationCodeField),
+          )
+          .enabled,
+      isFalse,
+    );
+    await tester.tap(find.text('Confirm'), warnIfMissed: false);
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: '00000',
+        selection: TextSelection.collapsed(offset: 5),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.text('Send the code again'));
+    await tester.pump();
+    expect(auth.checks, hasLength(2));
+    expect(auth.sends, hasLength(1));
+    expect(signedIn, hasLength(1));
+  });
+
   testWidgets('no source: the field is there, "Get code" is off, one warning, '
       'nothing breaks', (tester) async {
     final logs = <String?>[];

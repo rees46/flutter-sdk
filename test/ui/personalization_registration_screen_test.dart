@@ -340,6 +340,32 @@ void main() {
     expect(find.text('You are registered'), findsOneWidget);
   }
 
+  testWidgets('Continue is taken once: a double tap and the system\'s back '
+      'after it give one onRegistered', (tester) async {
+    await pump(tester, registration());
+    await toSuccess(tester);
+    await tester.tap(find.text('Continue'));
+    await tester.tap(find.text('Continue'));
+    await tester.pump();
+    expect(registered, hasLength(1));
+    // Back after Continue does nothing: the screen stays for the host to leave.
+    expect(await tester.binding.handlePopRoute(), isTrue);
+    await tester.pump();
+    expect(registered, hasLength(1));
+    expect(find.text('You are registered'), findsOneWidget);
+  });
+
+  testWidgets('the system\'s back on the success, then Continue: one '
+      'onRegistered', (tester) async {
+    await pump(tester, registration());
+    await toSuccess(tester);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    await tester.tap(find.text('Continue'));
+    await tester.pump();
+    expect(registered, hasLength(1));
+  });
+
   testWidgets('on a hidden tab of an IndexedStack the success takes no back: '
       'no onRegistered, the app would leave; shown again, back is Continue', (
     tester,

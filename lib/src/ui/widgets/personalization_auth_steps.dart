@@ -231,9 +231,11 @@ EdgeInsets authScrollPadding(double below) =>
 /// таймер идёт с [authResendSeconds] по часам ([clock]: время в фоне и во сне тоже идёт
 /// в счёт), потом — ссылка повтора, которая снова зовёт `sendCode` и перезапускает
 /// таймер. «Confirm» доступна, когда код набран; набранный до конца код уходит сразу.
-/// Пока идёт проверка, кнопка с загрузчиком, поле ввода не принимает. `wrongCode` —
-/// ошибка поля; `error` — тост с сообщением, `onError` и очистка поля; `ok` —
-/// [onVerified]. Ответ после ухода с шага не показывается.
+/// Пока идёт проверка, кнопка с загрузчиком, поле ввода не принимает, ссылка повтора не
+/// работает; пока идёт повтор, поле тоже не принимает, а «Confirm» не отправляет.
+/// `wrongCode` — ошибка поля; `error` — тост с сообщением, `onError` и очистка поля;
+/// `ok` — [onVerified], один раз: шаг больше ничего не принимает. Ответ после ухода с
+/// шага не показывается.
 ///
 /// [active] — экран показан (`PersonalizationShowings.showing`). Фокус в поле кода (и
 /// клавиатура) ставится, когда шаг впервые показан: ответ `sendCode`, пришедший, пока
@@ -412,8 +414,8 @@ class _AuthCodeStepState extends State<AuthCodeStep>
   bool get _complete =>
       _code.code.length == PersonalizationCodeField.defaultLength;
 
-  /// Поле принимает ввод: код не проверяется и ещё не принят.
-  bool get _accepting => !_checking && !_verified;
+  /// Поле принимает ввод: код не проверяется, не отправляется заново и ещё не принят.
+  bool get _accepting => !_checking && !_resending && !_verified;
 
   Future<void> _check() async {
     final code = _code.code;
@@ -432,7 +434,10 @@ class _AuthCodeStepState extends State<AuthCodeStep>
     setState(() => _checking = false);
     switch (result) {
       case PersonalizationAuthOk():
-        setState(() => _verified = true);
+        setState(() {
+          _verified = true;
+          _stopTimer();
+        });
         widget.onVerified();
       case PersonalizationAuthWrongCode():
         _code.showError();
@@ -450,7 +455,7 @@ class _AuthCodeStepState extends State<AuthCodeStep>
   }
 
   Future<void> _resend() async {
-    if (_resending || _left > 0 || _verified) return;
+    if (!_accepting || _left > 0) return;
     setState(() => _resending = true);
     final (result, error) = await authAsk(
       () => widget.source.sendCode(widget.phone, widget.purpose),
@@ -494,7 +499,7 @@ class _AuthCodeStepState extends State<AuthCodeStep>
     } else {
       resend = PersonalizationLink(
         label: texts.resendText,
-        onTap: _checking || _verified ? null : _resend,
+        onTap: _accepting ? _resend : null,
       );
     }
     return Column(

@@ -45,7 +45,8 @@ import 'personalization_showings.dart';
 /// Успех — по центру экрана, без заголовка, как в макете: иконка `check-rosette` 80×80
 /// (Brand/Primary, как на шаге кода), [successText] и кнопка [continueText] — она отдаёт
 /// анкету в [onRegistered]. Без [onRegistered] кнопки нет. В макете на успехе только
-/// иконка; текст и кнопка — наши: без кнопки с экрана не уйти.
+/// иконка; текст и кнопка — наши: без кнопки с экрана не уйти. [onRegistered] зовётся
+/// один раз: повторное нажатие [continueText] и «назад» после него ничего не делают.
 ///
 /// «Назад» заголовка на шаге кода, системная кнопка «назад» Android и жест «назад»
 /// возвращают к анкете (введённое остаётся); на шаге успеха «назад» — то же, что
@@ -246,6 +247,9 @@ class _PersonalizationRegistrationScreenState
   int _sends = 0;
   bool _sourceWarned = false;
 
+  /// [continueText] уже нажата: [PersonalizationRegistrationScreen.onRegistered] позван.
+  bool _continued = false;
+
   @override
   void initState() {
     super.initState();
@@ -351,9 +355,13 @@ class _PersonalizationRegistrationScreenState
     _sends++;
   });
 
+  /// Один раз: второе нажатие и «назад» после него — ничего.
   void _continue() {
     final form = _form;
-    if (form != null) widget.onRegistered?.call(form);
+    final onRegistered = widget.onRegistered;
+    if (_continued || form == null || onRegistered == null) return;
+    _continued = true;
+    onRegistered(form);
   }
 
   @override
