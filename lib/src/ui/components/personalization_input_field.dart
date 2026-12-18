@@ -76,7 +76,7 @@ class PersonalizationInputField extends StatefulWidget {
     this.multiline = false,
     this.keyboardType,
     this.textInputAction,
-    this.autofillHints,
+    this.autofillHints = const <String>[],
     this.scrollPadding = const EdgeInsets.all(20),
   }) : assert(step > 0);
 
@@ -131,7 +131,9 @@ class PersonalizationInputField extends StatefulWidget {
   final TextInputAction? textInputAction;
 
   /// Что автозаполнение системы может подставить в поле
-  /// (`AutofillHints.telephoneNumber`, `AutofillHints.email`); `null` — ничего.
+  /// (`AutofillHints.telephoneNumber`, `AutofillHints.email`). По умолчанию пусто — как
+  /// у [TextField]: поле участвует в автозаполнении без подсказок, как до этого
+  /// параметра; `null` — автозаполнение у поля выключено.
   final Iterable<String>? autofillHints;
 
   /// Сколько места вокруг поля держать видимым, когда к нему прокручивают (клавиатура
