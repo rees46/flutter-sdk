@@ -300,6 +300,9 @@ void main() {
       expect(PersonalizationAccountScreen.initialsOf('   '), '');
       // A letter outside the basic plane stays whole.
       expect(PersonalizationAccountScreen.initialsOf('𝒜lice Bob'), '𝒜B');
+      // A phone as the name (signed in by phone): no letters, no initials.
+      expect(PersonalizationAccountScreen.initialsOf('+7 (999) 123-45-67'), '');
+      expect(PersonalizationAccountScreen.initialsOf('+7 Anna (Lee)'), 'AL');
     });
   });
 

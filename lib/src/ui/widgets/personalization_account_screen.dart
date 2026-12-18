@@ -225,16 +225,29 @@ class PersonalizationAccountScreen extends StatefulWidget {
   /// Зазор между блоками экрана и между пунктами меню.
   static const double gap = PersonalizationSpacing.xl3;
 
-  /// Инициалы аватара: первые буквы двух первых слов имени, прописными
-  /// («User Name» → «UN», «oleg» → «O»); пустое имя — пустая строка.
+  /// Инициалы аватара: первые буквы двух первых слов имени, в которых есть буквы,
+  /// прописными («User Name» → «UN», «oleg» → «O»). Слова без букв пропускаются: у
+  /// покупателя, вошедшего по телефону, имя — телефон, и «+7 (999) 123-45-67» даёт
+  /// пустой аватар, а не «+(». Пустое имя — пустая строка.
   static String initialsOf(String name) => name
       .trim()
       .split(RegExp(r'\s+'))
-      .where((word) => word.isNotEmpty)
+      .map(_initialOf)
+      .whereType<String>()
       .take(2)
-      // Первая буква целиком (графема), а не половина суррогатной пары.
-      .map((word) => word.characters.first.toUpperCase())
+      .map((letter) => letter.toUpperCase())
       .join();
+
+  /// Первая буква слова целиком (графема, а не половина суррогатной пары); `null` — в
+  /// слове нет букв.
+  static String? _initialOf(String word) {
+    for (final char in word.characters) {
+      if (_letter.hasMatch(char)) return char;
+    }
+    return null;
+  }
+
+  static final RegExp _letter = RegExp(r'\p{L}', unicode: true);
 
   @override
   State<PersonalizationAccountScreen> createState() =>
