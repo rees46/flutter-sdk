@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rees46_sdk/rees46_sdk.dart';
@@ -966,6 +968,31 @@ void main() {
       await tester.pump();
       expect(auth.checks, hasLength(1));
     });
+  });
+
+  testWidgets('a source of the host that times out (TimeoutException) is an '
+      'error like any other: the loader stops, a toast and onError', (
+    tester,
+  ) async {
+    final never = Completer<PersonalizationAuthResult>();
+    final source = PersonalizationAuthSource(
+      sendCode: (phone, purpose) =>
+          never.future.timeout(const Duration(seconds: 5)),
+      checkCode: (phone, code, purpose, form) =>
+          never.future.timeout(const Duration(seconds: 5)),
+    );
+    await tester.pumpWidget(authHost(login(source: source)));
+    await tester.enterText(inputOf('Phone'), '+7 999');
+    await tester.tap(find.text('Get code'));
+    await tester.pump();
+    expect(busy(tester, 'Get code'), isTrue);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump();
+    expect(busy(tester, 'Get code'), isFalse);
+    expect(errors.single, isA<TimeoutException>());
+    expect(find.text('Something went wrong. Try again.'), findsOneWidget);
+    expect(find.byType(PersonalizationCodeField), findsNothing);
+    await toastGone(tester);
   });
 
   testWidgets('no source: the field is there, "Get code" is off, one warning, '

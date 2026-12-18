@@ -405,6 +405,34 @@ void main() {
     expect(registered, hasLength(1));
   });
 
+  testWidgets('"Next" goes Name → Phone → E-mail; "Done" on the e-mail closes '
+      'the keyboard', (tester) async {
+    await pump(tester, registration());
+    FocusNode focusOf(String label) =>
+        tester.widget<EditableText>(inputOf(label)).focusNode;
+
+    /// The key the keyboard of the focused field shows, pressed.
+    Future<void> pressKey(TextInputAction expected) async {
+      expect(
+        tester.testTextInput.setClientArgs!['inputAction'],
+        expected.toString(),
+      );
+      await tester.testTextInput.receiveAction(expected);
+      await tester.pump();
+    }
+
+    await tester.showKeyboard(inputOf('Name'));
+    expect(focusOf('Name').hasFocus, isTrue);
+    await pressKey(TextInputAction.next);
+    expect(focusOf('Phone').hasFocus, isTrue);
+    await pressKey(TextInputAction.next);
+    expect(focusOf('E-mail').hasFocus, isTrue);
+    expect(tester.testTextInput.isVisible, isTrue);
+    await pressKey(TextInputAction.done);
+    expect(focusOf('E-mail').hasFocus, isFalse);
+    expect(tester.testTextInput.isVisible, isFalse);
+  });
+
   testWidgets('fillCode of the controller on the code step is typing: the code '
       'with the form goes to the check', (tester) async {
     final controller = PersonalizationAuthController();
