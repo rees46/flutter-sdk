@@ -749,6 +749,7 @@ void main() {
     'Brand primary even when Text/Link is another colour',
     (tester) async {
       const brand = Color(0xFFAA2200);
+      expect(PersonalizationColors.light.textLink, isNot(brand));
       PersonalizationTheme.configure(
         lightColors: PersonalizationColors.light.copyWith(brandPrimary: brand),
       );
