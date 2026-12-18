@@ -59,7 +59,8 @@ class _ShopCartScreenState extends State<ShopCartScreen> {
   double _barHeight = 0;
 
   ShopCartStore get _cart => ShopStores.cart(widget.shopId);
-  ShopFavoritesStore get _favorites => ShopStores.favorites(widget.shopId);
+  PersonalizationFavorites get _favorites =>
+      ShopStores.favorites(widget.shopId);
 
   /// The line whose quantity is being typed, and what is in its field so far: the
   /// cart takes it when the editing ends, in one go.
@@ -299,7 +300,7 @@ class _ShopCartScreenState extends State<ShopCartScreen> {
       selected: line.selected,
       onSelectedChanged: (selected) => _cart.setSelected(line.id, selected),
       isFavorite: _favorites.contains(line.id),
-      onFavoriteChanged: (favorite) => _favorites.set(line.id, favorite),
+      onFavoriteChanged: (favorite) => _favorites.set(line.card, favorite),
       onRemove: () => _cart.remove(line.id),
       // No maximum on the field: a typed number reaches the cart, which clamps it
       // to 1…999 when the typing ends (the field would drop it otherwise).

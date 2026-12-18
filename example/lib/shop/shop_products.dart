@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:rees46_sdk/rees46_sdk.dart'
     hide Product, ProductCategory, ProductsListResponse;
+import 'package:rees46_sdk/rees46_sdk.dart' as listed show Product;
 import 'package:rees46_sdk/models.dart';
 
 /// The space of the shop's numbers: non-breaking, so a price never wraps inside.
@@ -64,6 +65,92 @@ PersonalizationProduct shopCard(Product product, {String? actionText}) {
     discount: discount,
     actionText: actionText,
     url: product.url.isEmpty ? null : product.url,
+  );
+}
+
+/// Card data of a product of a category (the kit's category screen), as the kit drew
+/// it: see [_shownCard].
+PersonalizationProduct shopCardOfListed(listed.Product product) => _shownCard(
+  id: product.id,
+  name: product.name,
+  brand: product.brand,
+  price: product.price,
+  priceFormatted: product.priceFormatted,
+  currency: product.currency,
+  oldPrice: product.oldPrice,
+  oldPriceFormatted: product.oldPriceFormatted,
+  discount: product.discount,
+  discountFormatted: product.discountFormatted,
+  discountPercent: product.discountPercent,
+  picture: product.picture,
+  imageUrl: product.imageUrl,
+  url: product.url,
+);
+
+/// Card data of a product of search results (the kit's results screen), as the kit
+/// drew it: see [_shownCard].
+PersonalizationProduct shopCardOfSearch(SearchProduct product) => _shownCard(
+  id: product.id,
+  name: product.name,
+  brand: product.brand,
+  price: product.price,
+  priceFormatted: product.priceFormatted,
+  currency: product.currency,
+  oldPrice: product.oldPrice,
+  oldPriceFormatted: product.oldPriceFormatted,
+  discount: product.discount,
+  discountFormatted: product.discountFormatted,
+  discountPercent: product.discountPercent,
+  picture: product.picture,
+  imageUrl: product.imageUrl,
+  url: product.url,
+);
+
+/// A card of the kit's category and search screens for the favorites — the heart of
+/// such a card hands over the response's product, and the favorites keep its card. The
+/// kit's rules for those screens: the old price only above the price and with its
+/// text; the discount badge only next to it and for a positive `discount`, else
+/// `discount_percent`, `discount_formatted` only with `discount`, exactly one "-" in
+/// front; the resized picture, else the full image.
+PersonalizationProduct _shownCard({
+  required String id,
+  required String name,
+  required String brand,
+  required double price,
+  required String? priceFormatted,
+  required String currency,
+  required double? oldPrice,
+  required String? oldPriceFormatted,
+  required int? discount,
+  required String? discountFormatted,
+  required int? discountPercent,
+  required String? picture,
+  required String imageUrl,
+  required String url,
+}) {
+  final hasOldPrice =
+      (oldPrice ?? 0) > price && (oldPriceFormatted ?? '').isNotEmpty;
+  final fromDiscount = (discount ?? 0) > 0;
+  final number = fromDiscount
+      ? discount
+      : ((discountPercent ?? 0) > 0 ? discountPercent : null);
+  String? badge;
+  if (hasOldPrice && number != null) {
+    final formatted = fromDiscount ? (discountFormatted ?? '').trim() : '';
+    final text = formatted.isNotEmpty ? formatted : '$number%';
+    badge = '-${text.replaceFirst(RegExp(r'^-+'), '')}';
+  }
+  final priceText = priceFormatted ?? '';
+  final image = (picture ?? '').isNotEmpty ? picture! : imageUrl;
+  return PersonalizationProduct(
+    id: id,
+    name: name,
+    price: priceText.isNotEmpty ? priceText : formatShopPrice(price, currency),
+    image: image.isEmpty ? null : NetworkImage(image),
+    brand: brand.isEmpty ? null : brand,
+    oldPrice: hasOldPrice ? oldPriceFormatted : null,
+    discount: badge,
+    url: url.isEmpty ? null : url,
   );
 }
 

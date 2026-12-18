@@ -7,6 +7,8 @@ import 'package:rees46_sdk/models.dart' as catalog;
 import 'package:rees46_sdk/rees46_sdk.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'shop_auth.dart';
+import 'shop_orders_store.dart';
 import 'shop_products.dart';
 
 export 'shop_products.dart' show formatShopPrice;
@@ -14,8 +16,9 @@ export 'shop_products.dart' show formatShopPrice;
 /// Key of the stored cart.
 const String shopCartKey = 'demo_shop_cart';
 
-/// Key of the stored favorites.
-const String shopFavoritesKey = 'demo_shop_favorites';
+/// Key of the demo's own favorites from before the kit kept them: ids only. They are
+/// not carried over — the key is removed (see [ShopStores.favorites]).
+const String shopLegacyFavoritesKey = 'demo_shop_favorites';
 
 /// A line of the cart: a snapshot of the product the action came from, so the cart
 /// never asks the server for its products, plus the quantity and the checkbox.
@@ -153,6 +156,15 @@ class ShopCartLine {
     selected: selected ?? this.selected,
   );
 
+  /// The line as a kit card: what the favorites keep when its heart is pressed.
+  PersonalizationProduct get card => PersonalizationProduct(
+    id: id,
+    name: name,
+    price: priceText,
+    image: image == null ? null : NetworkImage(image!),
+    oldPrice: oldPriceText,
+  );
+
   /// What the cart events carry for this line.
   TrackingItem get trackingItem =>
       TrackingItem(id: id, quantity: quantity, price: price);
@@ -288,15 +300,13 @@ enum ShopCardAdd {
 /// What "Select all" shows.
 enum ShopCartSelection { none, some, all }
 
-/// The SDK as the cart and the favorites use it: the tracking events, the server's
-/// cart and the product info. Tests give a fake one.
+/// The SDK as the cart uses it: the tracking events, the server's cart and the product
+/// info. Tests give a fake one. The favorites are the kit's, which send their own events.
 abstract class ShopCartBackend {
   Future<void> addToCart(TrackingItem item, {TrackingSource? source});
   Future<void> syncCart(List<TrackingItem> items);
   Future<void> removeFromCart(String itemId);
   Future<void> purchase(PurchaseTrackingRequest request);
-  Future<void> addToFavorites(String itemId);
-  Future<void> removeFromFavorites(String itemId);
   Future<List<CartItem>> serverCart();
   Future<catalog.Product?> productInfo(String itemId);
 }
@@ -331,18 +341,6 @@ class SdkShopCartBackend implements ShopCartBackend {
   Future<void> purchase(PurchaseTrackingRequest request) {
     _logEvent(shopPurchaseEventLog(request));
     return _sdk.tracking.purchase(request);
-  }
-
-  @override
-  Future<void> addToFavorites(String itemId) {
-    _logEvent('wish $itemId');
-    return _sdk.tracking.addToFavorites(itemId);
-  }
-
-  @override
-  Future<void> removeFromFavorites(String itemId) {
-    _logEvent('remove_wish $itemId');
-    return _sdk.tracking.removeFromFavorites(itemId);
   }
 
   @override
@@ -424,18 +422,23 @@ void _send(String what, Future<void> Function() call) {
   );
 }
 
-/// What a purchase bought, for the "Order placed" screen and the tests.
+/// What a purchase bought, for the "Order placed" screen, the demo's order history and
+/// the tests.
 @immutable
 class ShopPurchase {
   const ShopPurchase({
     required this.orderId,
     required this.total,
     required this.lines,
+    this.placedAt = 0,
   });
 
   final String orderId;
   final double total;
   final List<ShopCartLine> lines;
+
+  /// When it was bought, ms since the epoch.
+  final int placedAt;
 }
 
 /// The demo shop's cart: lines kept between launches under [shopCartKey], the cart
@@ -447,11 +450,16 @@ class ShopCartStore extends ChangeNotifier {
     required this.backend,
     required Future<SharedPreferences> preferences,
     int Function()? now,
+    this.onPurchase,
   }) : _now = now ?? (() => DateTime.now().millisecondsSinceEpoch) {
     ready = _load(preferences);
   }
 
   final ShopCartBackend backend;
+
+  /// Every purchase, once its event is on its way: the demo keeps it in its order
+  /// history ([ShopStores.orders]).
+  final void Function(ShopPurchase purchase)? onPurchase;
   final int Function() _now;
   SharedPreferences? _preferences;
   List<ShopCartLine> _lines = const <ShopCartLine>[];
@@ -599,6 +607,29 @@ class ShopCartStore extends ChangeNotifier {
     }
   }
 
+  /// "Repeat" of an order: every line with its own quantity, selected; a product
+  /// already in the cart takes the quantity on top (up to [shopMaxQuantity]). One cart
+  /// sync goes out for all of them. Lines without an id are skipped.
+  Future<void> addAll(Iterable<ShopCartLine> lines) async {
+    await ready;
+    final added = _oneLinePerId(lines);
+    if (added.isEmpty) return;
+    final merged = [..._lines];
+    for (final line in added) {
+      final index = merged.indexWhere((old) => old.id == line.id);
+      if (index < 0) {
+        merged.add(line.copyWith(selected: true));
+      } else {
+        merged[index] = merged[index].copyWith(
+          quantity: shopQuantity(merged[index].quantity + line.quantity),
+          selected: true,
+        );
+      }
+    }
+    _set(merged);
+    _syncCart();
+  }
+
   /// The quantity field: 1…[shopMaxQuantity]; sends the cart sync.
   Future<void> setQuantity(String id, int quantity) async {
     await ready;
@@ -660,10 +691,12 @@ class ShopCartStore extends ChangeNotifier {
         if (wanted.contains(line.id)) line,
     ];
     if (bought.isEmpty) return null;
+    final now = _now();
     final purchase = ShopPurchase(
-      orderId: 'demo-${_now()}',
+      orderId: 'demo-$now',
       total: (_total(bought) * 100).round() / 100,
       lines: bought,
+      placedAt: now,
     );
     _send(
       'purchase',
@@ -687,6 +720,7 @@ class ShopCartStore extends ChangeNotifier {
         if (!wanted.contains(line.id)) line,
     ]);
     _syncCart();
+    onPurchase?.call(purchase);
     return purchase;
   }
 
@@ -740,105 +774,88 @@ class ShopCartStore extends ChangeNotifier {
   }
 }
 
-/// The demo shop's favorites: product ids kept under [shopFavoritesKey]; the heart of a
-/// cart row toggles them and sends `addToFavorites` / `removeFromFavorites`.
-class ShopFavoritesStore extends ChangeNotifier {
-  ShopFavoritesStore({
-    required this.backend,
-    required Future<SharedPreferences> preferences,
-  }) {
-    ready = _load(preferences);
-  }
-
-  final ShopCartBackend backend;
-  SharedPreferences? _preferences;
-  Set<String> _ids = const <String>{};
-
-  late final Future<void> ready;
-
-  Set<String> get ids => _ids;
-
-  bool contains(String id) => _ids.contains(id);
-
-  Future<void> _load(Future<SharedPreferences> preferences) async {
-    final SharedPreferences prefs;
-    try {
-      prefs = _preferences = await preferences;
-    } catch (error) {
-      debugPrint('Shop: no storage, favorites live for this launch — $error');
-      return;
-    }
-    try {
-      final text = prefs.getString(shopFavoritesKey);
-      if (text == null) return;
-      _ids = Set<String>.unmodifiable(
-        (jsonDecode(text) as List<Object?>).whereType<String>().where(
-          (id) => id.isNotEmpty,
-        ),
-      );
-    } catch (error) {
-      debugPrint('Shop: the stored favorites are unreadable, dropped — $error');
-      _ids = const <String>{};
-      await _forget(prefs, shopFavoritesKey);
-    }
-    notifyListeners();
-  }
-
-  /// The heart: on sends `addToFavorites`, off `removeFromFavorites`.
-  Future<void> set(String id, bool favorite) async {
-    await ready;
-    if (_ids.contains(id) == favorite) return;
-    _ids = Set<String>.unmodifiable(
-      favorite ? {..._ids, id} : _ids.difference({id}),
-    );
-    notifyListeners();
-    _keep(_preferences, shopFavoritesKey, jsonEncode([..._ids]));
-    if (favorite) {
-      _send('add to favorites', () => backend.addToFavorites(id));
-    } else {
-      _send('remove from favorites', () => backend.removeFromFavorites(id));
-    }
-  }
-}
-
-/// The cart and the favorites of each shop instance, made on first use; the cart takes
-/// the server's cart back once per launch.
+/// The cart, the favorites and the order history of each shop instance, made on first
+/// use; the cart takes the server's cart back once per launch, and every purchase of it
+/// goes into the order history.
 abstract final class ShopStores {
   static final Map<String, ShopCartStore> _carts = <String, ShopCartStore>{};
-  static final Map<String, ShopFavoritesStore> _favorites =
-      <String, ShopFavoritesStore>{};
+  static final Map<String, PersonalizationFavorites> _favorites =
+      <String, PersonalizationFavorites>{};
+  static final Map<String, ShopOrderHistory> _orders =
+      <String, ShopOrderHistory>{};
+  static final Map<String, ShopCustomerStore> _customers =
+      <String, ShopCustomerStore>{};
+  static bool _legacyFavoritesDropped = false;
 
   static ShopCartStore cart(String shopId) => _carts.putIfAbsent(shopId, () {
     final store = ShopCartStore(
       backend: SdkShopCartBackend(shopId),
       preferences: SharedPreferences.getInstance(),
+      onPurchase: (purchase) => unawaited(orders(shopId).add(purchase)),
     );
     unawaited(store.restoreFromServer());
     return store;
   });
 
-  static ShopFavoritesStore favorites(String shopId) => _favorites.putIfAbsent(
+  /// The orders placed in the demo's cart, kept on the device: the demo's order
+  /// history (see [ShopOrderHistory]).
+  static ShopOrderHistory orders(String shopId) => _orders.putIfAbsent(
     shopId,
-    () => ShopFavoritesStore(
-      backend: SdkShopCartBackend(shopId),
-      preferences: SharedPreferences.getInstance(),
-    ),
+    () => ShopOrderHistory(preferences: SharedPreferences.getInstance()),
   );
+
+  /// Who is signed in to the demo shop, kept on the device (see
+  /// [ShopCustomerStore]).
+  static ShopCustomerStore customer(String shopId) => _customers.putIfAbsent(
+    shopId,
+    () => ShopCustomerStore(preferences: SharedPreferences.getInstance()),
+  );
+
+  /// The kit's favorites of the shop: kept on the device with the products' cards, and
+  /// they send `wish` / `remove_wish` themselves, so the demo sends nothing of its own.
+  /// The demo's earlier favorites (ids only) are not carried over: their key goes once
+  /// per launch.
+  static PersonalizationFavorites favorites(String shopId) {
+    if (!_legacyFavoritesDropped) {
+      _legacyFavoritesDropped = true;
+      unawaited(_dropLegacyFavorites());
+    }
+    return _favorites[shopId] ??
+        PersonalizationFavorites.of(REES46.getInstance(shopId));
+  }
+
+  static Future<void> _dropLegacyFavorites() async {
+    try {
+      await _forget(
+        await SharedPreferences.getInstance(),
+        shopLegacyFavoritesKey,
+      );
+    } catch (error) {
+      debugPrint('Shop: $shopLegacyFavoritesKey not removed — $error');
+    }
+  }
 
   /// Puts given stores in place: for tests.
   @visibleForTesting
   static void use(
     String shopId, {
     ShopCartStore? cart,
-    ShopFavoritesStore? favorites,
+    PersonalizationFavorites? favorites,
+    ShopOrderHistory? orders,
+    ShopCustomerStore? customer,
   }) {
     if (cart != null) _carts[shopId] = cart;
     if (favorites != null) _favorites[shopId] = favorites;
+    if (orders != null) _orders[shopId] = orders;
+    if (customer != null) _customers[shopId] = customer;
   }
 
   @visibleForTesting
   static void reset() {
     _carts.clear();
     _favorites.clear();
+    _orders.clear();
+    _customers.clear();
+    _legacyFavoritesDropped = false;
   }
 }

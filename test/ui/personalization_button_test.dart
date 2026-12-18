@@ -79,6 +79,41 @@ void main() {
     }
   });
 
+  testWidgets('a label next to an icon is cut with an ellipsis when the '
+      'button is narrower than both; unbounded, it keeps its width', (
+    tester,
+  ) async {
+    Widget button() => PersonalizationButton(
+      label: 'Repeat the order',
+      size: PersonalizationButtonSize.md,
+      iconStart: PersonalizationIcons.arrowRotateCw,
+      onPressed: () {},
+      iconBuilder: kitIcon,
+    );
+    // In a horizontal row without Expanded: by its content, as before.
+    await tester.pumpWidget(_host(Row(children: [button()])));
+    expect(tester.takeException(), isNull);
+    final free = tester.getRect(find.byType(PersonalizationButton));
+    expect(
+      free.width,
+      12 + 24 + 8 + tester.getSize(find.byType(Text)).width + 16,
+    );
+
+    // Squeezed: no overflow, the icon stays, the label is cut.
+    await tester.pumpWidget(_host(SizedBox(width: 120, child: button())));
+    expect(tester.takeException(), isNull);
+    expect(tester.getSize(find.byType(PersonalizationButton)).width, 120);
+    expect(tester.getSize(find.byType(KitIcon)).width, 24);
+    expect(
+      tester.getSize(find.byType(Text)).width,
+      lessThanOrEqualTo(120 - 12 - 24 - 8 - 16),
+    );
+    expect(
+      tester.widget<Text>(find.byType(Text)).overflow,
+      TextOverflow.ellipsis,
+    );
+  });
+
   testWidgets('a rounded icon button is a circle', (tester) async {
     await tester.pumpWidget(
       _host(

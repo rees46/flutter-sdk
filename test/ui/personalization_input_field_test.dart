@@ -714,4 +714,105 @@ void main() {
     expect(find.bySemanticsLabel('Decrease'), findsOneWidget);
     semantics.dispose();
   });
+
+  testWidgets('the host\'s keyboard, its action, autofill and scroll padding '
+      'over those of the type', (tester) async {
+    await _pump(
+      tester,
+      const PersonalizationInputField(
+        type: PersonalizationInputFieldType.input,
+        label: 'Phone',
+        keyboardType: TextInputType.phone,
+        textInputAction: TextInputAction.next,
+        autofillHints: [AutofillHints.telephoneNumber],
+        scrollPadding: EdgeInsets.only(bottom: 120),
+      ),
+    );
+    var field = _textField(tester);
+    expect(field.keyboardType, TextInputType.phone);
+    expect(field.textInputAction, TextInputAction.next);
+    expect(field.autofillHints, [AutofillHints.telephoneNumber]);
+    expect(field.scrollPadding, const EdgeInsets.only(bottom: 120));
+
+    // Without them — the type's: done, the system's 20 around.
+    await _pump(
+      tester,
+      PersonalizationInputField(
+        key: UniqueKey(),
+        type: PersonalizationInputFieldType.input,
+      ),
+    );
+    field = _textField(tester);
+    expect(field.keyboardType, TextInputType.text);
+    expect(field.textInputAction, TextInputAction.done);
+    expect(field.scrollPadding, const EdgeInsets.all(20));
+  });
+
+  testWidgets('a field given none of the new parameters is the field it was '
+      'before them: the TextField\'s own autofill (on, no hints), keyboard, '
+      'action and scroll padding', (tester) async {
+    const plain = TextField();
+    // Every type with a field to type in (Select has none).
+    for (final type in [
+      PersonalizationInputFieldType.search,
+      PersonalizationInputFieldType.input,
+      PersonalizationInputFieldType.number,
+      PersonalizationInputFieldType.password,
+    ]) {
+      await _pump(
+        tester,
+        PersonalizationInputField(key: UniqueKey(), type: type),
+      );
+      final field = _textField(tester);
+      expect(field.autofillHints, plain.autofillHints, reason: '$type');
+      expect(field.scrollPadding, plain.scrollPadding, reason: '$type');
+      final editable = tester.state<EditableTextState>(
+        find.byType(EditableText),
+      );
+      expect(
+        editable.textInputConfiguration.autofillConfiguration.enabled,
+        isTrue,
+        reason: '$type',
+      );
+    }
+    // The type's keyboard and action, as before.
+    Future<TextField> of(PersonalizationInputFieldType type) async {
+      await _pump(
+        tester,
+        PersonalizationInputField(key: UniqueKey(), type: type),
+      );
+      return _textField(tester);
+    }
+
+    expect(
+      (await of(PersonalizationInputFieldType.input)).keyboardType,
+      TextInputType.text,
+    );
+    expect(
+      (await of(PersonalizationInputFieldType.input)).textInputAction,
+      TextInputAction.done,
+    );
+    expect(
+      (await of(PersonalizationInputFieldType.search)).textInputAction,
+      TextInputAction.search,
+    );
+    expect(
+      (await of(PersonalizationInputFieldType.password)).keyboardType,
+      TextInputType.visiblePassword,
+    );
+
+    // null turns the autofill off, as at the TextField.
+    await _pump(
+      tester,
+      PersonalizationInputField(key: UniqueKey(), autofillHints: null),
+    );
+    expect(
+      tester
+          .state<EditableTextState>(find.byType(EditableText))
+          .textInputConfiguration
+          .autofillConfiguration
+          .enabled,
+      isFalse,
+    );
+  });
 }

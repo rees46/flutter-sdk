@@ -1,0 +1,358 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:rees46_sdk/rees46_sdk.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'shop.dart';
+import 'shop_cart_store.dart';
+
+/// Key of the stored signed-in customer.
+const String shopCustomerKey = 'demo_shop_customer';
+
+/// The code the demo's stub takes for a wrong one.
+const String shopWrongCode = '000000';
+
+/// The demo's note under the forms of the sign-in and the registration: the kit's
+/// replaceable caption, not an API of its own.
+const String shopAuthNote =
+    'Demo: no SMS is sent. Any 6 digits sign you in; 000000 is a wrong code.';
+
+/// The demo's source of codes: a stub with no network. A code is "sent" after
+/// [delay]; a check answers after [delay] too: [shopWrongCode] is a wrong code, any
+/// other full code is right.
+///
+/// The SMS codes of REES46 are those of the loyalty program (`POST /loyalty/otp/send`,
+/// `GET /loyalty/otp/check`), and both take the shop's secret, which a mobile app must
+/// not hold: a real app asks its own backend here.
+PersonalizationAuthSource shopAuthSource({
+  Duration delay = const Duration(milliseconds: 500),
+}) => PersonalizationAuthSource(
+  sendCode: (phone, purpose) async {
+    await Future<void>.delayed(delay);
+    return PersonalizationAuthResult.ok;
+  },
+  checkCode: (phone, code, purpose, form) async {
+    await Future<void>.delayed(delay);
+    return code == shopWrongCode
+        ? PersonalizationAuthResult.wrongCode
+        : PersonalizationAuthResult.ok;
+  },
+);
+
+/// A phone as the demo keeps and sends it: a plus and the digits; a Russian 8 in front
+/// of 10 digits is 7 ("8 (999) 123-45-67" → "+79991234567").
+String shopPhone(String phone) {
+  var digits = phone.replaceAll(RegExp(r'\D'), '');
+  if (digits.length == 11 && digits.startsWith('8')) {
+    digits = '7${digits.substring(1)}';
+  }
+  return '+$digits';
+}
+
+/// A phone to show: "+7 (999) 123-45-67" for a Russian one, else as [shopPhone] gives
+/// it.
+String shopPhoneText(String phone) {
+  final normal = shopPhone(phone);
+  final digits = normal.substring(1);
+  if (digits.length != 11 || !digits.startsWith('7')) return normal;
+  return '+7 (${digits.substring(1, 4)}) ${digits.substring(4, 7)}-'
+      '${digits.substring(7, 9)}-${digits.substring(9)}';
+}
+
+/// The demo's check of a phone: 10 to 15 digits.
+String? shopValidatePhone(String phone) {
+  if (phone.isEmpty) return PersonalizationLoginScreen.defaultEmptyPhoneText;
+  final digits = phone.replaceAll(RegExp(r'\D'), '').length;
+  return digits < 10 || digits > 15 ? shopInvalidPhoneText : null;
+}
+
+/// What the demo says of a phone that is not of 10 to 15 digits.
+const String shopInvalidPhoneText = 'Enter a valid phone number';
+
+/// The customer the demo has signed in: the phone and, after a registration, the
+/// name and the e-mail.
+@immutable
+class ShopCustomer {
+  const ShopCustomer({required this.phone, this.name, this.email});
+
+  /// As [shopPhone] gives it.
+  final String phone;
+  final String? name;
+  final String? email;
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'phone': phone,
+    'name': ?name,
+    'email': ?email,
+  };
+
+  /// Throws on anything that is not a customer.
+  factory ShopCustomer.fromJson(Map<String, Object?> json) => ShopCustomer(
+    phone: json['phone']! as String,
+    name: json['name'] as String?,
+    email: json['email'] as String?,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is ShopCustomer &&
+      other.phone == phone &&
+      other.name == name &&
+      other.email == email;
+
+  @override
+  int get hashCode => Object.hash(phone, name, email);
+}
+
+/// Who is signed in to the demo shop, kept on the device under [shopCustomerKey]:
+/// only the demo's own state. Signing out forgets it and nothing else — the favorites
+/// and the orders stay, and `deleteUserCredentials` is not called.
+class ShopCustomerStore extends ChangeNotifier {
+  ShopCustomerStore({required Future<SharedPreferences> preferences}) {
+    ready = _load(preferences);
+  }
+
+  SharedPreferences? _preferences;
+  ShopCustomer? _customer;
+
+  /// Signed in or out before the stored customer was read: the stored one is stale.
+  bool _changed = false;
+  bool _read = false;
+
+  /// Done once the stored customer is read; never fails.
+  late final Future<void> ready;
+
+  /// The signed-in customer; `null` — no one, or not known yet ([loaded]).
+  ShopCustomer? get customer => _customer;
+
+  /// Who is signed in is known: the stored customer is read (or could not be), or
+  /// someone signed in or out since the launch. Until then the account shows neither
+  /// "Log in" nor a profile.
+  bool get loaded => _read || _changed;
+
+  Future<void> _load(Future<SharedPreferences> preferences) async {
+    try {
+      await _readStored(preferences);
+    } finally {
+      _read = true;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _readStored(Future<SharedPreferences> preferences) async {
+    final SharedPreferences prefs;
+    try {
+      prefs = _preferences = await preferences;
+    } catch (error) {
+      debugPrint(
+        'Shop: no storage, the sign-in lives for this launch — $error',
+      );
+      return;
+    }
+    if (_changed) return;
+    try {
+      final text = prefs.getString(shopCustomerKey);
+      if (text == null) return;
+      _customer = ShopCustomer.fromJson(
+        jsonDecode(text) as Map<String, Object?>,
+      );
+    } catch (error) {
+      // The kind of the error only: its text may hold the record (the phone, the
+      // name, the e-mail), and debugPrint writes in a release build too.
+      debugPrint(
+        'Shop: the stored customer is unreadable, dropped — '
+        '${error.runtimeType}',
+      );
+      await _forget(prefs);
+    }
+  }
+
+  /// [customer] is signed in, on the device too.
+  Future<void> signIn(ShopCustomer customer) async {
+    _changed = true;
+    _customer = customer;
+    notifyListeners();
+    await ready;
+    final prefs = _preferences;
+    if (prefs == null) return;
+    try {
+      await prefs.setString(shopCustomerKey, jsonEncode(customer.toJson()));
+    } catch (error) {
+      debugPrint('Shop: $shopCustomerKey not kept — $error');
+    }
+  }
+
+  /// No one is signed in, on the device too.
+  Future<void> signOut() async {
+    _changed = true;
+    _customer = null;
+    notifyListeners();
+    await ready;
+    final prefs = _preferences;
+    if (prefs != null) await _forget(prefs);
+  }
+
+  static Future<void> _forget(SharedPreferences prefs) async {
+    try {
+      await prefs.remove(shopCustomerKey);
+    } catch (error) {
+      debugPrint('Shop: $shopCustomerKey not removed — $error');
+    }
+  }
+}
+
+/// How the demo writes the customer to the profile; tests put their own.
+@visibleForTesting
+Future<void> Function(String shopId, ProfileUpdateRequest request)
+shopSetProfile = _setProfile;
+
+Future<void> _setProfile(String shopId, ProfileUpdateRequest request) =>
+    REES46.getInstance(shopId).profile.set(request);
+
+/// [customer] signed in or registered: the demo keeps them and writes to the profile
+/// what it has — the phone, the e-mail, the name — as the loyalty app does. A profile
+/// that cannot be written is only logged.
+Future<void> shopSignedIn(String shopId, ShopCustomer customer) async {
+  final signIn = ShopStores.customer(shopId).signIn(customer);
+  try {
+    await shopSetProfile(
+      shopId,
+      ProfileUpdateRequest(
+        phone: customer.phone,
+        email: customer.email,
+        firstName: customer.name,
+      ),
+    );
+  } catch (error) {
+    debugPrint('Shop: the profile not set — $error');
+  }
+  await signIn;
+}
+
+/// Back to the account the sign-in was opened from ([returnTo]); without it, to the
+/// first page.
+void _returnTo(BuildContext context, Route<Object?>? returnTo) => Navigator.of(
+  context,
+).popUntil((route) => route == returnTo || route.isFirst);
+
+/// The sign-in of the demo shop: the kit's login screen as it is, under the Header,
+/// with the demo's stub of codes ([shopAuthSource]) and its note. "Create an
+/// account" opens the registration. Signed in, the demo keeps the customer, writes
+/// the profile ([shopSignedIn]) and returns to the account. The kit's screen reports
+/// `login` to popups v3 itself.
+class ShopLoginScreen extends StatelessWidget {
+  const ShopLoginScreen({
+    super.key,
+    required this.shopId,
+    this.returnTo,
+    this.source,
+  });
+
+  final String shopId;
+
+  /// The page to return to once signed in; `null` — the first one.
+  final Route<Object?>? returnTo;
+
+  /// The codes; `null` — the demo's stub.
+  final PersonalizationAuthSource? source;
+
+  /// The demo's stub, one for every page.
+  static final PersonalizationAuthSource stub = shopAuthSource();
+
+  /// Opens the sign-in over [context]'s page, which it returns to once signed in.
+  /// Unnamed: the kit's screen reports its code itself.
+  static void open(BuildContext context, String shopId) {
+    final returnTo = ModalRoute.of(context);
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ShopLoginScreen(shopId: shopId, returnTo: returnTo),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ShopScaffold(
+      header: ShopHeader(shopId: shopId, onAccount: () {}),
+      // No safe area around: the kit's screen keeps its end above the home indicator.
+      body: PersonalizationLoginScreen(
+        shopId: shopId,
+        source: source ?? stub,
+        onSignedIn: (phone) {
+          unawaited(
+            shopSignedIn(shopId, ShopCustomer(phone: shopPhone(phone))),
+          );
+          _returnTo(context, returnTo);
+        },
+        onRegister: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => ShopRegistrationScreen(
+              shopId: shopId,
+              returnTo: returnTo,
+              source: source,
+            ),
+          ),
+        ),
+        onBack: () => Navigator.of(context).maybePop(),
+        onError: (error) => debugPrint('Shop: sign-in — $error'),
+        validatePhone: shopValidatePhone,
+        formatPhone: shopPhoneText,
+        noteText: shopAuthNote,
+        iconBuilder: shopIcon,
+      ),
+    );
+  }
+}
+
+/// The registration of the demo shop: the kit's registration screen as it is, under
+/// the Header, with the demo's stub of codes. "Continue" of the success keeps the
+/// customer with the name and the e-mail, writes the profile and returns to the
+/// account. The kit's screen reports `registration` to popups v3 itself.
+class ShopRegistrationScreen extends StatelessWidget {
+  const ShopRegistrationScreen({
+    super.key,
+    required this.shopId,
+    this.returnTo,
+    this.source,
+  });
+
+  final String shopId;
+
+  /// The page to return to once registered; `null` — the first one.
+  final Route<Object?>? returnTo;
+
+  /// The codes; `null` — the demo's stub.
+  final PersonalizationAuthSource? source;
+
+  @override
+  Widget build(BuildContext context) {
+    return ShopScaffold(
+      header: ShopHeader(shopId: shopId, onAccount: () {}),
+      body: PersonalizationRegistrationScreen(
+        shopId: shopId,
+        source: source ?? ShopLoginScreen.stub,
+        onRegistered: (form) {
+          unawaited(
+            shopSignedIn(
+              shopId,
+              ShopCustomer(
+                phone: shopPhone(form.phone),
+                name: form.name,
+                email: form.email,
+              ),
+            ),
+          );
+          _returnTo(context, returnTo);
+        },
+        onBack: () => Navigator.of(context).maybePop(),
+        onError: (error) => debugPrint('Shop: registration — $error'),
+        validatePhone: shopValidatePhone,
+        formatPhone: shopPhoneText,
+        noteText: shopAuthNote,
+        iconBuilder: shopIcon,
+      ),
+    );
+  }
+}

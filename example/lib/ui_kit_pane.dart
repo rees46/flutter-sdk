@@ -8,6 +8,7 @@ import 'package:rees46_sdk/rees46_sdk.dart';
 
 import 'app_theme_mode.dart';
 import 'demo_app.dart';
+import 'shop/shop_auth.dart';
 import 'stories_polls_demo.dart';
 
 part 'ui_kit_cards.dart';
@@ -18,7 +19,8 @@ part 'ui_kit_cards.dart';
 /// design file defines; "Blocks" shows the compositions built from them
 /// (the live recommender block of the demo shop, product cards, products blocks,
 /// instant search, the catalogue, the filters screen, in-app popups, the toast,
-/// the loyalty card);
+/// the loyalty card, the account screen, the orders, the sign-in and the
+/// registration on the demo's stub of codes);
 /// "Cards" shows the cards of a cart, orders, messages, a profile, a product and its
 /// reviews, by group;
 /// "Search" runs the two data-bound search widgets against the demo shop: the
@@ -430,6 +432,11 @@ final List<_Exhibit> _componentExhibits = [
       ],
     );
   }),
+  _Exhibit(
+    'Code Field — empty; typed; with the error; 4 digits in one group (a full '
+    'code shows a toast)',
+    (context) => const _CodeFieldExhibit(),
+  ),
   _Exhibit('Field Label, Field Message — LG / MD / SM', (context) {
     return _Column(
       children: [
@@ -1353,6 +1360,36 @@ List<_Exhibit> _blockExhibits(String shopId) => [
     'Loyalty Card — brand colour, stamps 4 of 5',
     (context) => _loyaltyCard(context, stamps: 4, brand: true),
   ),
+  _Exhibit.wide(
+    'Account screen — the mock-up: profile, loyalty card, every item, badges '
+    '2 and 33 (a tap shows a toast)',
+    _accountScreen,
+  ),
+  _Exhibit.wide(
+    'Orders screen — the mock-up: 2 current and 3 finished orders, Rate '
+    'products (a tap shows a toast)',
+    _ordersScreen,
+  ),
+  _Exhibit.wide(
+    'Login screen — the demo\'s stub of codes, no network: any 6 digits sign '
+    'in, 000000 is a wrong code (the result shows a toast)',
+    _loginScreen,
+  ),
+  _Exhibit.wide(
+    'Registration screen — the same stub; Continue of the success shows the '
+    'form in a toast',
+    _registrationScreen,
+  ),
+  _Exhibit.wide(
+    'Order screen — finished: totals with Paid, Repeat and Return (a tap shows '
+    'a toast)',
+    (context) => _orderScreen(context, _receivedOrder, cancel: false),
+  ),
+  _Exhibit.wide(
+    'Order screen — current: totals with To pay, Repeat and Cancel (a tap '
+    'shows a toast)',
+    (context) => _orderScreen(context, _expectedOrder, cancel: true),
+  ),
 ];
 
 /// The recommender block the demo shop serves (api.rees46.ru).
@@ -2265,7 +2302,296 @@ Widget _loyaltyCard(
   );
 }
 
+/// The kit's account screen with the mock-up's data, as a host with a sign-in would
+/// fill it: the profile and the loyalty card are the host's own data (the API gives
+/// neither the name and phone nor the bonuses without the shop's secret). Every item
+/// has a handler, so all six show; a tap only shows a toast. No screen code: nothing
+/// goes to popups v3 from the showcase.
+Widget _accountScreen(BuildContext context) {
+  void toast(String text) => PersonalizationToast.show(context, text);
+  return PersonalizationAccountScreen(
+    screenName: null,
+    profile: PersonalizationAccountProfile(
+      name: 'User Name',
+      details: '+7 (123) 123-45-67',
+      onEdit: () => toast('Edit the profile'),
+    ),
+    loyalty: PersonalizationAccountLoyalty(
+      balance: '50 550',
+      level: 'Basic',
+      code: _loyaltyCardNumber,
+      stamps: 2,
+      stampsTotal: 5,
+      // The kit never tints the host's logo: the demo tints it to Text/Primary.
+      logo: Image.asset(
+        'assets/uikit/loyalty_logo.png',
+        color: PersonalizationTheme.of(context).colors.textPrimary,
+      ),
+      stripe: const AssetImage('assets/uikit/loyalty_stripe.jpg'),
+      emblem: const AssetImage('assets/uikit/loyalty_emblem.png'),
+    ),
+    onOrders: () => toast('Orders'),
+    onFavorites: () => toast('Favorites'),
+    onMessages: () => toast('Messages'),
+    onReviews: () => toast('Reviews'),
+    onSubscriptions: () => toast('Subscriptions'),
+    onLogout: () => toast('Log out'),
+    ordersBadge: 2,
+    reviewsBadge: 33,
+    iconBuilder: _icon,
+  );
+}
+
+/// A product of the mock-up's orders: a picture of the showcase, a price, the units.
+PersonalizationOrderItem _orderItem(String seed, String price, int quantity) =>
+    PersonalizationOrderItem(
+      id: seed,
+      price: price,
+      image: _image(seed),
+      quantity: quantity,
+    );
+
+/// The four products the mock-up's orders show.
+final List<PersonalizationOrderItem> _orderItems = [
+  _orderItem('pegasus', '500 ₽', 2),
+  _orderItem('watch', '1 500 ₽', 1),
+  _orderItem('backpack', '350 ₽', 5),
+  _orderItem('bottle', '1 500 ₽', 1),
+];
+
+/// The finished order of the mock-up's details (686:7267): the discount in success,
+/// the bonuses in warning, as there.
+final PersonalizationOrder _receivedOrder = PersonalizationOrder(
+  id: 'o-345',
+  number: '345',
+  statusText: 'Received on September 30',
+  delivery: 'Courier',
+  status: PersonalizationOrderStatus.success,
+  finished: true,
+  items: _orderItems.take(2).toList(),
+  totals: const PersonalizationOrderTotals(
+    title: '2 items',
+    rows: [
+      PersonalizationOrderTotalsRow(label: 'Subtotal', value: '2 000 ₽'),
+      PersonalizationOrderTotalsRow(
+        label: 'Discount',
+        value: '−500 ₽',
+        tone: PersonalizationOrderTotalsTone.success,
+      ),
+      PersonalizationOrderTotalsRow(
+        label: 'Bonuses',
+        value: '−500',
+        tone: PersonalizationOrderTotalsTone.warning,
+      ),
+      PersonalizationOrderTotalsRow(
+        label: 'Delivery',
+        note: 'Courier:',
+        value: '250 ₽',
+      ),
+    ],
+    total: PersonalizationOrderTotalsRow(label: 'Paid', value: '1 250 ₽'),
+  ),
+  actionText: 'Rate products',
+);
+
+/// The current order of the mock-up's details (686:7568): the discount and the free
+/// delivery in success, the bonuses in warning, as there.
+final PersonalizationOrder _expectedOrder = PersonalizationOrder(
+  id: 'o-348',
+  number: '348',
+  statusText: 'Expected on October 5',
+  delivery: 'Pickup point',
+  status: PersonalizationOrderStatus.info,
+  items: _orderItems,
+  totals: const PersonalizationOrderTotals(
+    title: '5 items',
+    rows: [
+      PersonalizationOrderTotalsRow(label: 'Subtotal', value: '27 350 ₽'),
+      PersonalizationOrderTotalsRow(
+        label: 'Discount',
+        value: '−500 ₽',
+        tone: PersonalizationOrderTotalsTone.success,
+      ),
+      PersonalizationOrderTotalsRow(
+        label: 'Bonuses',
+        value: '−500',
+        tone: PersonalizationOrderTotalsTone.warning,
+      ),
+      PersonalizationOrderTotalsRow(
+        label: 'Delivery',
+        note: 'Pickup point:',
+        value: 'Free',
+        tone: PersonalizationOrderTotalsTone.success,
+      ),
+    ],
+    total: PersonalizationOrderTotalsRow(label: 'To pay', value: '25 000 ₽'),
+  ),
+);
+
+/// The orders of the mock-up's list (672:20183, 667:16275): two current, three
+/// finished, the colours of their bars as there.
+final List<PersonalizationOrder> _mockUpOrders = [
+  PersonalizationOrder(
+    id: 'o-347',
+    number: '347',
+    statusText: 'Being assembled',
+    delivery: 'Courier',
+    items: _orderItems,
+    actionText: 'Rate products',
+  ),
+  PersonalizationOrder(
+    id: 'o-346',
+    number: '346',
+    statusText: 'Expected on October 7',
+    delivery: 'Pickup point',
+    status: PersonalizationOrderStatus.info,
+    items: _orderItems.take(1).toList(),
+    actionText: 'Rate products',
+  ),
+  _receivedOrder,
+  PersonalizationOrder(
+    id: 'o-344',
+    number: '344',
+    statusText: 'Received on September 15',
+    delivery: 'Pickup point',
+    status: PersonalizationOrderStatus.success,
+    finished: true,
+    items: _orderItems,
+    actionText: 'Rate products',
+  ),
+  PersonalizationOrder(
+    id: 'o-343',
+    number: '343',
+    statusText: 'Cancelled on September 3',
+    delivery: 'Courier',
+    status: PersonalizationOrderStatus.warning,
+    finished: true,
+    items: _orderItems,
+    actionText: 'Rate products',
+  ),
+];
+
+/// The kit's orders screen with the mock-up's orders, as a host gives them from its
+/// backend; a tap only shows a toast. No screen code: nothing goes to popups v3 from
+/// the showcase.
+Widget _ordersScreen(BuildContext context) {
+  void toast(String text) => PersonalizationToast.show(context, text);
+  return PersonalizationOrdersScreen(
+    screenName: null,
+    loader: () async => _mockUpOrders,
+    onOrderClick: (order) => toast('Order #${order.number}'),
+    onProductClick: (order, item) =>
+        toast('Order #${order.number}: ${item.id}'),
+    onOrderAction: (order) => toast('Rate the products of #${order.number}'),
+    onBack: () => toast('Back'),
+    iconBuilder: _icon,
+  );
+}
+
+/// The kit's login screen with the demo's stub of codes ([shopAuthSource]): what a
+/// host gives it, its check and look of a phone, the demo's note. No screen code:
+/// nothing goes to popups v3 from the showcase.
+Widget _loginScreen(BuildContext context) {
+  void toast(String text) => PersonalizationToast.show(context, text);
+  return PersonalizationLoginScreen(
+    screenName: null,
+    source: ShopLoginScreen.stub,
+    onSignedIn: (phone) => toast('Signed in: ${shopPhoneText(phone)}'),
+    onRegister: () => toast('Create an account'),
+    onBack: () => toast('Back'),
+    validatePhone: shopValidatePhone,
+    formatPhone: shopPhoneText,
+    noteText: shopAuthNote,
+    iconBuilder: _icon,
+  );
+}
+
+/// The kit's registration screen with the same stub; Continue shows the form.
+Widget _registrationScreen(BuildContext context) {
+  void toast(String text) => PersonalizationToast.show(context, text);
+  return PersonalizationRegistrationScreen(
+    screenName: null,
+    source: ShopLoginScreen.stub,
+    onRegistered: (form) => toast(
+      'Registered: ${form.name}, ${shopPhoneText(form.phone)}'
+      '${form.email == null ? '' : ', ${form.email}'}'
+      '${form.newsletter ? ', news on' : ''}',
+    ),
+    onBack: () => toast('Back'),
+    validatePhone: shopValidatePhone,
+    formatPhone: shopPhoneText,
+    noteText: shopAuthNote,
+    iconBuilder: _icon,
+  );
+}
+
+/// The kit's order screen with [order] of the mock-up: Repeat and, for a finished
+/// order, Return, for a current one Cancel — the host decides what an order allows.
+Widget _orderScreen(
+  BuildContext context,
+  PersonalizationOrder order, {
+  required bool cancel,
+}) {
+  void toast(String text) => PersonalizationToast.show(context, text);
+  return PersonalizationOrderScreen(
+    order: order,
+    screenName: null,
+    onRepeat: (order) => toast('Repeat #${order.number}'),
+    onReturn: cancel ? null : (order) => toast('Return #${order.number}'),
+    onCancel: cancel ? (order) => toast('Cancel #${order.number}') : null,
+    onProductClick: (order, item) => toast(item.id),
+    onBack: () => toast('Back'),
+    iconBuilder: _icon,
+  );
+}
+
 // --- Stateful exhibits ------------------------------------------------------
+
+/// The code field in its states, each with its own controller: empty; typed and in
+/// focus; with the error "Wrong code" (the next digit takes it off); 4 digits.
+class _CodeFieldExhibit extends StatefulWidget {
+  const _CodeFieldExhibit();
+
+  @override
+  State<_CodeFieldExhibit> createState() => _CodeFieldExhibitState();
+}
+
+class _CodeFieldExhibitState extends State<_CodeFieldExhibit> {
+  final PersonalizationCodeFieldController _empty =
+      PersonalizationCodeFieldController();
+  final PersonalizationCodeFieldController _typed =
+      PersonalizationCodeFieldController(code: '123');
+  final PersonalizationCodeFieldController _wrong =
+      PersonalizationCodeFieldController(code: '123455')..showError();
+  final PersonalizationCodeFieldController _four =
+      PersonalizationCodeFieldController(code: '12');
+
+  @override
+  void dispose() {
+    for (final controller in [_empty, _typed, _wrong, _four]) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    void complete(String code) =>
+        PersonalizationToast.show(context, 'onComplete: $code');
+    return _Column(
+      children: [
+        PersonalizationCodeField(controller: _empty, onComplete: complete),
+        PersonalizationCodeField(controller: _typed, onComplete: complete),
+        PersonalizationCodeField(controller: _wrong, onComplete: complete),
+        PersonalizationCodeField(
+          controller: _four,
+          length: 4,
+          onComplete: complete,
+        ),
+      ],
+    );
+  }
+}
 
 /// A value the exhibit keeps: the kit's controls draw what the host gives them.
 class _Keep<T> extends StatefulWidget {

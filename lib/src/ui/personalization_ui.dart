@@ -28,6 +28,7 @@ export 'components/personalization_state.dart';
 export 'components/personalization_button.dart';
 export 'components/personalization_button_group.dart';
 export 'components/personalization_input_field.dart';
+export 'components/personalization_code_field.dart';
 export 'components/personalization_field_label.dart'
     hide personalizationFieldTextStyle;
 export 'components/personalization_field_message.dart';
@@ -61,7 +62,9 @@ export 'components/personalization_products_block.dart';
 export 'components/personalization_cart_item.dart';
 export 'components/personalization_cart_bar.dart';
 export 'components/personalization_order_product.dart';
-export 'components/personalization_order_card.dart';
+export 'components/personalization_order_card.dart'
+    hide PersonalizationOrderStatusHeader;
+export 'components/personalization_order_totals.dart';
 export 'components/personalization_profile_card.dart';
 export 'components/personalization_message_group.dart';
 export 'components/personalization_message.dart';
@@ -106,6 +109,31 @@ export 'widgets/personalization_instant_search_field.dart';
 export 'widgets/personalization_search_results_screen.dart';
 export 'widgets/personalization_category_screen.dart';
 export 'widgets/personalization_recommender_block.dart';
+// Избранное на устройстве и его экран.
+export 'widgets/personalization_favorites.dart'
+    hide forgetFavoritesOf, favoritesWipesOf, mergeFavoritesUnlessWiped;
+export 'widgets/personalization_favorites_screen.dart';
+// Экран подписок кабинета.
+export 'widgets/personalization_subscriptions_screen.dart';
+// Главная кабинета.
+export 'widgets/personalization_account_screen.dart';
+// Заказы кабинета: модель, список и детали.
+export 'widgets/personalization_order.dart'
+    hide
+        orderQuantityText,
+        defaultOrderQuantityText,
+        orderItemImage,
+        orderCardProducts,
+        OrderScreenReporter;
+export 'widgets/personalization_orders_screen.dart';
+export 'widgets/personalization_order_screen.dart';
+// Вход и регистрация по коду из SMS: источник хоста, модели и экраны. Из общего шага
+// кода (personalization_auth_steps.dart) — только контроллер экрана.
+export 'widgets/personalization_auth.dart';
+export 'widgets/personalization_auth_steps.dart'
+    show PersonalizationAuthController;
+export 'widgets/personalization_login_screen.dart';
+export 'widgets/personalization_registration_screen.dart';
 // Модели блока сторис живут рядом с остальными ответами SDK. Списком, а не целиком: модели
 // опросов и «Поделиться» в той же библиотеке экспортирует `src/v3/personalization_v3.dart`.
 export '../stories/stories_response.dart'

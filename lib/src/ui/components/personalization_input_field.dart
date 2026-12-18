@@ -74,6 +74,10 @@ class PersonalizationInputField extends StatefulWidget {
     this.showPasswordLabel = 'Show password',
     this.hidePasswordLabel = 'Hide password',
     this.multiline = false,
+    this.keyboardType,
+    this.textInputAction,
+    this.autofillHints = const <String>[],
+    this.scrollPadding = const EdgeInsets.all(20),
   }) : assert(step > 0);
 
   final TextEditingController? controller;
@@ -117,6 +121,24 @@ class PersonalizationInputField extends StatefulWidget {
   /// до шести строк и дальше прокручивается внутри. Return — новая строка, поэтому
   /// [onSubmitted] не зовётся. На другие типы не влияет.
   final bool multiline;
+
+  /// Клавиатура поля вместо той, что даёт тип: телефон, почта. `null` — по типу (у
+  /// Number — цифры, у Password — видимый пароль, у многострочного — текст со строками).
+  final TextInputType? keyboardType;
+
+  /// Кнопка действия на клавиатуре вместо той, что даёт тип: «дальше» в форме. `null` —
+  /// «искать» у Search, новая строка у многострочного, «готово» у остальных.
+  final TextInputAction? textInputAction;
+
+  /// Что автозаполнение системы может подставить в поле
+  /// (`AutofillHints.telephoneNumber`, `AutofillHints.email`). По умолчанию пусто — как
+  /// у [TextField]: поле участвует в автозаполнении без подсказок, как до этого
+  /// параметра; `null` — автозаполнение у поля выключено.
+  final Iterable<String>? autofillHints;
+
+  /// Сколько места вокруг поля держать видимым, когда к нему прокручивают (клавиатура
+  /// открылась): снизу — чтобы кнопка под полем не уходила под клавиатуру.
+  final EdgeInsets scrollPadding;
 
   /// Подписи кнопок-иконок для скринридера: крестик Search, минус и плюс Number, иконка
   /// Password (по тому, что она сделает).
@@ -474,25 +496,31 @@ class _PersonalizationInputFieldState extends State<PersonalizationInputField> {
         enabled: widget.enabled,
         onChanged: _changed,
         onSubmitted: _submitted,
-        textInputAction: widget.type == PersonalizationInputFieldType.search
-            ? TextInputAction.search
-            : _multiline
-            ? TextInputAction.newline
-            : TextInputAction.done,
+        textInputAction:
+            widget.textInputAction ??
+            (widget.type == PersonalizationInputFieldType.search
+                ? TextInputAction.search
+                : _multiline
+                ? TextInputAction.newline
+                : TextInputAction.done),
         minLines: _multiline ? 1 : null,
         maxLines: _multiline ? _maxLines : 1,
         textAlignVertical: _multiline ? TextAlignVertical.top : null,
         textAlign: number ? TextAlign.center : TextAlign.start,
-        keyboardType: number
-            ? TextInputType.numberWithOptions(
-                signed: _signed,
-                decimal: _decimal,
-              )
-            : password
-            ? TextInputType.visiblePassword
-            : _multiline
-            ? TextInputType.multiline
-            : null,
+        keyboardType:
+            widget.keyboardType ??
+            (number
+                ? TextInputType.numberWithOptions(
+                    signed: _signed,
+                    decimal: _decimal,
+                  )
+                : password
+                ? TextInputType.visiblePassword
+                : _multiline
+                ? TextInputType.multiline
+                : null),
+        autofillHints: widget.autofillHints,
+        scrollPadding: widget.scrollPadding,
         inputFormatters: number
             ? <FilteringTextInputFormatter>[
                 FilteringTextInputFormatter.allow(

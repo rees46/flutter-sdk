@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rees46_sdk/rees46_sdk.dart';
 import 'package:rees46_sdk_example/demo_tabs.dart';
+import 'package:rees46_sdk_example/shop/shop_auth.dart';
 import 'package:rees46_sdk_example/shop/shop_sort.dart';
 
 /// A tab that shows whether it kept its state: every tap counts.
@@ -112,6 +114,23 @@ Future<bool> _systemBack(WidgetTester tester) async {
 /// Hidden tabs stay mounted, so a finder sees them too; only the open one takes taps.
 Finder _shown(String text) => find.text(text).hitTestable();
 
+/// The system's input field of the kit's field labelled [label].
+Finder _input(String label) => find.descendant(
+  of: find.byWidgetPredicate(
+    (widget) => widget is PersonalizationInputField && widget.label == label,
+  ),
+  matching: find.byType(EditableText),
+);
+
+/// The tabs with the kit's [screen] on "UI Kit", as the showcase has its exhibits.
+Widget _kitApp(Widget screen) => MaterialApp(
+  home: DemoTabs(
+    api: const _Counter('api'),
+    uiKit: Scaffold(body: screen),
+    shop: const _ShopHome(),
+  ),
+);
+
 void main() {
   testWidgets('opens on API with API | UI Kit | Shop in the bar', (
     tester,
@@ -210,6 +229,79 @@ void main() {
     expect(await _systemBack(tester), isTrue);
     expect(_shown('Search'), findsOneWidget);
     expect(await _systemBack(tester), isFalse);
+  });
+
+  testWidgets('the kit\'s sign-in on "UI Kit" takes back only while that tab '
+      'is open: on another tab back is the app\'s', (tester) async {
+    await tester.pumpWidget(
+      _kitApp(
+        PersonalizationLoginScreen(
+          screenName: null,
+          source: shopAuthSource(delay: Duration.zero),
+          onSignedIn: (_) {},
+          validatePhone: shopValidatePhone,
+        ),
+      ),
+    );
+    await _openTab(tester, 'UI Kit');
+    await tester.enterText(_input('Phone'), '9991234567');
+    await tester.tap(find.text('Get code'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PersonalizationCodeField).hitTestable(), findsOneWidget);
+
+    await _openTab(tester, 'API');
+    expect(await _systemBack(tester), isFalse);
+    expect(_shown('api taps: 0'), findsOneWidget);
+
+    await _openTab(tester, 'UI Kit');
+    expect(await _systemBack(tester), isTrue);
+    // A step back: the phone again.
+    expect(find.byType(PersonalizationCodeField), findsNothing);
+    expect(_input('Phone').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('the kit\'s registration on "UI Kit": back on its success is '
+      'Continue only while that tab is open', (tester) async {
+    tester.view.physicalSize = const Size(400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final registered = <PersonalizationRegistrationForm>[];
+    await tester.pumpWidget(
+      _kitApp(
+        PersonalizationRegistrationScreen(
+          screenName: null,
+          source: shopAuthSource(delay: Duration.zero),
+          onRegistered: registered.add,
+          validatePhone: shopValidatePhone,
+        ),
+      ),
+    );
+    await _openTab(tester, 'UI Kit');
+    await tester.enterText(_input('Name'), 'Anna');
+    await tester.enterText(_input('Phone'), '9991234567');
+    await tester.tap(
+      find.text(PersonalizationRegistrationScreen.defaultConsentText),
+    );
+    await tester.pump();
+    await tester.tap(find.text('Sign up').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(PersonalizationCodeField),
+        matching: find.byType(EditableText),
+      ),
+      '123456',
+    );
+    await tester.pumpAndSettle();
+    expect(_shown('You are registered'), findsOneWidget);
+
+    await _openTab(tester, 'API');
+    expect(await _systemBack(tester), isFalse);
+    expect(registered, isEmpty);
+
+    await _openTab(tester, 'UI Kit');
+    expect(await _systemBack(tester), isTrue);
+    expect(registered, hasLength(1));
   });
 
   testWidgets('the sort picker of a shop screen closes, not the screen', (

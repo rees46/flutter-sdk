@@ -6,12 +6,14 @@ import 'shop.dart';
 import 'shop_cart_store.dart';
 import 'shop_facets.dart';
 import 'shop_product.dart';
+import 'shop_products.dart';
 import 'shop_sort.dart';
 
 /// Category screen of the demo shop: the kit's category screen as it is — the search
 /// is on home. The kit loads, pages, filters and tracks the category view itself; its
-/// back button walks the shop's stack, "Add to cart" sends the cart event with a toast. The sort comes from the shop's picker — on Flutter the kit
-/// keeps the sort button hidden until the native SDKs sort a category.
+/// back button walks the shop's stack, "Add to cart" sends the cart event with a toast,
+/// a heart goes to the shop's favorites. The sort comes from the shop's picker — on
+/// Flutter the kit keeps the sort button hidden until the native SDKs sort a category.
 class ShopCategoryScreen extends StatefulWidget {
   const ShopCategoryScreen({
     super.key,
@@ -61,28 +63,38 @@ class _ShopCategoryScreenState extends State<ShopCategoryScreen> {
   @override
   Widget build(BuildContext context) {
     final shopId = widget.shopId;
+    final favorites = ShopStores.favorites(shopId);
     return ShopScaffold(
       header: ShopHeader(shopId: shopId),
       body: ShopResultsPage(
-        child: PersonalizationCategoryScreen(
-          shopId: shopId,
-          categoryId: widget.categoryId,
-          titleText: widget.name,
-          sortBy: _sort.sortBy,
-          sortDir: _sort.sortDir,
-          productActionText: shopAddToCartText,
-          emptyText: 'No products in this category yet.',
-          errorText: shopErrorText,
-          retryText: shopRetryText,
-          onBack: () => Navigator.of(context).maybePop(),
-          onSortTap: _pickSort,
-          onProductTap: (product) =>
-              ShopProductScreen.open(context, shopId, product.id),
-          onProductAction: (product) =>
-              addToShopCart(context, shopId, ShopCartLine.fromListed(product)),
-          facetTitle: shopFacetTitle,
-          facetValueTitle: shopFacetValueTitle,
-          iconBuilder: shopIcon,
+        child: ListenableBuilder(
+          listenable: favorites,
+          builder: (context, _) => PersonalizationCategoryScreen(
+            shopId: shopId,
+            categoryId: widget.categoryId,
+            titleText: widget.name,
+            sortBy: _sort.sortBy,
+            sortDir: _sort.sortDir,
+            productActionText: shopAddToCartText,
+            emptyText: 'No products in this category yet.',
+            errorText: shopErrorText,
+            retryText: shopRetryText,
+            onBack: () => Navigator.of(context).maybePop(),
+            onSortTap: _pickSort,
+            onProductTap: (product) =>
+                ShopProductScreen.open(context, shopId, product.id),
+            onProductAction: (product) => addToShopCart(
+              context,
+              shopId,
+              ShopCartLine.fromListed(product),
+            ),
+            favoriteIds: favorites.ids,
+            onFavoriteChanged: (product, favorite) =>
+                favorites.set(shopCardOfListed(product), favorite),
+            facetTitle: shopFacetTitle,
+            facetValueTitle: shopFacetValueTitle,
+            iconBuilder: shopIcon,
+          ),
         ),
       ),
     );

@@ -45,7 +45,10 @@ class PersonalizationButtonGroupItem {
 /// фрейм Base Button (185:5315) — сегмент, фрейм Base (652:11207) — сама группа.
 ///
 /// Сегменты — иконки или текст, число не ограничено. Текстовые сегменты шириной по
-/// подписи и не сжимаются: если группа длиннее экрана, её прокручивает хост.
+/// подписи и не сжимаются: если группа длиннее экрана, её прокручивает хост. С
+/// [expanded] группа — на всю ширину, сегменты делят её поровну, подпись — по центру
+/// сегмента и с многоточием, если не влезла (вкладки «Current» / «Finished» заказов
+/// кабинета, PersonalAccount / Orders 672:20183).
 class PersonalizationButtonGroup extends StatelessWidget {
   const PersonalizationButtonGroup({
     super.key,
@@ -55,6 +58,7 @@ class PersonalizationButtonGroup extends StatelessWidget {
     this.onSelected,
     this.iconBuilder,
     this.view = PersonalizationButtonGroupView.primary,
+    this.expanded = false,
   });
 
   final List<PersonalizationButtonGroupItem> items;
@@ -62,6 +66,9 @@ class PersonalizationButtonGroup extends StatelessWidget {
   final PersonalizationButtonGroupSize size;
   final ValueChanged<int>? onSelected;
   final PersonalizationButtonGroupView view;
+
+  /// На всю ширину, сегменты поровну; `false` — по содержимому.
+  final bool expanded;
 
   /// Как нарисовать иконку заданного размера и цвета из ассета. Не задан —
   /// место под иконку остаётся пустым, но отступы сохраняются.
@@ -87,11 +94,14 @@ class PersonalizationButtonGroup extends StatelessWidget {
         ),
       ),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: expanded ? MainAxisSize.max : MainAxisSize.min,
         children: <Widget>[
           for (int index = 0; index < items.length; index++) ...<Widget>[
             if (index > 0) const SizedBox(width: 2),
-            _segment(context, theme, metrics, index),
+            if (expanded)
+              Expanded(child: _segment(context, theme, metrics, index))
+            else
+              _segment(context, theme, metrics, index),
           ],
         ],
       ),
@@ -119,7 +129,7 @@ class PersonalizationButtonGroup extends StatelessWidget {
       child: GestureDetector(
         onTap: onSelected == null ? null : () => onSelected!(index),
         child: Container(
-          width: label == null ? side : null,
+          width: label == null && !expanded ? side : null,
           height: label == null ? side : null,
           alignment: label == null ? Alignment.center : null,
           padding: label == null
@@ -149,6 +159,8 @@ class PersonalizationButtonGroup extends StatelessWidget {
                   label,
                   maxLines: 1,
                   softWrap: false,
+                  overflow: expanded ? TextOverflow.ellipsis : null,
+                  textAlign: expanded ? TextAlign.center : null,
                   style: TextStyle(
                     fontSize: metrics.fontSize,
                     height: 24 / metrics.fontSize,
