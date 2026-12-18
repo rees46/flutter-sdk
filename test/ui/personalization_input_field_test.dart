@@ -714,4 +714,38 @@ void main() {
     expect(find.bySemanticsLabel('Decrease'), findsOneWidget);
     semantics.dispose();
   });
+
+  testWidgets('the host\'s keyboard, its action, autofill and scroll padding '
+      'over those of the type', (tester) async {
+    await _pump(
+      tester,
+      const PersonalizationInputField(
+        type: PersonalizationInputFieldType.input,
+        label: 'Phone',
+        keyboardType: TextInputType.phone,
+        textInputAction: TextInputAction.next,
+        autofillHints: [AutofillHints.telephoneNumber],
+        scrollPadding: EdgeInsets.only(bottom: 120),
+      ),
+    );
+    var field = _textField(tester);
+    expect(field.keyboardType, TextInputType.phone);
+    expect(field.textInputAction, TextInputAction.next);
+    expect(field.autofillHints, [AutofillHints.telephoneNumber]);
+    expect(field.scrollPadding, const EdgeInsets.only(bottom: 120));
+
+    // Without them — the type's: done, no autofill, the system's 20 around.
+    await _pump(
+      tester,
+      PersonalizationInputField(
+        key: UniqueKey(),
+        type: PersonalizationInputFieldType.input,
+      ),
+    );
+    field = _textField(tester);
+    expect(field.keyboardType, TextInputType.text);
+    expect(field.textInputAction, TextInputAction.done);
+    expect(field.autofillHints, isNull);
+    expect(field.scrollPadding, const EdgeInsets.all(20));
+  });
 }
