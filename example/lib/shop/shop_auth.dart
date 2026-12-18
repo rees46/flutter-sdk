@@ -65,8 +65,11 @@ String shopPhoneText(String phone) {
 String? shopValidatePhone(String phone) {
   if (phone.isEmpty) return PersonalizationLoginScreen.defaultEmptyPhoneText;
   final digits = phone.replaceAll(RegExp(r'\D'), '').length;
-  return digits < 10 || digits > 15 ? 'Enter a phone of 10 to 15 digits' : null;
+  return digits < 10 || digits > 15 ? shopInvalidPhoneText : null;
 }
+
+/// What the demo says of a phone that is not of 10 to 15 digits.
+const String shopInvalidPhoneText = 'Enter a valid phone number';
 
 /// The customer the demo has signed in: the phone and, after a registration, the
 /// name and the e-mail.

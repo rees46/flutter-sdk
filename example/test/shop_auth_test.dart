@@ -125,7 +125,11 @@ void main() {
       expect(shopPhoneText('89991234567'), '+7 (999) 123-45-67');
       expect(shopPhoneText('+44 20 7946 0958'), '+442079460958');
       expect(shopValidatePhone(''), 'Enter your phone number');
-      expect(shopValidatePhone('12345'), 'Enter a phone of 10 to 15 digits');
+      expect(shopValidatePhone('12345'), 'Enter a valid phone number');
+      expect(
+        shopValidatePhone('1234567890123456'),
+        'Enter a valid phone number',
+      );
       expect(shopValidatePhone('8 999 123 45 67'), isNull);
     });
   });
