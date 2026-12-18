@@ -740,6 +740,33 @@ void main() {
     );
   });
 
+  testWidgets(
+    '"Send the code again" is the line of the timer, 18/28 regular, in '
+    'Brand primary even when Text/Link is another colour',
+    (tester) async {
+      const brand = Color(0xFFAA2200);
+      PersonalizationTheme.configure(
+        lightColors: PersonalizationColors.light.copyWith(brandPrimary: brand),
+      );
+      addTearDown(PersonalizationTheme.configure);
+      await tester.pumpWidget(authHost(login()));
+      await toCode(tester);
+      final timer = tester
+          .widget<Text>(find.text('Resend code in 30 s'))
+          .style!;
+      await tester.pump(const Duration(seconds: 30));
+      final link = tester.widget<Text>(find.text('Send the code again')).style!;
+      expect(link.fontSize, 18);
+      expect(link.fontSize! * link.height!, closeTo(28, 0.01));
+      expect(link.fontWeight, FontWeight.w400);
+      expect(link.fontSize, timer.fontSize);
+      expect(link.height, timer.height);
+      expect(link.fontWeight, timer.fontWeight);
+      expect(link.color, brand);
+      expect(tester.getSize(find.text('Send the code again')).height, 28);
+    },
+  );
+
   group('the resend and the check exclude each other', () {
     testWidgets('while a resend goes, the field takes nothing and "Confirm" '
         'sends nothing; its ok then empties the field', (tester) async {

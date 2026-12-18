@@ -7,7 +7,6 @@ import 'package:flutter/widgets.dart';
 
 import '../components/personalization_button.dart';
 import '../components/personalization_code_field.dart';
-import '../components/personalization_link.dart';
 import '../components/personalization_loader.dart';
 import '../components/personalization_page_title.dart';
 import '../components/personalization_toast.dart';
@@ -497,8 +496,10 @@ class _AuthCodeStepState extends State<AuthCodeStep>
     } else if (_resending) {
       resend = const PersonalizationLoader(size: 24);
     } else {
-      resend = PersonalizationLink(
+      // Тем же 18/28, что и отсчёт, цветом бренда: строка не меняет кегля.
+      resend = _ResendLink(
         label: texts.resendText,
+        style: hint.copyWith(color: colors.brandPrimary),
         onTap: _accepting ? _resend : null,
       );
     }
@@ -555,6 +556,52 @@ class _AuthCodeStepState extends State<AuthCodeStep>
           child: Center(child: resend),
         ),
       ],
+    );
+  }
+}
+
+/// Ссылка «Send the code again»: текст стилем строки повтора, под пальцем слегка гаснет,
+/// как `PersonalizationLink`; без [onTap] — недоступна.
+class _ResendLink extends StatefulWidget {
+  const _ResendLink({required this.label, required this.style, this.onTap});
+
+  final String label;
+  final TextStyle style;
+  final VoidCallback? onTap;
+
+  @override
+  State<_ResendLink> createState() => _ResendLinkState();
+}
+
+class _ResendLinkState extends State<_ResendLink> {
+  bool _pressed = false;
+
+  void _press(bool pressed) {
+    if (_pressed != pressed) setState(() => _pressed = pressed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final onTap = widget.onTap;
+    return Semantics(
+      button: true,
+      enabled: onTap != null,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        onTapDown: onTap == null ? null : (_) => _press(true),
+        onTapUp: onTap == null ? null : (_) => _press(false),
+        onTapCancel: onTap == null ? null : () => _press(false),
+        child: Opacity(
+          opacity: _pressed ? 0.6 : 1,
+          child: Text(
+            widget.label,
+            maxLines: 1,
+            textAlign: TextAlign.center,
+            style: widget.style,
+          ),
+        ),
+      ),
     );
   }
 }
