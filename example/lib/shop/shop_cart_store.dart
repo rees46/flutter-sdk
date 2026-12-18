@@ -7,6 +7,7 @@ import 'package:rees46_sdk/models.dart' as catalog;
 import 'package:rees46_sdk/rees46_sdk.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'shop_auth.dart';
 import 'shop_orders_store.dart';
 import 'shop_products.dart';
 
@@ -782,6 +783,8 @@ abstract final class ShopStores {
       <String, PersonalizationFavorites>{};
   static final Map<String, ShopOrderHistory> _orders =
       <String, ShopOrderHistory>{};
+  static final Map<String, ShopCustomerStore> _customers =
+      <String, ShopCustomerStore>{};
   static bool _legacyFavoritesDropped = false;
 
   static ShopCartStore cart(String shopId) => _carts.putIfAbsent(shopId, () {
@@ -799,6 +802,13 @@ abstract final class ShopStores {
   static ShopOrderHistory orders(String shopId) => _orders.putIfAbsent(
     shopId,
     () => ShopOrderHistory(preferences: SharedPreferences.getInstance()),
+  );
+
+  /// Who is signed in to the demo shop, kept on the device (see
+  /// [ShopCustomerStore]).
+  static ShopCustomerStore customer(String shopId) => _customers.putIfAbsent(
+    shopId,
+    () => ShopCustomerStore(preferences: SharedPreferences.getInstance()),
   );
 
   /// The kit's favorites of the shop: kept on the device with the products' cards, and
@@ -832,10 +842,12 @@ abstract final class ShopStores {
     ShopCartStore? cart,
     PersonalizationFavorites? favorites,
     ShopOrderHistory? orders,
+    ShopCustomerStore? customer,
   }) {
     if (cart != null) _carts[shopId] = cart;
     if (favorites != null) _favorites[shopId] = favorites;
     if (orders != null) _orders[shopId] = orders;
+    if (customer != null) _customers[shopId] = customer;
   }
 
   @visibleForTesting
@@ -843,6 +855,7 @@ abstract final class ShopStores {
     _carts.clear();
     _favorites.clear();
     _orders.clear();
+    _customers.clear();
     _legacyFavoritesDropped = false;
   }
 }
