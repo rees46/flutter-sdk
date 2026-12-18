@@ -28,6 +28,7 @@ export 'components/personalization_state.dart';
 export 'components/personalization_button.dart';
 export 'components/personalization_button_group.dart';
 export 'components/personalization_input_field.dart';
+export 'components/personalization_code_field.dart';
 export 'components/personalization_field_label.dart'
     hide personalizationFieldTextStyle;
 export 'components/personalization_field_message.dart';
