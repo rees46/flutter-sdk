@@ -98,16 +98,20 @@ class PersonalizationToast extends StatelessWidget {
         ],
       ),
       child: Padding(
+        // По вертикали 16 (XL) без половины прибавки к строке с каждой стороны:
+        // однострочный тост по-прежнему 14 + 22 + 14 = 50, как 16 + 18 + 16 макета.
         padding: const EdgeInsets.symmetric(
-          vertical: PersonalizationSpacing.xl,
+          vertical:
+              PersonalizationSpacing.xl -
+              (_toastLineHeight - _toastFontSize) / 2,
           horizontal: PersonalizationSpacing.xl2,
         ),
         child: Text(
           text,
           textAlign: TextAlign.center,
           style: TextStyle(
-            fontSize: 18,
-            height: 1, // 18 / 18
+            fontSize: _toastFontSize,
+            height: _toastLineHeight / _toastFontSize,
             fontWeight: FontWeight.w500,
             letterSpacing: 0,
             fontFamily: theme.fontFamily.familyFor(FontWeight.w500),
@@ -119,6 +123,16 @@ class PersonalizationToast extends StatelessWidget {
     );
   }
 }
+
+/// Кегль текста тоста, как в макете.
+const double _toastFontSize = 18;
+
+/// Строка текста тоста — 22, а не 18 макета: сам шрифт выше 18 (у Roboto, SF Pro
+/// и Inter от верха до низа букв 21–22), и при строке 18 знаки над заглавными
+/// второй строки (Ё, Й, Å) касались хвостов первой, а RN, iOS и Android их
+/// срезали. Поля по вертикали меньше на ту же разницу — высота однострочного
+/// тоста не меняется. Так же на остальных платформах.
+const double _toastLineHeight = 22;
 
 /// Показанный тост: его запись в оверлее. Убирается один раз — по окончании
 /// исчезания или когда его сменяет следующий.
