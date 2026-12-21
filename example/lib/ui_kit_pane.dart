@@ -2488,14 +2488,15 @@ Widget _ordersScreen(BuildContext context) {
   );
 }
 
-/// The kit's login screen with the demo's stub of codes ([shopAuthSource]): what a
-/// host gives it, its check and look of a phone, the demo's note. No screen code:
-/// nothing goes to popups v3 from the showcase.
+/// The kit's login screen with the demo's stub of codes ([ShopAuth.stub]) — always the
+/// stub, also with the shop's secret in the local config: the showcase sends no SMS.
+/// What a host gives it, its check and look of a phone, the demo's note. No screen
+/// code: nothing goes to popups v3 from the showcase.
 Widget _loginScreen(BuildContext context) {
   void toast(String text) => PersonalizationToast.show(context, text);
   return PersonalizationLoginScreen(
     screenName: null,
-    source: ShopLoginScreen.stub,
+    source: ShopAuth.stub.source,
     onSignedIn: (phone) => toast('Signed in: ${shopPhoneText(phone)}'),
     onRegister: () => toast('Create an account'),
     onBack: () => toast('Back'),
@@ -2511,7 +2512,7 @@ Widget _registrationScreen(BuildContext context) {
   void toast(String text) => PersonalizationToast.show(context, text);
   return PersonalizationRegistrationScreen(
     screenName: null,
-    source: ShopLoginScreen.stub,
+    source: ShopAuth.stub.source,
     onRegistered: (form) => toast(
       'Registered: ${form.name}, ${shopPhoneText(form.phone)}'
       '${form.email == null ? '' : ', ${form.email}'}'

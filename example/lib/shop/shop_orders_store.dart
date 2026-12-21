@@ -143,8 +143,8 @@ String shopOrderDate(int millis) {
 /// [shopOrdersKey].
 ///
 /// Only the device's history. The shop's own history (`orders/by_user`, the SDK's
-/// `profile.getOrders`) takes the shop's secret, and this demo has no local config
-/// that holds one, so it is not asked. The history is the customer's data: [clear]
+/// `profile.getOrders`) takes the shop's secret; the demo's local config holds one only
+/// for the codes of the sign-in (`ShopSecret`), and the history is not asked. The history is the customer's data: [clear]
 /// wipes it, and an app that forgets its customer (`deleteUserCredentials`, a sign-out)
 /// should call it then — the demo does neither yet.
 class ShopOrderHistory extends ChangeNotifier {

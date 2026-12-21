@@ -8,6 +8,7 @@ import 'package:rees46_sdk_example/shop/shop.dart';
 import 'package:rees46_sdk_example/shop/shop_account.dart';
 import 'package:rees46_sdk_example/shop/shop_auth.dart';
 import 'package:rees46_sdk_example/shop/shop_cart_store.dart';
+import 'package:rees46_sdk_example/shop/shop_otp.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const String _shop = 'auth-test';
@@ -31,9 +32,46 @@ Future<void> _answer(WidgetTester tester) async {
   await tester.pump();
 }
 
+/// The loyalty program's server of a test: the calls kept, a send and a check each
+/// answered by the next of their answers. Nothing goes to a real server.
+class _OtpServer {
+  final List<ShopOtpRequest> calls = <ShopOtpRequest>[];
+  final List<ShopOtpResponse> sends = <ShopOtpResponse>[];
+  final List<ShopOtpResponse> checks = <ShopOtpResponse>[];
+
+  List<ShopOtpRequest> get sendCalls =>
+      calls.where((call) => call.method == 'POST').toList();
+  List<ShopOtpRequest> get checkCalls =>
+      calls.where((call) => call.method == 'GET').toList();
+
+  Future<ShopOtpResponse> call(ShopOtpRequest request) async {
+    calls.add(request);
+    return (request.uri.path.endsWith('/send') ? sends : checks).removeAt(0);
+  }
+}
+
+const ShopOtpResponse _otpOk = ShopOtpResponse(200, '{"status":"success"}');
+
+ShopOtpResponse _otpError(String message) => ShopOtpResponse(
+  400,
+  jsonEncode(<String, String>{'status': 'error', 'message': message}),
+);
+
+/// The server's answers come at once; the toast of an error goes in 4 s.
+Future<void> _settle(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump();
+}
+
+Future<void> _toastGone(WidgetTester tester) async {
+  await tester.pump(const Duration(seconds: 3));
+  await tester.pump(const Duration(seconds: 1));
+}
+
 void main() {
   late List<(String, ProfileUpdateRequest)> profiles;
   late Future<void> Function(String, ProfileUpdateRequest) realSetProfile;
+  final demoAuth = ShopAuth.current;
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
@@ -45,9 +83,12 @@ void main() {
     profiles = <(String, ProfileUpdateRequest)>[];
     realSetProfile = shopSetProfile;
     shopSetProfile = (shopId, request) async => profiles.add((shopId, request));
+    // The stub, also when the tests are run with the local config: no SMS from a test.
+    ShopAuth.current = ShopAuth.stub;
   });
 
   tearDown(() {
+    ShopAuth.current = demoAuth;
     shopSetProfile = realSetProfile;
     REES46.reset();
     ShopStores.reset();
@@ -416,6 +457,162 @@ void main() {
     expect(
       (await SharedPreferences.getInstance()).getString(shopCustomerKey),
       isNull,
+    );
+  });
+  group('with the shop\'s secret: the loyalty program\'s codes', () {
+    late _OtpServer server;
+
+    setUp(() {
+      server = _OtpServer();
+      ShopAuth.current = ShopAuth.server(
+        ShopSecret.of(shopId: 'otp-shop', secret: 'otp-secret')!,
+        transport: server.call,
+      );
+    });
+
+    Future<void> openLogin(WidgetTester tester) async {
+      await pumpHome(tester);
+      await openAccount(tester);
+      await tester.tap(find.text('Log in'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('signed in by a code of 4 digits, with no note: a wrong one is '
+        '"Wrong code", the right one signs in', (tester) async {
+      await openLogin(tester);
+      final login = tester.widget<PersonalizationLoginScreen>(
+        find.byType(PersonalizationLoginScreen),
+      );
+      expect(login.codeLength, 4);
+      expect(login.noteText, isNull);
+      expect(find.text(shopAuthNote), findsNothing);
+
+      server.sends.add(_otpOk);
+      await tester.enterText(_input('Phone'), '8 (999) 123-45-67');
+      await tester.tap(find.text('Get code'));
+      await _settle(tester);
+      final send = server.sendCalls.single;
+      expect(send.uri.toString(), 'https://api.rees46.ru/loyalty/otp/send');
+      expect(jsonDecode(send.body!), <String, String>{
+        'shop_id': 'otp-shop',
+        'shop_secret': 'otp-secret',
+        'identifier': '89991234567',
+        'event': 'login',
+      });
+      expect(
+        tester
+            .widget<PersonalizationCodeField>(
+              find.byType(PersonalizationCodeField),
+            )
+            .length,
+        4,
+      );
+
+      server.checks.add(_otpError('Value of `code` is not correct'));
+      await tester.enterText(_code, '1234');
+      await _settle(tester);
+      expect(server.checkCalls.single.uri.queryParameters, <String, String>{
+        'shop_id': 'otp-shop',
+        'shop_secret': 'otp-secret',
+        'identifier': '89991234567',
+        'event': 'login',
+        'code': '1234',
+      });
+      expect(find.text('Wrong code'), findsOneWidget);
+      expect(ShopStores.customer(_shop).customer, isNull);
+
+      server.checks.add(_otpOk);
+      await tester.enterText(_code, '5678');
+      await _settle(tester);
+      await tester.pumpAndSettle();
+      expect(server.checkCalls.last.uri.queryParameters['code'], '5678');
+      expect(find.byType(ShopLoginScreen), findsNothing);
+      expect(find.byType(ShopAccountScreen), findsOneWidget);
+      expect(
+        ShopStores.customer(_shop).customer,
+        const ShopCustomer(phone: '+79991234567'),
+      );
+      expect(profiles.single.$2.phone, '+79991234567');
+    });
+
+    testWidgets('a phone the server takes for none (ten zeros): its message in '
+        'a toast, and no code step', (tester) async {
+      await openLogin(tester);
+      const message = 'Parameter `identifier` is missing or empty';
+      server.sends.add(_otpError(message));
+      await tester.enterText(_input('Phone'), '0000000000');
+      await tester.tap(find.text('Get code'));
+      await _settle(tester);
+      expect(
+        jsonDecode(server.sendCalls.single.body!)['identifier'],
+        '0000000000',
+      );
+      expect(find.text(message), findsOneWidget);
+      expect(find.byType(PersonalizationCodeField), findsNothing);
+      await _toastGone(tester);
+    });
+
+    testWidgets('no SMS campaign of the shop: the server\'s message as it is; '
+        'a secret it does not take: "The shop\'s secret was not accepted"; no '
+        'code step', (tester) async {
+      await openLogin(tester);
+      await tester.enterText(_input('Phone'), '+7 999 123 45 67');
+
+      const campaign =
+          'Transactional campaign for SMS notifications is not configured';
+      server.sends.add(_otpError(campaign));
+      await tester.tap(find.text('Get code'));
+      await _settle(tester);
+      expect(find.text(campaign), findsOneWidget);
+      expect(find.byType(PersonalizationCodeField), findsNothing);
+      await _toastGone(tester);
+
+      server.sends.add(const ShopOtpResponse(403, ''));
+      await tester.tap(find.text('Get code'));
+      await _settle(tester);
+      expect(find.text("The shop's secret was not accepted"), findsOneWidget);
+      expect(find.byType(PersonalizationCodeField), findsNothing);
+      await _toastGone(tester);
+    });
+
+    testWidgets(
+      'the registration: the event "registration" in the send and the '
+      'check, a code of 4 digits',
+      (tester) async {
+        await openLogin(tester);
+        await tester.tap(find.text('Create an account'));
+        await tester.pumpAndSettle();
+        final registration = tester.widget<PersonalizationRegistrationScreen>(
+          find.byType(PersonalizationRegistrationScreen),
+        );
+        expect(registration.codeLength, 4);
+        expect(registration.noteText, isNull);
+
+        await tester.enterText(_input('Name'), 'Anna Lee');
+        await tester.enterText(_input('Phone'), '+7 999 765 43 21');
+        await tester.tap(
+          find.text('I agree to the processing of personal data'),
+        );
+        await tester.pump();
+        server.sends.add(_otpOk);
+        await tester.tap(find.text('Sign up').last);
+        await _settle(tester);
+        expect(jsonDecode(server.sendCalls.single.body!), <String, String>{
+          'shop_id': 'otp-shop',
+          'shop_secret': 'otp-secret',
+          'identifier': '79997654321',
+          'event': 'registration',
+        });
+
+        server.checks.add(_otpOk);
+        await tester.enterText(_code, '2468');
+        await _settle(tester);
+        final check = server.checkCalls.single.uri.queryParameters;
+        expect(check['event'], 'registration');
+        expect(check['code'], '2468');
+        expect(check['identifier'], '79997654321');
+        expect(find.text('You are registered'), findsOneWidget);
+      },
     );
   });
 }

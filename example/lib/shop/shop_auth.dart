@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'shop.dart';
 import 'shop_cart_store.dart';
+import 'shop_otp.dart';
 
 /// Key of the stored signed-in customer.
 const String shopCustomerKey = 'demo_shop_customer';
@@ -19,9 +20,9 @@ const String shopWrongCode = '000000';
 const String shopAuthNote =
     'Demo: no SMS is sent. Any 6 digits sign you in; 000000 is a wrong code.';
 
-/// The demo's source of codes: a stub with no network. A code is "sent" after
-/// [delay]; a check answers after [delay] too: [shopWrongCode] is a wrong code, any
-/// other full code is right.
+/// The demo's stub of codes, with no network: a code is "sent" after [delay]; a check
+/// answers after [delay] too: [shopWrongCode] is a wrong code, any other full code is
+/// right. The demo's codes without the shop's secret ([ShopAuth]).
 ///
 /// The SMS codes of REES46 are those of the loyalty program (`POST /loyalty/otp/send`,
 /// `GET /loyalty/otp/check`), and both take the shop's secret, which a mobile app must
@@ -40,6 +41,45 @@ PersonalizationAuthSource shopAuthSource({
         : PersonalizationAuthResult.ok;
   },
 );
+
+/// The demo's codes for its sign-in and registration: where they come from, how many
+/// digits they have, the note under the forms.
+@immutable
+class ShopAuth {
+  const ShopAuth({required this.source, required this.codeLength, this.note});
+
+  /// The loyalty program's codes on the server with [secret] ([shopOtpSource]): a
+  /// real SMS, [shopOtpCodeLength] digits, no note.
+  factory ShopAuth.server(
+    ShopSecret secret, {
+    ShopOtpTransport transport = shopOtpHttp,
+  }) => ShopAuth(
+    source: shopOtpSource(secret, transport: transport),
+    codeLength: shopOtpCodeLength,
+  );
+
+  final PersonalizationAuthSource source;
+
+  /// Digits in a code.
+  final int codeLength;
+
+  /// Under the forms; `null` — none.
+  final String? note;
+
+  /// The stub with no network ([shopAuthSource]): 6 digits and the note on it.
+  static final ShopAuth stub = ShopAuth(
+    source: shopAuthSource(),
+    codeLength: PersonalizationLoginScreen.defaultCodeLength,
+    note: shopAuthNote,
+  );
+
+  /// With the shop's secret the server, without it the stub.
+  static ShopAuth of(ShopSecret? secret) =>
+      secret == null ? stub : ShopAuth.server(secret);
+
+  /// The demo's: by the local config ([ShopSecret.local]). Tests put their own.
+  static ShopAuth current = of(ShopSecret.local);
+}
 
 /// A phone as the demo keeps and sends it: a plus and the digits; a Russian 8 in front
 /// of 10 digits is 7 ("8 (999) 123-45-67" → "+79991234567").
@@ -238,16 +278,17 @@ void _returnTo(BuildContext context, Route<Object?>? returnTo) => Navigator.of(
 ).popUntil((route) => route == returnTo || route.isFirst);
 
 /// The sign-in of the demo shop: the kit's login screen as it is, under the Header,
-/// with the demo's stub of codes ([shopAuthSource]) and its note. "Create an
-/// account" opens the registration. Signed in, the demo keeps the customer, writes
-/// the profile ([shopSignedIn]) and returns to the account. The kit's screen reports
-/// `login` to popups v3 itself.
+/// with the demo's codes ([ShopAuth]: the loyalty program's with the shop's secret in
+/// the local config, else the stub and its note). "Create an account" opens the
+/// registration. Signed in, the demo keeps the customer, writes the profile
+/// ([shopSignedIn]) and returns to the account. The kit's screen reports `login` to
+/// popups v3 itself.
 class ShopLoginScreen extends StatelessWidget {
   const ShopLoginScreen({
     super.key,
     required this.shopId,
     this.returnTo,
-    this.source,
+    this.auth,
   });
 
   final String shopId;
@@ -255,11 +296,8 @@ class ShopLoginScreen extends StatelessWidget {
   /// The page to return to once signed in; `null` — the first one.
   final Route<Object?>? returnTo;
 
-  /// The codes; `null` — the demo's stub.
-  final PersonalizationAuthSource? source;
-
-  /// The demo's stub, one for every page.
-  static final PersonalizationAuthSource stub = shopAuthSource();
+  /// The codes; `null` — the demo's ([ShopAuth.current]).
+  final ShopAuth? auth;
 
   /// Opens the sign-in over [context]'s page, which it returns to once signed in.
   /// Unnamed: the kit's screen reports its code itself.
@@ -274,12 +312,14 @@ class ShopLoginScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final auth = this.auth ?? ShopAuth.current;
     return ShopScaffold(
       header: ShopHeader(shopId: shopId, onAccount: () {}),
       // No safe area around: the kit's screen keeps its end above the home indicator.
       body: PersonalizationLoginScreen(
         shopId: shopId,
-        source: source ?? stub,
+        source: auth.source,
+        codeLength: auth.codeLength,
         onSignedIn: (phone) {
           unawaited(
             shopSignedIn(shopId, ShopCustomer(phone: shopPhone(phone))),
@@ -291,7 +331,7 @@ class ShopLoginScreen extends StatelessWidget {
             builder: (_) => ShopRegistrationScreen(
               shopId: shopId,
               returnTo: returnTo,
-              source: source,
+              auth: auth,
             ),
           ),
         ),
@@ -299,7 +339,7 @@ class ShopLoginScreen extends StatelessWidget {
         onError: (error) => debugPrint('Shop: sign-in — $error'),
         validatePhone: shopValidatePhone,
         formatPhone: shopPhoneText,
-        noteText: shopAuthNote,
+        noteText: auth.note,
         iconBuilder: shopIcon,
       ),
     );
@@ -307,7 +347,7 @@ class ShopLoginScreen extends StatelessWidget {
 }
 
 /// The registration of the demo shop: the kit's registration screen as it is, under
-/// the Header, with the demo's stub of codes. "Continue" of the success keeps the
+/// the Header, with the demo's codes ([ShopAuth]). "Continue" of the success keeps the
 /// customer with the name and the e-mail, writes the profile and returns to the
 /// account. The kit's screen reports `registration` to popups v3 itself.
 class ShopRegistrationScreen extends StatelessWidget {
@@ -315,7 +355,7 @@ class ShopRegistrationScreen extends StatelessWidget {
     super.key,
     required this.shopId,
     this.returnTo,
-    this.source,
+    this.auth,
   });
 
   final String shopId;
@@ -323,16 +363,18 @@ class ShopRegistrationScreen extends StatelessWidget {
   /// The page to return to once registered; `null` — the first one.
   final Route<Object?>? returnTo;
 
-  /// The codes; `null` — the demo's stub.
-  final PersonalizationAuthSource? source;
+  /// The codes; `null` — the demo's ([ShopAuth.current]).
+  final ShopAuth? auth;
 
   @override
   Widget build(BuildContext context) {
+    final auth = this.auth ?? ShopAuth.current;
     return ShopScaffold(
       header: ShopHeader(shopId: shopId, onAccount: () {}),
       body: PersonalizationRegistrationScreen(
         shopId: shopId,
-        source: source ?? ShopLoginScreen.stub,
+        source: auth.source,
+        codeLength: auth.codeLength,
         onRegistered: (form) {
           unawaited(
             shopSignedIn(
@@ -350,7 +392,7 @@ class ShopRegistrationScreen extends StatelessWidget {
         onError: (error) => debugPrint('Shop: registration — $error'),
         validatePhone: shopValidatePhone,
         formatPhone: shopPhoneText,
-        noteText: shopAuthNote,
+        noteText: auth.note,
         iconBuilder: shopIcon,
       ),
     );
