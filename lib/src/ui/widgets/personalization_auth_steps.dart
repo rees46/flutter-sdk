@@ -267,6 +267,7 @@ class AuthCodeStep extends StatefulWidget {
     required this.texts,
     required this.onVerified,
     required this.active,
+    this.codeLength = PersonalizationCodeField.defaultLength,
     this.form,
     this.controller,
     this.onError,
@@ -285,6 +286,9 @@ class AuthCodeStep extends StatefulWidget {
   final AuthCodeTexts texts;
   final VoidCallback onVerified;
   final bool active;
+
+  /// Сколько цифр в коде.
+  final int codeLength;
   final PersonalizationAuthController? controller;
   final ValueChanged<Object>? onError;
   final AuthIconBuilder? iconBuilder;
@@ -436,15 +440,14 @@ class _AuthCodeStepState extends State<AuthCodeStep>
     );
   }
 
-  bool get _complete =>
-      _code.code.length == PersonalizationCodeField.defaultLength;
+  bool get _complete => _code.code.length == widget.codeLength;
 
   /// Поле принимает ввод: код не проверяется, не отправляется заново и ещё не принят.
   bool get _accepting => !_checking && !_resending && !_verified;
 
   void _fill(String code) {
     if (!_accepting) return;
-    const length = PersonalizationCodeField.defaultLength;
+    final length = widget.codeLength;
     final digits = code.replaceAll(RegExp(r'\D'), '');
     _code
       ..code = digits.length > length ? digits.substring(0, length) : digits
@@ -566,6 +569,7 @@ class _AuthCodeStepState extends State<AuthCodeStep>
         PersonalizationCodeField(
           controller: _code,
           focusNode: _focus,
+          length: widget.codeLength,
           enabled: _accepting,
           onComplete: (_) => _check(),
           errorText: texts.wrongCodeText,

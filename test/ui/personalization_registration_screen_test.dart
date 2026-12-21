@@ -30,6 +30,7 @@ void main() {
     bool noRegistered = false,
     String? Function(String)? validatePhone,
     PersonalizationSdk? sdk,
+    int codeLength = PersonalizationRegistrationScreen.defaultCodeLength,
   }) => PersonalizationRegistrationScreen(
     sdk: sdk ?? newSdk(),
     source: noSource ? null : auth.source,
@@ -38,6 +39,7 @@ void main() {
     onError: errors.add,
     validatePhone: validatePhone,
     formatPhone: (phone) => 'formatted $phone',
+    codeLength: codeLength,
     iconBuilder: kitIcon,
   );
 
@@ -491,6 +493,52 @@ void main() {
     controller.fillCode('654321');
     await tester.pump();
     expect(auth.checks, hasLength(1));
+  });
+
+  testWidgets('codeLength 4: four cells; "Confirm" is on at 4 digits; the 4th '
+      'digit sends the code with the form; fillCode cuts to 4; 6 by default', (
+    tester,
+  ) async {
+    expect(PersonalizationRegistrationScreen.defaultCodeLength, 6);
+    final controller = PersonalizationAuthController();
+    await pump(tester, registration(controller: controller, codeLength: 4));
+    await toCode(tester);
+    expect(
+      tester
+          .widget<PersonalizationCodeField>(
+            find.byType(PersonalizationCodeField),
+          )
+          .length,
+      4,
+    );
+    expect(find.text(PersonalizationCodeField.emptyCellText), findsNWidgets(4));
+
+    await tester.enterText(codeInput, '123');
+    await tester.pump();
+    expect(buttonOf(tester, 'Confirm').onPressed, isNull);
+    expect(auth.checks, isEmpty);
+    await tester.enterText(codeInput, '1234');
+    await tester.pump();
+    expect(auth.checks.single.code, '1234');
+    expect(auth.checks.single.purpose, PersonalizationAuthPurpose.registration);
+    expect(auth.checks.single.form?.name, 'Anna');
+    auth.answerCheck(PersonalizationAuthResult.wrongCode);
+    await tester.pump();
+    expect(find.text('Wrong code'), findsOneWidget);
+    expect(buttonOf(tester, 'Confirm').onPressed, isNotNull);
+    await tester.tap(find.text('Confirm'));
+    await tester.pump();
+    expect(auth.checks.map((check) => check.code), ['1234', '1234']);
+    auth.answerCheck(PersonalizationAuthResult.wrongCode);
+    await tester.pump();
+
+    controller.fillCode('987654');
+    await tester.pump();
+    expect(tester.widget<EditableText>(codeInput).controller.text, '9876');
+    expect(auth.checks.map((check) => check.code), ['1234', '1234', '9876']);
+    auth.answerCheck(PersonalizationAuthResult.ok);
+    await tester.pump();
+    expect(find.text('You are registered'), findsOneWidget);
   });
 
   testWidgets('without onRegistered the success has no button', (tester) async {

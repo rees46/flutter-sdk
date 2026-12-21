@@ -3,6 +3,7 @@ import 'package:flutter/services.dart'
 import 'package:flutter/widgets.dart';
 
 import '../../personalization_sdk.dart';
+import '../components/personalization_code_field.dart';
 import '../components/personalization_input_field.dart';
 import '../components/personalization_link.dart';
 import '../personalization_spacing.dart';
@@ -31,13 +32,13 @@ import 'personalization_showings.dart';
 /// тост сверху с сообщением хоста (или [errorText]) и [onError].
 ///
 /// Шаг «код»: [codeSentText] с телефоном, как его показывает [formatPhone] (по
-/// умолчанию — как введён), поле кода из 6 цифр, кнопка [confirmText] и таймер
-/// повтора [resendInText] с 30 секунд, затем ссылка [resendText] — она снова зовёт
-/// `sendCode` и перезапускает таймер. Код уходит в `source.checkCode(phone, code, login,
-/// null)` по кнопке или сразу, как набран; пока идёт проверка, кнопка с загрузчиком, а
-/// поле ввода не принимает. `wrongCode` — ошибка поля [wrongCodeText]; `error` — тост,
-/// [onError] и пустое поле; `ok` — [onSignedIn] с телефоном, один раз: поле и кнопка
-/// после этого выключены. Своего экрана успеха у входа нет: что дальше, решает хост.
+/// умолчанию — как введён), поле кода из [codeLength] цифр (по умолчанию 6), кнопка
+/// [confirmText] и таймер повтора [resendInText] с 30 секунд, затем ссылка
+/// [resendText] — она снова зовёт `sendCode` и перезапускает таймер. Код уходит в
+/// `source.checkCode(phone, code, login, null)` по кнопке или сразу, как набран; пока
+/// идёт проверка, кнопка с загрузчиком, а поле ввода не принимает. `wrongCode` — ошибка
+/// поля [wrongCodeText]; `error` — тост, [onError] и пустое поле; `ok` — [onSignedIn] с
+/// телефоном, один раз: поле и кнопка после этого выключены. Своего экрана успеха у входа нет: что дальше, решает хост.
 /// Код из SMS, который хост получил сам, он подставляет через [controller]
 /// ([PersonalizationAuthController.fillCode]) — как будто его набрали.
 ///
@@ -91,9 +92,10 @@ class PersonalizationLoginScreen extends StatefulWidget {
     this.wrongCodeText = defaultWrongCodeText,
     this.errorText = defaultErrorText,
     this.codeLabel = defaultCodeLabel,
+    this.codeLength = defaultCodeLength,
     this.backLabel = 'Back',
     this.iconBuilder,
-  });
+  }) : assert(codeLength > 0);
 
   final PersonalizationSdk? sdk;
   final String? shopId;
@@ -151,6 +153,11 @@ class PersonalizationLoginScreen extends StatefulWidget {
   /// Подпись поля кода для скринридера.
   final String codeLabel;
 
+  /// Сколько цифр в коде из SMS: столько ячеек у поля кода, «Confirm» включается и код
+  /// уходит на проверку, когда набраны все; [PersonalizationAuthController.fillCode]
+  /// обрезает до неё. По умолчанию — [defaultCodeLength].
+  final int codeLength;
+
   /// Подпись «назад» для скринридера.
   final String backLabel;
 
@@ -175,6 +182,9 @@ class PersonalizationLoginScreen extends StatefulWidget {
   static const String defaultWrongCodeText = AuthDefaults.wrongCodeText;
   static const String defaultErrorText = AuthDefaults.errorText;
   static const String defaultCodeLabel = AuthDefaults.codeLabel;
+
+  /// Цифр в коде по умолчанию: 6.
+  static const int defaultCodeLength = PersonalizationCodeField.defaultLength;
 
   /// «We sent an SMS with a confirmation code to +7 …».
   static String defaultCodeSentText(String phone) =>
@@ -394,6 +404,7 @@ class _PersonalizationLoginScreenState extends State<PersonalizationLoginScreen>
             errorText: widget.errorText,
             codeLabel: widget.codeLabel,
           ),
+          codeLength: widget.codeLength,
           onVerified: () => widget.onSignedIn?.call(phone),
           active: active,
           controller: widget.controller,

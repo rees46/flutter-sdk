@@ -38,6 +38,7 @@ void main() {
     String? noteText,
     PersonalizationSdk? sdk,
     String? screenName = PersonalizationLoginScreen.defaultScreenName,
+    int codeLength = PersonalizationLoginScreen.defaultCodeLength,
   }) => PersonalizationLoginScreen(
     sdk: sdk ?? newSdk(),
     screenName: screenName,
@@ -50,6 +51,7 @@ void main() {
     validatePhone: validatePhone,
     formatPhone: formatPhone,
     noteText: noteText,
+    codeLength: codeLength,
     iconBuilder: kitIcon,
   );
 
@@ -1022,6 +1024,87 @@ void main() {
       controller.fillCode('654321');
       await tester.pump();
       expect(auth.checks, hasLength(1));
+    });
+  });
+
+  group('codeLength', () {
+    testWidgets('6 by default: six cells', (tester) async {
+      expect(PersonalizationLoginScreen.defaultCodeLength, 6);
+      await tester.pumpWidget(authHost(login()));
+      await toCode(tester);
+      expect(
+        tester
+            .widget<PersonalizationCodeField>(
+              find.byType(PersonalizationCodeField),
+            )
+            .length,
+        6,
+      );
+      expect(
+        find.text(PersonalizationCodeField.emptyCellText),
+        findsNWidgets(6),
+      );
+    });
+
+    testWidgets('4: four cells; "Confirm" is on at 4 digits; the 4th digit '
+        'sends the code to the check; fillCode cuts to 4', (tester) async {
+      final controller = PersonalizationAuthController();
+      await tester.pumpWidget(
+        authHost(login(controller: controller, codeLength: 4)),
+      );
+      await toCode(tester);
+      expect(
+        tester
+            .widget<PersonalizationCodeField>(
+              find.byType(PersonalizationCodeField),
+            )
+            .length,
+        4,
+      );
+      expect(
+        find.text(PersonalizationCodeField.emptyCellText),
+        findsNWidgets(4),
+      );
+
+      await tester.enterText(codeInput, '123');
+      await tester.pump();
+      expect(buttonOf(tester, 'Confirm').onPressed, isNull);
+      expect(auth.checks, isEmpty);
+      // The 4th digit is the whole code: onComplete of the field checks it.
+      await tester.enterText(codeInput, '1234');
+      await tester.pump();
+      expect(auth.checks, [
+        (
+          phone: '+7 999',
+          code: '1234',
+          purpose: PersonalizationAuthPurpose.login,
+          form: null,
+        ),
+      ]);
+      auth.answerCheck(PersonalizationAuthResult.wrongCode);
+      await tester.pump();
+      expect(find.text('Wrong code'), findsOneWidget);
+
+      // "Confirm" is on with 4 digits and sends them.
+      expect(buttonOf(tester, 'Confirm').onPressed, isNotNull);
+      await tester.tap(find.text('Confirm'));
+      await tester.pump();
+      expect(auth.checks.map((check) => check.code), ['1234', '1234']);
+      auth.answerCheck(PersonalizationAuthResult.wrongCode);
+      await tester.pump();
+
+      // A partial code of the host waits; a longer one is cut to 4 and goes.
+      controller.fillCode('98');
+      await tester.pump();
+      expect(buttonOf(tester, 'Confirm').onPressed, isNull);
+      expect(auth.checks, hasLength(2));
+      controller.fillCode('987654');
+      await tester.pump();
+      expect(tester.widget<EditableText>(codeInput).controller.text, '9876');
+      expect(auth.checks.map((check) => check.code), ['1234', '1234', '9876']);
+      auth.answerCheck(PersonalizationAuthResult.ok);
+      await tester.pump();
+      expect(signedIn, ['+7 999']);
     });
   });
 

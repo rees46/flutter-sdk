@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import '../../personalization_sdk.dart';
 import '../components/personalization_checkbox.dart';
 import '../components/personalization_checkbox_with_label.dart';
+import '../components/personalization_code_field.dart';
 import '../components/personalization_input_field.dart';
 import '../components/personalization_state.dart';
 import '../personalization_icons.dart';
@@ -36,12 +37,13 @@ import 'personalization_showings.dart';
 /// `source.sendCode(phone, registration)`: пока он идёт, кнопка с загрузчиком; `ok` —
 /// шаг «код», ошибка — тост сверху с сообщением хоста (или [errorText]) и [onError].
 ///
-/// Шаг «код» — как у [PersonalizationLoginScreen]: телефон по [formatPhone], поле из 6
-/// цифр, [confirmText], таймер повтора с 30 секунд и ссылка [resendText]. Проверка —
-/// `source.checkCode(phone, code, registration, form)`: хост получает анкету вместе с
-/// кодом и может завести покупателя сразу. `wrongCode` — ошибка поля; `error` — тост,
-/// [onError] и пустое поле; `ok` — шаг «успех». Код из SMS, который хост получил сам,
-/// он подставляет через [controller] ([PersonalizationAuthController.fillCode]).
+/// Шаг «код» — как у [PersonalizationLoginScreen]: телефон по [formatPhone], поле из
+/// [codeLength] цифр (по умолчанию 6), [confirmText], таймер повтора с 30 секунд и
+/// ссылка [resendText]. Проверка — `source.checkCode(phone, code, registration, form)`:
+/// хост получает анкету вместе с кодом и может завести покупателя сразу. `wrongCode` —
+/// ошибка поля; `error` — тост, [onError] и пустое поле; `ok` — шаг «успех». Код из
+/// SMS, который хост получил сам, он подставляет через [controller]
+/// ([PersonalizationAuthController.fillCode]).
 ///
 /// Успех — по центру экрана, без заголовка, как в макете: иконка `check-rosette` 80×80
 /// (Brand/Primary, как на шаге кода), [successText] и кнопка [continueText] — она отдаёт
@@ -100,11 +102,12 @@ class PersonalizationRegistrationScreen extends StatefulWidget {
     this.wrongCodeText = defaultWrongCodeText,
     this.errorText = defaultErrorText,
     this.codeLabel = defaultCodeLabel,
+    this.codeLength = defaultCodeLength,
     this.successText = defaultSuccessText,
     this.continueText = defaultContinueText,
     this.backLabel = 'Back',
     this.iconBuilder,
-  });
+  }) : assert(codeLength > 0);
 
   final PersonalizationSdk? sdk;
   final String? shopId;
@@ -169,6 +172,12 @@ class PersonalizationRegistrationScreen extends StatefulWidget {
 
   /// Подпись поля кода для скринридера.
   final String codeLabel;
+
+  /// Сколько цифр в коде из SMS: столько ячеек у поля кода, «Confirm» включается и код
+  /// уходит на проверку, когда набраны все; [PersonalizationAuthController.fillCode]
+  /// обрезает до неё. По умолчанию — [defaultCodeLength].
+  final int codeLength;
+
   final String successText;
   final String continueText;
 
@@ -203,6 +212,10 @@ class PersonalizationRegistrationScreen extends StatefulWidget {
   static const String defaultWrongCodeText = AuthDefaults.wrongCodeText;
   static const String defaultErrorText = AuthDefaults.errorText;
   static const String defaultCodeLabel = AuthDefaults.codeLabel;
+
+  /// Цифр в коде по умолчанию: 6.
+  static const int defaultCodeLength = PersonalizationCodeField.defaultLength;
+
   static const String defaultSuccessText = 'You are registered';
   static const String defaultContinueText = 'Continue';
 
@@ -550,6 +563,7 @@ class _PersonalizationRegistrationScreenState
             errorText: widget.errorText,
             codeLabel: widget.codeLabel,
           ),
+          codeLength: widget.codeLength,
           onVerified: () => setState(() => _step = _Step.success),
           active: active,
           controller: widget.controller,
