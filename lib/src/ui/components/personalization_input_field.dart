@@ -329,9 +329,10 @@ class _PersonalizationInputFieldState extends State<PersonalizationInputField> {
               colors,
               // Высота многострочного поля — в строках, с учётом системного шрифта.
               MediaQuery.textScalerOf(context).scale(metrics.lineHeight),
-              EdgeInsets.only(
-                left: start == null ? _textInset(metrics) - _border : 0,
-                right: end == null ? _textInset(metrics) - _border : 0,
+              // По направлению текста: в RTL строка зеркалится, отступы — с ней.
+              EdgeInsetsDirectional.only(
+                start: start == null ? _textInset(metrics) - _border : 0,
+                end: end == null ? _textInset(metrics) - _border : 0,
                 top: inset,
                 bottom: inset,
               ),
@@ -375,7 +376,7 @@ class _PersonalizationInputFieldState extends State<PersonalizationInputField> {
     double inset,
   ) => switch (widget.type) {
     PersonalizationInputFieldType.search => Padding(
-      padding: EdgeInsets.fromLTRB(inset, inset, _gap, inset),
+      padding: EdgeInsetsDirectional.fromSTEB(inset, inset, _gap, inset),
       child: _icon(
         context,
         PersonalizationIcons.magnifier,
@@ -400,14 +401,14 @@ class _PersonalizationInputFieldState extends State<PersonalizationInputField> {
     _InputMetrics metrics,
     double inset,
   ) {
-    final padding = EdgeInsets.fromLTRB(_gap, inset, inset, inset);
+    final padding = EdgeInsetsDirectional.fromSTEB(_gap, inset, inset, inset);
     switch (widget.type) {
       case PersonalizationInputFieldType.input:
         final icon = widget.iconEnd;
         if (icon == null || _multiline) return null;
         final mark = Padding(
           // Справа — отступ текста типа Input: иконка стоит там, где кончился бы текст.
-          padding: EdgeInsets.fromLTRB(
+          padding: EdgeInsetsDirectional.fromSTEB(
             _gap,
             inset,
             metrics.paddingInput - _border,
@@ -420,10 +421,17 @@ class _PersonalizationInputFieldState extends State<PersonalizationInputField> {
             widget.iconEndColor ?? colors.textHint,
           ),
         );
+        // Значок — часть поля: нажатие на него ставит фокус в поле, как на текст.
+        final tappable = GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          onTap: widget.enabled ? _focusNode.requestFocus : null,
+          child: mark,
+        );
         final label = widget.iconEndLabel;
         return label == null
-            ? ExcludeSemantics(child: mark)
-            : Semantics(container: true, label: label, child: mark);
+            ? ExcludeSemantics(child: tappable)
+            : Semantics(container: true, label: label, child: tappable);
       case PersonalizationInputFieldType.search:
         // Крестик — это очистка, поэтому он появляется только когда есть что чистить.
         if (_controller.text.isEmpty || !widget.enabled) return null;
@@ -492,8 +500,8 @@ class _PersonalizationInputFieldState extends State<PersonalizationInputField> {
       color: enabled ? colors.textSecondary : colors.textHint,
       metrics: metrics,
       padding: minus
-          ? EdgeInsets.fromLTRB(inset, inset, _gap, inset)
-          : EdgeInsets.fromLTRB(_gap, inset, inset, inset),
+          ? EdgeInsetsDirectional.fromSTEB(inset, inset, _gap, inset)
+          : EdgeInsetsDirectional.fromSTEB(_gap, inset, inset, inset),
       onTap: enabled ? () => _stepBy(direction) : null,
     );
   }
@@ -505,7 +513,7 @@ class _PersonalizationInputFieldState extends State<PersonalizationInputField> {
     required String label,
     required Color color,
     required _InputMetrics metrics,
-    required EdgeInsets padding,
+    required EdgeInsetsGeometry padding,
     required VoidCallback? onTap,
   }) {
     return Semantics(
@@ -528,7 +536,7 @@ class _PersonalizationInputFieldState extends State<PersonalizationInputField> {
     TextStyle style,
     PersonalizationColors colors,
     double lineHeight,
-    EdgeInsets padding,
+    EdgeInsetsGeometry padding,
   ) {
     if (widget.type == PersonalizationInputFieldType.select) {
       final filled = _controller.text.isNotEmpty;

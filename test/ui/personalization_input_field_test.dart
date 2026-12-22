@@ -966,4 +966,67 @@ void main() {
     );
     expect(_textField(tester).autocorrect, isFalse);
   });
+
+  group('iconEnd after the review', () {
+    Widget field({
+      TextDirection direction = TextDirection.ltr,
+      bool enabled = true,
+      FocusNode? focusNode,
+    }) => Directionality(
+      textDirection: direction,
+      child: PersonalizationInputField(
+        type: PersonalizationInputFieldType.input,
+        size: PersonalizationInputFieldSize.md,
+        controller: TextEditingController(text: '+7 (123) 123-45-68'),
+        focusNode: focusNode,
+        enabled: enabled,
+        iconEnd: PersonalizationIcons.checkRosetteFill,
+        iconEndLabel: 'Verified',
+        iconBuilder: kitIcon,
+      ),
+    );
+
+    testWidgets('right to left the text and the icon are the mirror of left '
+        'to right: the text keeps its inset from the border, the icon its 12', (
+      tester,
+    ) async {
+      final rects = <TextDirection, (Rect, Rect, Rect)>{};
+      for (final direction in TextDirection.values) {
+        await _pump(tester, field(direction: direction));
+        rects[direction] = (
+          tester.getRect(_base),
+          tester.getRect(find.byType(EditableText)),
+          tester.getRect(kitIconFinder(PersonalizationIcons.checkRosetteFill)),
+        );
+      }
+      final (box, text, icon) = rects[TextDirection.ltr]!;
+      final (rtlBox, rtlText, rtlIcon) = rects[TextDirection.rtl]!;
+      expect(rtlBox, box);
+      Rect mirror(Rect rect) => Rect.fromLTRB(
+        box.left + box.right - rect.right,
+        rect.top,
+        box.left + box.right - rect.left,
+        rect.bottom,
+      );
+      expect(rtlText, mirror(text));
+      expect(rtlIcon, mirror(icon));
+      expect(rtlIcon.left - rtlBox.left, 12);
+    });
+
+    testWidgets('a tap on the icon focuses the field; disabled it does not', (
+      tester,
+    ) async {
+      final focus = FocusNode();
+      addTearDown(focus.dispose);
+      await _pump(tester, field(focusNode: focus, enabled: false));
+      await tester.tap(kitIconFinder(PersonalizationIcons.checkRosetteFill));
+      await tester.pump();
+      expect(focus.hasFocus, isFalse);
+
+      await _pump(tester, field(focusNode: focus));
+      await tester.tap(kitIconFinder(PersonalizationIcons.checkRosetteFill));
+      await tester.pump();
+      expect(focus.hasFocus, isTrue);
+    });
+  });
 }

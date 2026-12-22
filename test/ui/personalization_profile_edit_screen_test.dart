@@ -1066,4 +1066,160 @@ void main() {
       await toastGone(tester);
     });
   });
+
+  group('the independent review', () {
+    Rect saveButton(WidgetTester tester) => tester.getRect(
+      find.byWidgetPredicate(
+        (widget) => widget is PersonalizationButton && widget.label == 'Save',
+      ),
+    );
+
+    testWidgets('1: Next to a field whose error is already shown reveals the '
+        'error above the panel, not only the caret', (tester) async {
+      for (final height in <double>[600, 660, 680, 720, 780]) {
+        tester.view.physicalSize = Size(402, height);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          authHost(
+            KeyedSubtree(
+              key: ValueKey(height),
+              child: profile(
+                // No Confirm e-mail: the e-mail's scroll padding is the field's own.
+                confirm: false,
+                form: const PersonalizationProfileForm(
+                  firstName: 'A',
+                  phone: '123',
+                ),
+                validatePhone: (_) => 'Enter a valid phone number',
+              ),
+            ),
+          ),
+        );
+        await tester.showKeyboard(inputOf('First name'));
+        tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+        addTearDown(tester.view.resetViewInsets);
+        await tester.pumpAndSettle();
+        await tester.enterText(inputOf('E-mail'), 'anna@');
+        await tester.enterText(inputOf('First name'), '');
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Save'));
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<EditableText>(inputOf('First name')).focusNode.hasFocus,
+          isTrue,
+        );
+        for (final (label, message) in <(String, String?)>[
+          ('Last name', null),
+          ('Phone', 'Enter a valid phone number'),
+          ('E-mail', 'Enter a valid e-mail'),
+        ]) {
+          await tester.testTextInput.receiveAction(TextInputAction.next);
+          await tester.pumpAndSettle();
+          expect(
+            tester.widget<EditableText>(inputOf(label)).focusNode.hasFocus,
+            isTrue,
+            reason: '$height $label',
+          );
+          if (message == null) continue;
+          // The viewport ends 16 above the button.
+          expect(
+            tester.getRect(find.text(message)).bottom,
+            lessThanOrEqualTo(saveButton(tester).top - 16),
+            reason: '$height $label',
+          );
+        }
+        tester.view.resetViewInsets();
+      }
+    });
+
+    testWidgets('2: formatPhone changed during a save leaves an untouched '
+        'phone untouched after ok: Save off, the rosette in place, the host\'s '
+        'raw phone in the next save', (tester) async {
+      late StateSetter setFormat;
+      var format = (String phone) => 'f $phone';
+      await pump(
+        tester,
+        StatefulBuilder(
+          builder: (context, setState) {
+            setFormat = setState;
+            return profile(formatPhone: format);
+          },
+        ),
+      );
+      await tester.enterText(inputOf('Last name'), 'Lee');
+      await tester.pump();
+      await tester.tap(find.text('Save'));
+      await tester.pump();
+      setFormat(() => format = (phone) => 'g $phone');
+      await tester.pump();
+      expect(text(tester, 'Phone'), 'g +71231234568');
+      save.answer(PersonalizationProfileSaveResult.ok);
+      await tester.pump();
+      expect(text(tester, 'Phone'), 'g +71231234568');
+      expect(saveOn(tester), isFalse);
+      expect(rosetteOf('Phone'), findsOneWidget);
+      await toastGone(tester);
+
+      await tester.enterText(inputOf('Last name'), 'Lee-Smith');
+      await tester.pump();
+      await tester.tap(find.text('Save'));
+      await tester.pump();
+      expect(save.forms.last.phone, '+71231234568');
+      save.answer(PersonalizationProfileSaveResult.ok);
+      await tester.pump();
+      expect(rosetteOf('Phone'), findsOneWidget);
+      await toastGone(tester);
+    });
+
+    testWidgets('4: below the height of the panel and one field the panel '
+        'scrolls with the fields instead of overflowing; the focused field '
+        'keeps its focus and its state as the layout changes; above it the '
+        'panel stays pinned', (tester) async {
+      tester.view.physicalSize = const Size(800, 360);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.view.resetViewInsets);
+      Finder savePanelInScroll() => find.descendant(
+        of: find.byType(SingleChildScrollView),
+        matching: find.text('Save'),
+      );
+      await tester.pumpWidget(authHost(profile()));
+      expect(savePanelInScroll(), findsNothing);
+      await tester.showKeyboard(inputOf('First name'));
+      final state = tester.state(inputOf('First name'));
+      // Landscape with the keyboard: 140 left, less than the panel and a field.
+      tester.view.viewInsets = const FakeViewPadding(bottom: 220);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(savePanelInScroll(), findsOneWidget);
+      expect(tester.state(inputOf('First name')), same(state));
+      expect(
+        tester.widget<EditableText>(inputOf('First name')).focusNode.hasFocus,
+        isTrue,
+      );
+      // Under a header of 80 too: 60 left.
+      await tester.pumpWidget(
+        authHost(
+          Column(
+            children: <Widget>[
+              const SizedBox(height: 80),
+              Expanded(child: profile()),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(savePanelInScroll(), findsOneWidget);
+
+      // The keyboard goes: the panel is pinned again, the field still focused.
+      await tester.pumpWidget(authHost(profile()));
+      await tester.showKeyboard(inputOf('First name'));
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      expect(savePanelInScroll(), findsNothing);
+      expect(saveButton(tester).bottom, 360 - 16);
+    });
+  });
 }

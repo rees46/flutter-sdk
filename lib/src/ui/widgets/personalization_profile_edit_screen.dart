@@ -143,9 +143,12 @@ final class PersonalizationProfileSaveError
 /// не принимают — и того, что клавиатура досылает после нажатия (автоисправление при
 /// уходе фокуса). У имени и фамилии автоисправление выключено.
 ///
-/// С открытой клавиатурой текст ошибки под полем в фокусе и [confirmEmailText], которая
-/// появилась по мере ввода, прокручиваются над панелью «Save» — и когда растёт поле или
-/// содержимое, а не только при смене фокуса.
+/// С открытой клавиатурой поле в фокусе вместе с текстом ошибки под ним и
+/// [confirmEmailText], которая появилась по мере ввода, прокручивается над панелью
+/// «Save» — при смене фокуса (и «Next» к полю, где ошибка уже показана), при вводе и
+/// когда выезжает клавиатура. Это держится на том, что хост уменьшает экран под
+/// клавиатуру (`Scaffold.resizeToAvoidBottomInset`, по умолчанию `true`): с `false`
+/// почта и «Save» остаются под клавиатурой. Нажатие на розетку ставит фокус в её поле.
 ///
 /// `ok` — тост [savedText], сохранённое становится исходным: кнопка снова недоступна,
 /// розетки — у неизменённых значений, если они были подтверждены; затем [onSaved].
@@ -153,9 +156,9 @@ final class PersonalizationProfileSaveError
 /// Исключение или неудачный `Future` у [save] — как `error` без сообщения; в лог — только
 /// его тип (сообщение хоста показывается, но не пишется: в нём могут быть телефон и
 /// почта). [onSaved] — тот, что у экрана в момент ответа. Брошенное в [onSaved] или
-/// [onConfirmEmail] экран не роняет: в лог — только тип. Ответ, пришедший после ухода с экрана, не показывается. Тосты — сверху: снизу
-/// они закрыли бы кнопку. Без [save] поля есть, а кнопка недоступна; в лог —
-/// предупреждение, один раз.
+/// [onConfirmEmail] экран не роняет: в лог — только тип. Ответ, пришедший после ухода
+/// с экрана, не показывается. Тосты — сверху: снизу они закрыли бы кнопку. Без [save]
+/// поля есть, а кнопка недоступна; в лог — предупреждение, один раз.
 ///
 /// Новые данные хоста — [profile], [phoneVerified] или [emailVerified], не равные
 /// прежним, — сразу заменяют поля, исходные значения, розетки и ошибки, сбрасывая
@@ -171,7 +174,9 @@ final class PersonalizationProfileSaveError
 /// о несохранённых правках нет.
 ///
 /// Содержимое прокручивается над панелью, панель не уходит под нижнюю безопасную зону.
-/// Без ограничения высоты (колонка, чужой скролл) — по содержимому.
+/// Если над панелью не помещается и одно поле (альбомная ориентация с клавиатурой),
+/// панель прокручивается вместе с полями. Без ограничения высоты (колонка, чужой
+/// скролл) — по содержимому.
 ///
 /// Попапы v3: при каждом показе экран сам сообщает `sdk.popups.screenOpened(screenName)`
 /// ([defaultScreenName] — `profile`); `null` — не сообщать. Инстанс SDK — [sdk], иначе
@@ -351,6 +356,13 @@ class _PersonalizationProfileEditScreenState
   bool _saveWarned = false;
   bool _revealPending = false;
 
+  List<FocusNode> get _focusNodes => <FocusNode>[
+    _firstNameFocus,
+    _lastNameFocus,
+    _phoneFocus,
+    _emailFocus,
+  ];
+
   List<TextEditingController> get _controllers => <TextEditingController>[
     _firstName,
     _lastName,
@@ -364,6 +376,9 @@ class _PersonalizationProfileEditScreenState
     WidgetsBinding.instance.addObserver(this);
     for (final controller in _controllers) {
       controller.addListener(_keepLocked);
+    }
+    for (final focus in _focusNodes) {
+      focus.addListener(_revealFocused);
     }
     _reset();
     _warnWithoutSave();
@@ -399,10 +414,11 @@ class _PersonalizationProfileEditScreenState
         ..removeListener(_keepLocked)
         ..dispose();
     }
-    _firstNameFocus.dispose();
-    _lastNameFocus.dispose();
-    _phoneFocus.dispose();
-    _emailFocus.dispose();
+    for (final focus in _focusNodes) {
+      focus
+        ..removeListener(_revealFocused)
+        ..dispose();
+    }
     super.dispose();
   }
 
@@ -599,7 +615,9 @@ class _PersonalizationProfileEditScreenState
           // Хост дал новые данные посреди сохранения: исходные — его, не отправленное.
           if (generation != _generation) return;
           _initial = form;
-          _shown = typed;
+          // Поля — те, что ушли (правок не было), но телефон — в виде нынешней
+          // formatPhone: она могла смениться посреди сохранения.
+          _shown = _typed;
           _phoneVerified = _phoneVerified && phoneKept;
           _emailVerified = _emailVerified && emailKept;
         });
@@ -840,11 +858,27 @@ class _PersonalizationProfileEditScreenState
               children: <Widget>[content, panel],
             );
           }
+          // Панель закреплена, пока над ней помещается хоть одно поле; ниже (альбомная
+          // ориентация с клавиатурой) — прокручивается вместе с полями, иначе им не
+          // осталось бы места. Поля — на том же месте дерева: фокус не теряется.
+          final pinned =
+              constraints.maxHeight >=
+              _panelHeight +
+                  MediaQuery.paddingOf(context).bottom +
+                  _fieldHeight;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              Expanded(child: SingleChildScrollView(child: content)),
-              panel,
+              Expanded(
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[content, if (!pinned) panel],
+                  ),
+                ),
+              ),
+              if (pinned) panel,
             ],
           );
         },
@@ -854,4 +888,10 @@ class _PersonalizationProfileEditScreenState
 
   /// Высота кнопки подтверждения почты: Secondary MD.
   static const double _confirmHeight = 40;
+
+  /// Панель «Save»: кнопка LG 48 и по 16 над и под ней (без нижней безопасной зоны).
+  static const double _panelHeight = 48 + 2 * PersonalizationSpacing.paddingY;
+
+  /// Поле MD с подписью: подпись 20, 8 до поля, поле 40.
+  static const double _fieldHeight = 68;
 }
