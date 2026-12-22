@@ -303,6 +303,16 @@ void main() {
     expect(request.phone, '+79997654321');
     expect(request.email, 'anna@rees46.com');
     expect(request.firstName, 'Anna Lee');
+    expect(request.lastName, isNull);
+    // The registration's one name is the first name.
+    expect(
+      ShopStores.customer(_shop).customer,
+      const ShopCustomer(
+        phone: '+79997654321',
+        firstName: 'Anna Lee',
+        email: 'anna@rees46.com',
+      ),
+    );
   });
 
   testWidgets('Log out forgets the demo\'s customer only: "Log in" again, the '
@@ -310,7 +320,7 @@ void main() {
     final favorites = PersonalizationFavorites.of(REES46.getInstance(_shop));
     await ShopStores.customer(
       _shop,
-    ).signIn(const ShopCustomer(phone: '+79991234567', name: 'Anna'));
+    ).signIn(const ShopCustomer(phone: '+79991234567', firstName: 'Anna'));
     await pumpHome(tester);
     await openAccount(tester);
     expect(find.text('Anna'), findsOneWidget);
@@ -348,14 +358,16 @@ void main() {
     await first.signIn(
       const ShopCustomer(
         phone: '+79991234567',
-        name: 'Anna',
+        firstName: 'Anna',
+        lastName: 'Lee',
         email: 'anna@rees46.com',
       ),
     );
     final prefs = await SharedPreferences.getInstance();
     expect(jsonDecode(prefs.getString(shopCustomerKey)!), {
       'phone': '+79991234567',
-      'name': 'Anna',
+      'firstName': 'Anna',
+      'lastName': 'Lee',
       'email': 'anna@rees46.com',
     });
     final next = ShopCustomerStore(
@@ -366,10 +378,12 @@ void main() {
       next.customer,
       const ShopCustomer(
         phone: '+79991234567',
-        name: 'Anna',
+        firstName: 'Anna',
+        lastName: 'Lee',
         email: 'anna@rees46.com',
       ),
     );
+    expect(next.customer!.name, 'Anna Lee');
     await next.signOut();
     final after = ShopCustomerStore(
       preferences: SharedPreferences.getInstance(),

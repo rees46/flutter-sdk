@@ -8,13 +8,15 @@ import 'shop_auth.dart';
 import 'shop_cart_store.dart';
 import 'shop_favorites.dart';
 import 'shop_orders.dart';
+import 'shop_profile.dart';
 import 'shop_subscriptions.dart';
 
 /// The account of the demo shop: the kit's account screen as it is, under the Header.
 ///
 /// Signed out, a "Log in" button stands where the profile card goes and opens the
 /// sign-in ([ShopLoginScreen]); signed in ([ShopStores.customer]), the kit's profile
-/// card shows the name — the phone when there is none — with the phone under it, and
+/// card shows the first and the last name — the phone when there is none — with the
+/// phone under it, its pencil opens "Personal info" ([ShopProfileScreen]), and
 /// Log out signs the demo out: only its own state, the favorites and the orders stay
 /// and `deleteUserCredentials` is not called. There is no loyalty card. Of the menu
 /// only the parts of the account there are: Orders, Favorites and Subscriptions, each
@@ -84,13 +86,17 @@ class ShopAccountScreen extends StatelessWidget {
     if (!store.loaded) return const SizedBox.shrink();
     final customer = store.customer;
     final name = customer?.name;
+    final phone = customer == null || customer.phone.isEmpty
+        ? null
+        : shopPhoneText(customer.phone);
     final screen = PersonalizationAccountScreen(
       shopId: shopId,
       profile: customer == null
           ? null
           : PersonalizationAccountProfile(
-              name: name ?? shopPhoneText(customer.phone),
-              details: name == null ? null : shopPhoneText(customer.phone),
+              name: name ?? phone ?? '',
+              details: name == null ? null : phone,
+              onEdit: () => ShopProfileScreen.open(context, shopId, customer),
             ),
       onOrders: () => ShopOrdersScreen.open(context, shopId),
       onFavorites: () => ShopFavoritesScreen.open(context, shopId),

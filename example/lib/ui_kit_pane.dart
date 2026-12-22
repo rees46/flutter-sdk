@@ -1381,6 +1381,11 @@ List<_Exhibit> _blockExhibits(String shopId) => [
     _registrationScreen,
   ),
   _Exhibit.wide(
+    'Personal info screen — the mock-up: the phone verified, the e-mail not, '
+    'Confirm e-mail shows a toast; Save answers ok in half a second',
+    _profileScreen,
+  ),
+  _Exhibit.wide(
     'Order screen — finished: totals with Paid, Repeat and Return (a tap shows '
     'a toast)',
     (context) => _orderScreen(context, _receivedOrder, cancel: false),
@@ -2522,6 +2527,37 @@ Widget _registrationScreen(BuildContext context) {
     validatePhone: shopValidatePhone,
     formatPhone: shopPhoneText,
     noteText: shopAuthNote,
+    iconBuilder: _icon,
+  );
+}
+
+/// The customer of the mock-up of "Personal info".
+const PersonalizationProfileForm _mockUpProfile = PersonalizationProfileForm(
+  firstName: 'User',
+  lastName: 'Name',
+  phone: '+71231234568',
+  email: 'username@mail.ru',
+);
+
+/// The kit's "Personal info" with the mock-up's customer: the phone verified, the
+/// e-mail not and a confirmation of the host, so "Confirm e-mail" is there (a tap shows
+/// a toast); Save is a stub with no network that answers ok in half a second. The
+/// phone is checked and shown as at the sign-in. No screen code: nothing goes to
+/// popups v3 from the showcase.
+Widget _profileScreen(BuildContext context) {
+  void toast(String text) => PersonalizationToast.show(context, text);
+  return PersonalizationProfileEditScreen(
+    screenName: null,
+    profile: _mockUpProfile,
+    phoneVerified: true,
+    save: (form) async {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      return PersonalizationProfileSaveResult.ok;
+    },
+    onConfirmEmail: (email) => toast('Confirm $email'),
+    onBack: () => toast('Back'),
+    validatePhone: shopValidatePhone,
+    formatPhone: shopPhoneText,
     iconBuilder: _icon,
   );
 }

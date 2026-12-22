@@ -111,27 +111,47 @@ String? shopValidatePhone(String phone) {
 /// What the demo says of a phone that is not of 10 to 15 digits.
 const String shopInvalidPhoneText = 'Enter a valid phone number';
 
-/// The customer the demo has signed in: the phone and, after a registration, the
-/// name and the e-mail.
+/// The customer the demo has signed in: the phone and, after a registration or
+/// "Personal info", the first and the last name and the e-mail.
 @immutable
 class ShopCustomer {
-  const ShopCustomer({required this.phone, this.name, this.email});
+  const ShopCustomer({
+    required this.phone,
+    this.firstName,
+    this.lastName,
+    this.email,
+  });
 
-  /// As [shopPhone] gives it.
+  /// As [shopPhone] gives it; empty — "Personal info" took it off.
   final String phone;
-  final String? name;
+
+  /// The registration's name, or the first name of "Personal info".
+  final String? firstName;
+  final String? lastName;
   final String? email;
+
+  /// The first and the last name with a space; `null` — neither.
+  String? get name {
+    final name = [
+      ?firstName,
+      ?lastName,
+    ].map((part) => part.trim()).where((part) => part.isNotEmpty).join(' ');
+    return name.isEmpty ? null : name;
+  }
 
   Map<String, Object?> toJson() => <String, Object?>{
     'phone': phone,
-    'name': ?name,
+    'firstName': ?firstName,
+    'lastName': ?lastName,
     'email': ?email,
   };
 
-  /// Throws on anything that is not a customer.
+  /// Throws on anything that is not a customer. A record of before the last name,
+  /// with one `name` of the registration, reads it as the first name.
   factory ShopCustomer.fromJson(Map<String, Object?> json) => ShopCustomer(
     phone: json['phone']! as String,
-    name: json['name'] as String?,
+    firstName: json['firstName'] as String? ?? json['name'] as String?,
+    lastName: json['lastName'] as String?,
     email: json['email'] as String?,
   );
 
@@ -139,11 +159,12 @@ class ShopCustomer {
   bool operator ==(Object other) =>
       other is ShopCustomer &&
       other.phone == phone &&
-      other.name == name &&
+      other.firstName == firstName &&
+      other.lastName == lastName &&
       other.email == email;
 
   @override
-  int get hashCode => Object.hash(phone, name, email);
+  int get hashCode => Object.hash(phone, firstName, lastName, email);
 }
 
 /// Who is signed in to the demo shop, kept on the device under [shopCustomerKey]:
@@ -262,13 +283,50 @@ Future<void> shopSignedIn(String shopId, ShopCustomer customer) async {
       ProfileUpdateRequest(
         phone: customer.phone,
         email: customer.email,
-        firstName: customer.name,
+        firstName: customer.firstName,
+        lastName: customer.lastName,
       ),
     );
   } catch (error) {
     debugPrint('Shop: the profile not set — $error');
   }
   await signIn;
+}
+
+/// "Save" of "Personal info": the SDK's profile first — the first and the last name,
+/// the e-mail and the phone as [shopPhone] gives it, an empty last name erasing it, an
+/// empty e-mail or phone not sent (the API takes no empty ones) — then, once the
+/// server took it, the customer on the device, so the account's card shows the new
+/// name. A profile the server did not take is an error with the screen's own text; the
+/// log has the kind of the error only, its text may hold the phone and the e-mail.
+Future<PersonalizationProfileSaveResult> shopSaveProfile(
+  String shopId,
+  PersonalizationProfileForm form,
+) async {
+  final phone = form.phone.isEmpty ? '' : shopPhone(form.phone);
+  try {
+    await shopSetProfile(
+      shopId,
+      ProfileUpdateRequest(
+        firstName: form.firstName,
+        lastName: form.lastName,
+        email: form.email.isEmpty ? null : form.email,
+        phone: phone.isEmpty ? null : phone,
+      ),
+    );
+  } catch (error) {
+    debugPrint('Shop: the profile not saved — ${error.runtimeType}');
+    return const PersonalizationProfileSaveResult.error();
+  }
+  await ShopStores.customer(shopId).signIn(
+    ShopCustomer(
+      phone: phone,
+      firstName: form.firstName,
+      lastName: form.lastName.isEmpty ? null : form.lastName,
+      email: form.email.isEmpty ? null : form.email,
+    ),
+  );
+  return PersonalizationProfileSaveResult.ok;
 }
 
 /// Back to the account the sign-in was opened from ([returnTo]); without it, to the
@@ -381,7 +439,7 @@ class ShopRegistrationScreen extends StatelessWidget {
               shopId,
               ShopCustomer(
                 phone: shopPhone(form.phone),
-                name: form.name,
+                firstName: form.name,
                 email: form.email,
               ),
             ),
