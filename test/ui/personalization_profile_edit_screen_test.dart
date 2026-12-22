@@ -60,6 +60,9 @@ void main() {
     bool noSave = false,
     bool confirm = true,
     String? Function(String)? validatePhone,
+    String Function(String)? formatPhone,
+    ValueChanged<PersonalizationProfileForm>? onSaved,
+    ValueChanged<String>? onConfirmEmail,
     PersonalizationSdk? sdk,
     String? screenName = PersonalizationProfileEditScreen.defaultScreenName,
   }) => PersonalizationProfileEditScreen(
@@ -69,11 +72,11 @@ void main() {
     phoneVerified: phoneVerified,
     emailVerified: emailVerified,
     save: noSave ? null : save.call,
-    onSaved: saved.add,
-    onConfirmEmail: confirm ? confirms.add : null,
+    onSaved: onSaved ?? saved.add,
+    onConfirmEmail: confirm ? onConfirmEmail ?? confirms.add : null,
     onBack: () {},
     validatePhone: validatePhone,
-    formatPhone: (phone) => 'f $phone',
+    formatPhone: formatPhone ?? (phone) => 'f $phone',
     iconBuilder: kitIcon,
   );
 
@@ -767,5 +770,300 @@ void main() {
       PersonalizationProfileSaveResult.ok,
       isA<PersonalizationProfileSaveOk>(),
     );
+  });
+
+  group('the rules of the review', () {
+    testWidgets('P1: a formatPhone that shows the phone otherwise re-formats '
+        'an untouched phone only and resets no edits; the host\'s raw phone '
+        'still goes to save', (tester) async {
+      late StateSetter set;
+      var format = (String phone) => 'f $phone';
+      await pump(
+        tester,
+        StatefulBuilder(
+          builder: (context, setState) {
+            set = setState;
+            return profile(formatPhone: format);
+          },
+        ),
+      );
+      await tester.enterText(inputOf('Last name'), 'Lee');
+      await tester.pump();
+      set(() => format = (phone) => 'g $phone');
+      await tester.pump();
+      expect(text(tester, 'Phone'), 'g +71231234568');
+      expect(text(tester, 'Last name'), 'Lee');
+      expect(rosetteOf('Phone'), findsOneWidget);
+      await tester.tap(find.text('Save'));
+      await tester.pump();
+      expect(save.forms.single.phone, '+71231234568');
+      save.answer(PersonalizationProfileSaveResult.ok);
+      await tester.pump();
+      await toastGone(tester);
+
+      // A typed phone stays as typed.
+      await tester.enterText(inputOf('Phone'), '+7 999');
+      await tester.pump();
+      set(() => format = (phone) => 'h $phone');
+      await tester.pump();
+      expect(text(tester, 'Phone'), '+7 999');
+      expect(saveOn(tester), isTrue);
+    });
+
+    testWidgets('P3: while saving, text the keyboard sends after the tap does '
+        'not get in; the names have autocorrection off', (tester) async {
+      await pump(tester, profile());
+      expect(fieldOf(tester, 'First name').autocorrect, isFalse);
+      expect(fieldOf(tester, 'Last name').autocorrect, isFalse);
+      expect(
+        tester
+            .widget<TextField>(
+              find.descendant(
+                of: find.byWidgetPredicate(
+                  (widget) =>
+                      widget is PersonalizationInputField &&
+                      widget.label == 'Last name',
+                ),
+                matching: find.byType(TextField),
+              ),
+            )
+            .autocorrect,
+        isFalse,
+      );
+      await tester.enterText(inputOf('Last name'), 'Lee');
+      await tester.pump();
+      await tester.tap(find.text('Save'));
+      await tester.pump();
+      // The autocorrection commits when the focus goes.
+      tester.widget<EditableText>(inputOf('Last name')).controller.text =
+          'Leek';
+      await tester.pump();
+      expect(text(tester, 'Last name'), 'Lee');
+      save.answer(PersonalizationProfileSaveResult.ok);
+      await tester.pump();
+      expect(saveOn(tester), isFalse);
+      // After the answer the fields take edits again.
+      await tester.enterText(inputOf('Last name'), 'Leek');
+      await tester.pump();
+      expect(text(tester, 'Last name'), 'Leek');
+      expect(saveOn(tester), isTrue);
+      await toastGone(tester);
+    });
+
+    testWidgets('P4: onSaved is the one the screen has when the answer comes', (
+      tester,
+    ) async {
+      late StateSetter set;
+      final first = <PersonalizationProfileForm>[];
+      final second = <PersonalizationProfileForm>[];
+      var onSaved = first.add;
+      await pump(
+        tester,
+        StatefulBuilder(
+          builder: (context, setState) {
+            set = setState;
+            return profile(onSaved: onSaved);
+          },
+        ),
+      );
+      await tester.enterText(inputOf('Last name'), 'Lee');
+      await tester.pump();
+      await tester.tap(find.text('Save'));
+      await tester.pump();
+      set(() => onSaved = second.add);
+      await tester.pump();
+      expect(text(tester, 'Last name'), 'Lee');
+      save.answer(PersonalizationProfileSaveResult.ok);
+      await tester.pump();
+      expect(first, isEmpty);
+      expect(second, hasLength(1));
+      await toastGone(tester);
+    });
+
+    testWidgets('P5: Save with errors puts the focus on the first field with '
+        'an error and scrolls it into view', (tester) async {
+      tester.view.physicalSize = const Size(402, 420);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(authHost(profile()));
+      FocusNode focusOf(String label) =>
+          tester.widget<EditableText>(inputOf(label)).focusNode;
+      final scroll = tester
+          .state<ScrollableState>(find.byType(Scrollable).first)
+          .position;
+
+      await tester.enterText(inputOf('E-mail'), 'anna@');
+      await tester.enterText(inputOf('First name'), '');
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pump();
+      scroll.jumpTo(scroll.maxScrollExtent);
+      await tester.pump();
+      await tester.tap(find.text('Save'));
+      await tester.pump();
+      await tester.pump();
+      expect(focusOf('First name').hasFocus, isTrue);
+      final viewport = tester.getRect(find.byType(Scrollable).first);
+      final field = tester.getRect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is PersonalizationInputField &&
+              widget.label == 'First name',
+        ),
+      );
+      expect(field.top, greaterThanOrEqualTo(viewport.top));
+      expect(field.bottom, lessThanOrEqualTo(viewport.bottom));
+
+      // Only the e-mail wrong: the focus goes there and it is in view.
+      await tester.enterText(inputOf('First name'), 'Anna');
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pump();
+      scroll.jumpTo(0);
+      await tester.pump();
+      await tester.tap(find.text('Save'));
+      await tester.pump();
+      await tester.pump();
+      expect(focusOf('E-mail').hasFocus, isTrue);
+      final email = tester.getRect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is PersonalizationInputField && widget.label == 'E-mail',
+        ),
+      );
+      expect(email.bottom, lessThanOrEqualTo(viewport.bottom));
+      expect(fieldOf(tester, 'E-mail').message, 'Enter a valid e-mail');
+      expect(save.forms, isEmpty);
+    });
+
+    testWidgets('P7: a host\'s onSaved or onConfirmEmail that throws does not '
+        'break the screen; the log has its type only', (tester) async {
+      final logs = <String?>[];
+      final print = debugPrint;
+      debugPrint = (message, {wrapWidth}) => logs.add(message);
+      await pump(
+        tester,
+        profile(
+          onSaved: (_) => throw StateError('+79991234567'),
+          onConfirmEmail: (_) => throw StateError('anna@shop.io'),
+        ),
+      );
+      await tester.tap(confirmButton());
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      await tester.enterText(inputOf('Last name'), 'Lee');
+      await tester.pump();
+      await tester.tap(find.text('Save'));
+      await tester.pump();
+      save.answer(PersonalizationProfileSaveResult.ok);
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Changes saved'), findsOneWidget);
+      expect(saveOn(tester), isFalse);
+      final lines = logs.whereType<String>().join('\n');
+      expect(lines, contains('onConfirmEmail threw — StateError'));
+      expect(lines, contains('onSaved threw — StateError'));
+      expect(lines, isNot(contains('9991234567')));
+      expect(lines, isNot(contains('anna@')));
+      debugPrint = print;
+      await toastGone(tester);
+    });
+
+    testWidgets('P7: the host\'s error message is shown, not logged', (
+      tester,
+    ) async {
+      final logs = <String?>[];
+      final print = debugPrint;
+      debugPrint = (message, {wrapWidth}) => logs.add(message);
+      await pump(tester, profile());
+      await tester.enterText(inputOf('Last name'), 'Lee');
+      await tester.pump();
+      await tester.tap(find.text('Save'));
+      await tester.pump();
+      save.answer(
+        const PersonalizationProfileSaveResult.error('+79991234567 is taken'),
+      );
+      await tester.pump();
+      expect(find.text('+79991234567 is taken'), findsOneWidget);
+      debugPrint = print;
+      expect(logs.whereType<String>().join('\n'), isNot(contains('99912')));
+      await toastGone(tester);
+    });
+
+    testWidgets('P8: with the keyboard open at a small height, Confirm e-mail '
+        'that appears while typing and the error under the e-mail are above '
+        'the panel', (tester) async {
+      tester.view.physicalSize = const Size(402, 700);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        authHost(
+          profile(form: const PersonalizationProfileForm(firstName: 'A')),
+        ),
+      );
+      await tester.showKeyboard(inputOf('E-mail'));
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpAndSettle();
+      Rect panelButton() => tester.getRect(
+        find.byWidgetPredicate(
+          (widget) => widget is PersonalizationButton && widget.label == 'Save',
+        ),
+      );
+      // The viewport ends 16 above the button.
+      double viewportBottom() => panelButton().top - 16;
+
+      await tester.enterText(inputOf('E-mail'), 'anna@shop.io');
+      await tester.pumpAndSettle();
+      expect(confirmButton(), findsOneWidget);
+      expect(
+        tester.getRect(confirmButton()).bottom,
+        lessThanOrEqualTo(viewportBottom()),
+      );
+
+      await tester.enterText(inputOf('E-mail'), 'anna@');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      final message = find.text('Enter a valid e-mail');
+      expect(message, findsOneWidget);
+      expect(
+        tester.getRect(message).bottom,
+        lessThanOrEqualTo(viewportBottom()),
+      );
+    });
+
+    testWidgets('P9: validatePhone gets the phone that goes to save: the '
+        'host\'s raw one while untouched, the typed one once changed', (
+      tester,
+    ) async {
+      final checked = <String>[];
+      await pump(
+        tester,
+        profile(
+          validatePhone: (phone) {
+            checked.add(phone);
+            return null;
+          },
+        ),
+      );
+      await tester.enterText(inputOf('Last name'), 'Lee');
+      await tester.pump();
+      await tester.tap(find.text('Save'));
+      await tester.pump();
+      expect(checked, ['+71231234568']);
+      expect(save.forms.single.phone, '+71231234568');
+      save.answer(const PersonalizationProfileSaveResult.error());
+      await tester.pump();
+      await toastGone(tester);
+
+      await tester.enterText(inputOf('Phone'), ' 8 999 ');
+      await tester.pump();
+      await tester.tap(find.text('Save'));
+      await tester.pump();
+      expect(checked.last, '8 999');
+      expect(save.forms.last.phone, '8 999');
+      save.answer(PersonalizationProfileSaveResult.ok);
+      await tester.pump();
+      await toastGone(tester);
+    });
   });
 }

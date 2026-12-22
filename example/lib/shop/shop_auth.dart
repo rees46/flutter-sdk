@@ -120,6 +120,7 @@ class ShopCustomer {
     this.firstName,
     this.lastName,
     this.email,
+    this.verifiedPhone,
   });
 
   /// As [shopPhone] gives it; empty — "Personal info" took it off.
@@ -129,6 +130,16 @@ class ShopCustomer {
   final String? firstName;
   final String? lastName;
   final String? email;
+
+  /// The phone the sign-in confirmed by a code, once "Personal info" changed [phone];
+  /// `null` — [phone] itself is the confirmed one (a sign-in, a registration, a record
+  /// of before this field).
+  final String? verifiedPhone;
+
+  /// [phone] is the one confirmed by a code: changed in "Personal info" it is not,
+  /// changed back it is again.
+  bool get phoneVerified =>
+      phone.isNotEmpty && phone == (verifiedPhone ?? phone);
 
   /// The first and the last name with a space; `null` — neither.
   String? get name {
@@ -144,6 +155,7 @@ class ShopCustomer {
     'firstName': ?firstName,
     'lastName': ?lastName,
     'email': ?email,
+    'verifiedPhone': ?verifiedPhone,
   };
 
   /// Throws on anything that is not a customer. A record of before the last name,
@@ -153,6 +165,7 @@ class ShopCustomer {
     firstName: json['firstName'] as String? ?? json['name'] as String?,
     lastName: json['lastName'] as String?,
     email: json['email'] as String?,
+    verifiedPhone: json['verifiedPhone'] as String?,
   );
 
   @override
@@ -161,10 +174,12 @@ class ShopCustomer {
       other.phone == phone &&
       other.firstName == firstName &&
       other.lastName == lastName &&
-      other.email == email;
+      other.email == email &&
+      other.verifiedPhone == verifiedPhone;
 
   @override
-  int get hashCode => Object.hash(phone, firstName, lastName, email);
+  int get hashCode =>
+      Object.hash(phone, firstName, lastName, email, verifiedPhone);
 }
 
 /// Who is signed in to the demo shop, kept on the device under [shopCustomerKey]:
@@ -180,6 +195,11 @@ class ShopCustomerStore extends ChangeNotifier {
 
   /// Signed in or out before the stored customer was read: the stored one is stale.
   bool _changed = false;
+  int _session = 0;
+
+  /// Grows on every sign-in and sign-out, not on [update]: what was opened or sent
+  /// for one customer is not for the one of a newer session.
+  int get session => _session;
   bool _read = false;
 
   /// Done once the stored customer is read; never fails.
@@ -231,7 +251,16 @@ class ShopCustomerStore extends ChangeNotifier {
   }
 
   /// [customer] is signed in, on the device too.
-  Future<void> signIn(ShopCustomer customer) async {
+  Future<void> signIn(ShopCustomer customer) {
+    _session++;
+    return _keep(customer);
+  }
+
+  /// The signed-in customer's own newer data ("Personal info"), on the device too: the
+  /// same [session].
+  Future<void> update(ShopCustomer customer) => _keep(customer);
+
+  Future<void> _keep(ShopCustomer customer) async {
     _changed = true;
     _customer = customer;
     notifyListeners();
@@ -247,6 +276,7 @@ class ShopCustomerStore extends ChangeNotifier {
 
   /// No one is signed in, on the device too.
   Future<void> signOut() async {
+    _session++;
     _changed = true;
     _customer = null;
     notifyListeners();
@@ -296,13 +326,21 @@ Future<void> shopSignedIn(String shopId, ShopCustomer customer) async {
 /// "Save" of "Personal info": the SDK's profile first — the first and the last name,
 /// the e-mail and the phone as [shopPhone] gives it, an empty last name erasing it, an
 /// empty e-mail or phone not sent (the API takes no empty ones) — then, once the
-/// server took it, the customer on the device, so the account's card shows the new
-/// name. A profile the server did not take is an error with the screen's own text; the
-/// log has the kind of the error only, its text may hold the phone and the e-mail.
+/// server took it and only if the same customer is still signed in (the same
+/// [ShopCustomerStore.session]), the customer on the device, so the account's card
+/// shows the new name. The phone confirmed by a code stays known: a changed phone is
+/// not verified. Signed out or another customer signed in meanwhile: nothing is
+/// written and the answer is an error. A profile the server did not take is an error
+/// with the screen's own text; the log has the kind of the error only, its text may
+/// hold the phone and the e-mail.
 Future<PersonalizationProfileSaveResult> shopSaveProfile(
   String shopId,
   PersonalizationProfileForm form,
 ) async {
+  final store = ShopStores.customer(shopId);
+  final session = store.session;
+  final before = store.customer;
+  if (before == null) return const PersonalizationProfileSaveResult.error();
   final phone = form.phone.isEmpty ? '' : shopPhone(form.phone);
   try {
     await shopSetProfile(
@@ -318,12 +356,17 @@ Future<PersonalizationProfileSaveResult> shopSaveProfile(
     debugPrint('Shop: the profile not saved — ${error.runtimeType}');
     return const PersonalizationProfileSaveResult.error();
   }
-  await ShopStores.customer(shopId).signIn(
+  if (store.session != session || store.customer == null) {
+    debugPrint('Shop: the profile saved for a customer no longer signed in');
+    return const PersonalizationProfileSaveResult.error();
+  }
+  await store.update(
     ShopCustomer(
       phone: phone,
       firstName: form.firstName,
       lastName: form.lastName.isEmpty ? null : form.lastName,
       email: form.email.isEmpty ? null : form.email,
+      verifiedPhone: before.verifiedPhone ?? before.phone,
     ),
   );
   return PersonalizationProfileSaveResult.ok;

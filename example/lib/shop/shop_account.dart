@@ -96,7 +96,7 @@ class ShopAccountScreen extends StatelessWidget {
           : PersonalizationAccountProfile(
               name: name ?? phone ?? '',
               details: name == null ? null : phone,
-              onEdit: () => ShopProfileScreen.open(context, shopId, customer),
+              onEdit: () => ShopProfileScreen.open(context, shopId),
             ),
       onOrders: () => ShopOrdersScreen.open(context, shopId),
       onFavorites: () => ShopFavoritesScreen.open(context, shopId),

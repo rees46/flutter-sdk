@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -178,13 +179,14 @@ void main() {
       firstName: 'Olga',
       lastName: 'Lee',
       email: 'olga@shop.io',
+      verifiedPhone: '+79991234567',
     );
     expect(ShopStores.customer(_shop).customer, customer);
     final prefs = await SharedPreferences.getInstance();
     expect(jsonDecode(prefs.getString(shopCustomerKey)!), customer.toJson());
-    // The screen is not reset by the store it saved to: the changed phone is no
-    // longer verified.
-    expect(_text(tester, 'Phone'), '8 999 765 43 21');
+    // The store's newer data are the fields: the phone as the demo keeps it, not
+    // verified — it is not the one confirmed by a code.
+    expect(_text(tester, 'Phone'), '+7 (999) 765-43-21');
     expect(
       tester
           .widget<PersonalizationInputField>(
@@ -243,6 +245,9 @@ void main() {
 
   test('an empty phone or e-mail is not sent and kept empty; an empty last '
       'name erases it', () async {
+    await ShopStores.customer(
+      _shop,
+    ).signIn(const ShopCustomer(phone: '+79991234567', lastName: 'Lee'));
     final result = await shopSaveProfile(
       _shop,
       const PersonalizationProfileForm(firstName: 'Anna'),
@@ -255,7 +260,11 @@ void main() {
     expect(request.phone, isNull);
     expect(
       ShopStores.customer(_shop).customer,
-      const ShopCustomer(phone: '', firstName: 'Anna'),
+      const ShopCustomer(
+        phone: '',
+        firstName: 'Anna',
+        verifiedPhone: '+79991234567',
+      ),
     );
   });
 
@@ -275,5 +284,123 @@ void main() {
     await openAccount(tester, null);
     expect(find.byType(PersonalizationProfileCard), findsNothing);
     expect(find.bySemanticsLabel('Edit'), findsNothing);
+  });
+
+  group('P2: the server answers after the customer changed', () {
+    for (final (what, change) in <(String, Future<void> Function())>[
+      ('signed out', () => ShopStores.customer(_shop).signOut()),
+      (
+        'another customer signed in',
+        () => ShopStores.customer(
+          _shop,
+        ).signIn(const ShopCustomer(phone: '+79990000000', firstName: 'Ivan')),
+      ),
+    ]) {
+      test('$what: the old customer is not written back, the answer is an '
+          'error', () async {
+        final store = ShopStores.customer(_shop);
+        await store.signIn(
+          const ShopCustomer(phone: '+79991234567', firstName: 'Anna'),
+        );
+        final answer = Completer<void>();
+        shopSetProfile = (shopId, request) => answer.future;
+        final result = shopSaveProfile(
+          _shop,
+          const PersonalizationProfileForm(
+            firstName: 'Olga',
+            phone: '+79991234567',
+          ),
+        );
+        await change();
+        final after = store.customer;
+        answer.complete();
+        expect(await result, const PersonalizationProfileSaveResult.error());
+        expect(store.customer, after);
+        final prefs = await SharedPreferences.getInstance();
+        final stored = prefs.getString(shopCustomerKey);
+        expect(
+          stored == null ? null : ShopCustomer.fromJson(jsonDecode(stored)),
+          after,
+        );
+      });
+    }
+  });
+
+  testWidgets('P10: the phone is verified only while it is the one confirmed '
+      'by a code: changed and saved it is not after reopening, changed back it '
+      'is again; a record of before the field counts as confirmed', (
+    tester,
+  ) async {
+    await openAccount(tester, '{"phone":"+79991234567","firstName":"Anna"}');
+    PersonalizationProfileEditScreen screen() =>
+        tester.widget<PersonalizationProfileEditScreen>(
+          find.byType(PersonalizationProfileEditScreen),
+        );
+    Future<void> saveAndReopen() async {
+      await tester.tap(find.text('Save'));
+      await tester.pump();
+      await tester.pump();
+      await _toastGone(tester);
+      await tester.tap(find.bySemanticsLabel('Back').last);
+      await tester.pumpAndSettle();
+      await openProfile(tester);
+    }
+
+    await openProfile(tester);
+    expect(screen().phoneVerified, isTrue);
+    await tester.enterText(_input('Phone'), '8 999 765 43 21');
+    await tester.pump();
+    await saveAndReopen();
+    expect(screen().profile.phone, '+79997654321');
+    expect(screen().phoneVerified, isFalse);
+
+    await tester.enterText(_input('Phone'), '+7 999 123 45 67');
+    await tester.pump();
+    await saveAndReopen();
+    expect(screen().profile.phone, '+79991234567');
+    expect(screen().phoneVerified, isTrue);
+  });
+
+  testWidgets('P11: an open Personal info closes once the customer signs out '
+      'or another one signs in, and never shows the first one\'s data; the '
+      'same customer\'s newer data replace the fields', (tester) async {
+    await openAccount(tester, '{"phone":"+79991234567","firstName":"Anna"}');
+    final store = ShopStores.customer(_shop);
+    await openProfile(tester);
+    await tester.enterText(_input('Last name'), 'Lee');
+    await tester.pump();
+    // Newer data of the same customer.
+    await tester.runAsync(
+      () => store.update(
+        const ShopCustomer(phone: '+79991234567', firstName: 'Anna Maria'),
+      ),
+    );
+    await tester.pump();
+    expect(_text(tester, 'First name'), 'Anna Maria');
+    expect(_text(tester, 'Last name'), '');
+
+    await tester.runAsync(store.signOut);
+    await tester.pump();
+    expect(find.text('Anna Maria'), findsNothing);
+    await tester.pumpAndSettle();
+    expect(find.byType(ShopProfileScreen), findsNothing);
+    expect(find.byType(ShopAccountScreen), findsOneWidget);
+
+    await tester.runAsync(
+      () => store.signIn(
+        const ShopCustomer(phone: '+79991234567', firstName: 'Anna'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await openProfile(tester);
+    await tester.runAsync(
+      () => store.signIn(
+        const ShopCustomer(phone: '+79990000000', firstName: 'Ivan'),
+      ),
+    );
+    await tester.pump();
+    expect(find.byType(PersonalizationProfileEditScreen), findsNothing);
+    await tester.pumpAndSettle();
+    expect(find.byType(ShopProfileScreen), findsNothing);
   });
 }

@@ -930,4 +930,40 @@ void main() {
       }
     });
   });
+
+  testWidgets('the host\'s focus node drives the field and its focus border; '
+      'autocorrect goes to the TextField, never on for a password', (
+    tester,
+  ) async {
+    final focus = FocusNode();
+    addTearDown(focus.dispose);
+    await _pump(
+      tester,
+      PersonalizationInputField(
+        type: PersonalizationInputFieldType.input,
+        focusNode: focus,
+        autocorrect: false,
+      ),
+    );
+    expect(
+      tester.widget<EditableText>(find.byType(EditableText)).focusNode,
+      focus,
+    );
+    expect(_textField(tester).autocorrect, isFalse);
+    focus.requestFocus();
+    await tester.pump();
+    await tester.pump();
+    expect(focus.hasFocus, isTrue);
+    expect(_border(tester), PersonalizationColors.light.lineInputFocus);
+
+    await _pump(
+      tester,
+      PersonalizationInputField(
+        key: UniqueKey(),
+        type: PersonalizationInputFieldType.password,
+        autocorrect: true,
+      ),
+    );
+    expect(_textField(tester).autocorrect, isFalse);
+  });
 }

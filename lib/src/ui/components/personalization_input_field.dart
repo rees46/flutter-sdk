@@ -81,6 +81,8 @@ class PersonalizationInputField extends StatefulWidget {
     this.iconEnd,
     this.iconEndColor,
     this.iconEndLabel,
+    this.focusNode,
+    this.autocorrect,
   }) : assert(step > 0);
 
   final TextEditingController? controller;
@@ -155,6 +157,14 @@ class PersonalizationInputField extends StatefulWidget {
   /// Что скринридер читает за [iconEnd] («Verified»); `null` — иконку он пропускает.
   final String? iconEndLabel;
 
+  /// Фокус поля, если хосту нужно ставить его сам (перевести к полю с ошибкой);
+  /// `null` — поле держит свой.
+  final FocusNode? focusNode;
+
+  /// Автоисправление клавиатуры; `null` — как у [TextField] (у Password выключено
+  /// всегда). Имена — `false`: исправление подменяет фамилии.
+  final bool? autocorrect;
+
   /// Подписи кнопок-иконок для скринридера: крестик Search, минус и плюс Number, иконка
   /// Password (по тому, что она сделает).
   final String clearLabel;
@@ -181,7 +191,9 @@ class PersonalizationInputField extends StatefulWidget {
 class _PersonalizationInputFieldState extends State<PersonalizationInputField> {
   late final TextEditingController _controller =
       widget.controller ?? TextEditingController();
-  final FocusNode _focusNode = FocusNode();
+  final FocusNode _ownFocusNode = FocusNode();
+
+  FocusNode get _focusNode => widget.focusNode ?? _ownFocusNode;
 
   /// Поле остаётся тем же, когда над или под ним появляется текст: ошибка приходит во
   /// время ввода, и терять из-за неё фокус нельзя.
@@ -204,9 +216,20 @@ class _PersonalizationInputFieldState extends State<PersonalizationInputField> {
   }
 
   @override
+  void didUpdateWidget(PersonalizationInputField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final old = oldWidget.focusNode ?? _ownFocusNode;
+    if (old != _focusNode) {
+      old.removeListener(_onFocusChanged);
+      _focusNode.addListener(_onFocusChanged);
+      _focused = _focusNode.hasFocus;
+    }
+  }
+
+  @override
   void dispose() {
     _focusNode.removeListener(_onFocusChanged);
-    _focusNode.dispose();
+    _ownFocusNode.dispose();
     _controller.removeListener(_onTextChanged);
     if (_ownsController) _controller.dispose();
     super.dispose();
@@ -567,7 +590,7 @@ class _PersonalizationInputFieldState extends State<PersonalizationInputField> {
             : null,
         obscureText: password && !_revealed,
         enableSuggestions: !password,
-        autocorrect: password ? false : null,
+        autocorrect: password ? false : widget.autocorrect,
         style: style,
         // Отступы внутри: строка текста ниже поля, а нажимается всё поле.
         decoration:

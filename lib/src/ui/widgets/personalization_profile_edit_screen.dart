@@ -116,9 +116,10 @@ final class PersonalizationProfileSaveError
 ///
 /// Данные — от хоста: [profile] и признаки [phoneVerified], [emailVerified]. Имени и
 /// телефона API без секрета не отдаёт, поэтому экран ничего не грузит. Телефон в поле —
-/// по [formatPhone], как на шаге кода входа. Инициалы аватара — из имени и фамилии в
-/// полях, тем же правилом, что у карточки главной
-/// ([PersonalizationAccountScreen.initialsOf]); картинка — [avatarImage].
+/// по [formatPhone], как на шаге кода входа; новая [formatPhone], которая показывает
+/// телефон иначе, переписывает только нетронутый телефон и правок не сбрасывает.
+/// Инициалы аватара — из имени и фамилии в полях, тем же правилом, что у карточки
+/// главной ([PersonalizationAccountScreen.initialsOf]); картинка — [avatarImage].
 ///
 /// Рядом с телефоном — зелёная розетка «подтверждён» (`check-rosette-fill`, Semantic/
 /// Success), если [phoneVerified] и телефон в поле тот, с которым экран открыт;
@@ -131,17 +132,28 @@ final class PersonalizationProfileSaveError
 /// имя обязательно ([emptyFirstNameText]), фамилия нет; телефон — пустой допустим, а
 /// введённый проверяет [validatePhone] хоста (без неё — любой); почта — пустая или вида
 /// `x@y.z` ([invalidEmailText]). Ошибки — под полями, как у регистрации, правка поля
-/// снимает его ошибку; с ошибками ничего не уходит. Затем [save] с
-/// [PersonalizationProfileForm] — значения полей без пробелов по краям, а телефон, если
-/// его не трогали, — тот, что дал хост в [profile], а не его вид по [formatPhone]. Пока
-/// идёт сохранение, кнопка с загрузчиком, поля и [confirmEmailText] недоступны, второго
-/// вызова нет.
+/// снимает его ошибку; с ошибками ничего не уходит, а фокус переходит к первому полю с
+/// ошибкой, и оно прокручивается на виду. Затем [save] с [PersonalizationProfileForm] —
+/// значения полей без пробелов по краям, а телефон, если его не трогали, — тот, что дал
+/// хост в [profile], а не его вид по [formatPhone]; этот же телефон получает и
+/// [validatePhone]. Изменён ли телефон, экран решает по тексту поля: тот же номер,
+/// набранный в другом виде (`8 999…` вместо `+7 (999)…`), — изменение, он уходит как
+/// набран, и сверить его со своим хост может сам. Пока идёт сохранение, кнопка с
+/// загрузчиком, поля и [confirmEmailText] недоступны, второго вызова нет, и поля правок
+/// не принимают — и того, что клавиатура досылает после нажатия (автоисправление при
+/// уходе фокуса). У имени и фамилии автоисправление выключено.
+///
+/// С открытой клавиатурой текст ошибки под полем в фокусе и [confirmEmailText], которая
+/// появилась по мере ввода, прокручиваются над панелью «Save» — и когда растёт поле или
+/// содержимое, а не только при смене фокуса.
 ///
 /// `ok` — тост [savedText], сохранённое становится исходным: кнопка снова недоступна,
 /// розетки — у неизменённых значений, если они были подтверждены; затем [onSaved].
 /// `error` — тост с сообщением хоста или [errorText], поля остаются как ввёл покупатель.
 /// Исключение или неудачный `Future` у [save] — как `error` без сообщения; в лог — только
-/// его тип. Ответ, пришедший после ухода с экрана, не показывается. Тосты — сверху: снизу
+/// его тип (сообщение хоста показывается, но не пишется: в нём могут быть телефон и
+/// почта). [onSaved] — тот, что у экрана в момент ответа. Брошенное в [onSaved] или
+/// [onConfirmEmail] экран не роняет: в лог — только тип. Ответ, пришедший после ухода с экрана, не показывается. Тосты — сверху: снизу
 /// они закрыли бы кнопку. Без [save] поля есть, а кнопка недоступна; в лог —
 /// предупреждение, один раз.
 ///
@@ -294,7 +306,9 @@ class PersonalizationProfileEditScreen extends StatefulWidget {
 
 class _PersonalizationProfileEditScreenState
     extends State<PersonalizationProfileEditScreen>
-    with PersonalizationShowings<PersonalizationProfileEditScreen> {
+    with
+        PersonalizationShowings<PersonalizationProfileEditScreen>,
+        WidgetsBindingObserver {
   static const String _name = 'PersonalizationProfileEditScreen';
 
   final OrderScreenReporter _reporter = OrderScreenReporter(_name);
@@ -302,6 +316,17 @@ class _PersonalizationProfileEditScreenState
   final TextEditingController _lastName = TextEditingController();
   final TextEditingController _phone = TextEditingController();
   final TextEditingController _email = TextEditingController();
+  final FocusNode _firstNameFocus = FocusNode(debugLabel: 'First name');
+  final FocusNode _lastNameFocus = FocusNode(debugLabel: 'Last name');
+  final FocusNode _phoneFocus = FocusNode(debugLabel: 'Phone');
+  final FocusNode _emailFocus = FocusNode(debugLabel: 'E-mail');
+
+  /// Поле с тем, что под ним (ошибка, у почты — кнопка подтверждения): это держится на
+  /// виду над панелью, пока поле в фокусе.
+  final GlobalKey _firstNameBlock = GlobalKey();
+  final GlobalKey _lastNameBlock = GlobalKey();
+  final GlobalKey _phoneBlock = GlobalKey();
+  final GlobalKey _emailBlock = GlobalKey();
 
   /// Что отдать хосту за поле, которого не трогали: телефон — как его дал хост.
   late PersonalizationProfileForm _initial;
@@ -317,13 +342,29 @@ class _PersonalizationProfileEditScreenState
   String? _emailError;
   bool _saving = false;
 
+  /// Тексты полей на время сохранения: всё, что клавиатура досылает после нажатия,
+  /// возвращается к ним. `null` — сохранения нет.
+  Map<TextEditingController, String>? _locked;
+
   /// Номер данных хоста: пришли новые посреди сохранения — его `ok` исходных не меняет.
   int _generation = 0;
   bool _saveWarned = false;
+  bool _revealPending = false;
+
+  List<TextEditingController> get _controllers => <TextEditingController>[
+    _firstName,
+    _lastName,
+    _phone,
+    _email,
+  ];
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    for (final controller in _controllers) {
+      controller.addListener(_keepLocked);
+    }
     _reset();
     _warnWithoutSave();
   }
@@ -338,36 +379,94 @@ class _PersonalizationProfileEditScreenState
         oldWidget.phoneVerified != widget.phoneVerified ||
         oldWidget.emailVerified != widget.emailVerified) {
       _reset();
+    } else {
+      _reformatPhone();
     }
     _warnWithoutSave();
   }
 
   @override
+  void didChangeMetrics() {
+    // Клавиатура выезжает: поле в фокусе с тем, что под ним, — над панелью.
+    _revealFocused();
+  }
+
+  @override
   void dispose() {
-    _firstName.dispose();
-    _lastName.dispose();
-    _phone.dispose();
-    _email.dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    for (final controller in _controllers) {
+      controller
+        ..removeListener(_keepLocked)
+        ..dispose();
+    }
+    _firstNameFocus.dispose();
+    _lastNameFocus.dispose();
+    _phoneFocus.dispose();
+    _emailFocus.dispose();
     super.dispose();
   }
+
+  /// Пока идёт сохранение, поля правок не принимают.
+  void _keepLocked() {
+    final locked = _locked;
+    if (locked == null) return;
+    for (final controller in _controllers) {
+      final text = locked[controller]!;
+      if (controller.text != text) {
+        controller.value = TextEditingValue(
+          text: text,
+          selection: TextSelection.collapsed(offset: text.length),
+        );
+      }
+    }
+  }
+
+  /// Тексты полей — мимо [_keepLocked]: их ставит экран, а не клавиатура.
+  void _setTexts(void Function() set) {
+    final locked = _locked != null;
+    _locked = null;
+    set();
+    if (locked) _lock();
+  }
+
+  void _lock() => _locked = <TextEditingController, String>{
+    for (final controller in _controllers) controller: controller.text,
+  };
+
+  String _phoneText(String phone) =>
+      phone.isEmpty ? '' : widget.formatPhone?.call(phone) ?? phone;
 
   /// Поля, исходные, розетки — по данным хоста; правки и ошибки — прочь. Идущее
   /// сохранение продолжается: загрузка — до его ответа.
   void _reset() {
     final profile = widget.profile;
-    final phone = profile.phone.isEmpty
-        ? ''
-        : widget.formatPhone?.call(profile.phone) ?? profile.phone;
-    _firstName.text = profile.firstName;
-    _lastName.text = profile.lastName;
-    _phone.text = phone;
-    _email.text = profile.email;
+    _setTexts(() {
+      _firstName.text = profile.firstName;
+      _lastName.text = profile.lastName;
+      _phone.text = _phoneText(profile.phone);
+      _email.text = profile.email;
+    });
     _initial = profile;
     _shown = _typed;
     _phoneVerified = widget.phoneVerified;
     _emailVerified = widget.emailVerified;
     _firstNameError = _phoneError = _emailError = null;
     _generation++;
+  }
+
+  /// Новая [PersonalizationProfileEditScreen.formatPhone] показывает исходный телефон
+  /// иначе: нетронутый телефон — в новом виде, правки остаются.
+  void _reformatPhone() {
+    final text = _phoneText(_initial.phone).trim();
+    if (text == _shown.phone) return;
+    final untouched = _phone.text.trim() == _shown.phone;
+    if (untouched) _setTexts(() => _phone.text = text);
+    _shown = PersonalizationProfileForm(
+      firstName: _shown.firstName,
+      lastName: _shown.lastName,
+      phone: text,
+      email: _shown.email,
+    );
   }
 
   void _warnWithoutSave() {
@@ -402,16 +501,51 @@ class _PersonalizationProfileEditScreenState
   bool _emailMarked(PersonalizationProfileForm typed) =>
       _emailVerified && typed.email.isNotEmpty && typed.email == _shown.email;
 
+  /// После кадра: поле в фокусе вместе с ошибкой под ним (и кнопкой под почтой) — на
+  /// виду, когда выросло поле, содержимое или выехала клавиатура.
+  void _revealFocused() {
+    if (_revealPending) return;
+    _revealPending = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _revealPending = false;
+      if (!mounted) return;
+      for (final (focus, block) in <(FocusNode, GlobalKey)>[
+        (_firstNameFocus, _firstNameBlock),
+        (_lastNameFocus, _lastNameBlock),
+        (_phoneFocus, _phoneBlock),
+        (_emailFocus, _emailBlock),
+      ]) {
+        if (focus.hasFocus) _reveal(block);
+      }
+    });
+  }
+
+  /// [block] целиком в окне прокрутки; выше окна — его верх.
+  static void _reveal(GlobalKey block) {
+    final context = block.currentContext;
+    if (context == null || Scrollable.maybeOf(context) == null) return;
+    Scrollable.ensureVisible(
+      context,
+      alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+    );
+    Scrollable.ensureVisible(
+      context,
+      alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+    );
+  }
+
   Future<void> _save() async {
     final save = widget.save;
     final typed = _typed;
     if (save == null || _saving || !_changed(typed)) return;
+    final phoneKept = typed.phone == _shown.phone;
+    final emailKept = typed.email == _shown.email;
+    // Нетронутый телефон — как его дал хост: его же получают проверка и [save].
+    final phone = phoneKept ? _initial.phone : typed.phone;
     final firstNameError = typed.firstName.isEmpty
         ? widget.emptyFirstNameText
         : null;
-    final phoneError = typed.phone.isEmpty
-        ? null
-        : widget.validatePhone?.call(typed.phone);
+    final phoneError = phone.isEmpty ? null : widget.validatePhone?.call(phone);
     final emailError =
         typed.email.isNotEmpty &&
             !PersonalizationRegistrationScreen.isEmail(typed.email)
@@ -423,20 +557,29 @@ class _PersonalizationProfileEditScreenState
         _phoneError = phoneError;
         _emailError = emailError;
       });
+      // К первому полю с ошибкой: фокус и на виду.
+      final (focus, block) = firstNameError != null
+          ? (_firstNameFocus, _firstNameBlock)
+          : phoneError != null
+          ? (_phoneFocus, _phoneBlock)
+          : (_emailFocus, _emailBlock);
+      focus.requestFocus();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _reveal(block);
+      });
       return;
     }
-    final phoneKept = typed.phone == _shown.phone;
-    final emailKept = typed.email == _shown.email;
     final form = PersonalizationProfileForm(
       firstName: typed.firstName,
       lastName: typed.lastName,
-      phone: phoneKept ? _initial.phone : typed.phone,
+      phone: phone,
       email: typed.email,
     );
     final generation = _generation;
     setState(() {
       _firstNameError = _phoneError = _emailError = null;
       _saving = true;
+      _lock();
     });
     PersonalizationProfileSaveResult result;
     Object? failure;
@@ -452,6 +595,7 @@ class _PersonalizationProfileEditScreenState
       case PersonalizationProfileSaveOk():
         setState(() {
           _saving = false;
+          _locked = null;
           // Хост дал новые данные посреди сохранения: исходные — его, не отправленное.
           if (generation != _generation) return;
           _initial = form;
@@ -460,15 +604,28 @@ class _PersonalizationProfileEditScreenState
           _emailVerified = _emailVerified && emailKept;
         });
         _toast(widget.savedText);
-        widget.onSaved?.call(form);
+        // Тот, что у экрана сейчас; брошенное хостом экран не роняет.
+        _call('onSaved', () => widget.onSaved?.call(form));
       case PersonalizationProfileSaveError(:final message):
-        setState(() => _saving = false);
-        // Только тип: в исключении хоста могут быть телефон и почта.
+        setState(() {
+          _saving = false;
+          _locked = null;
+        });
+        // Только тип: в сообщении и исключении хоста могут быть телефон и почта.
         debugPrint(
           '$_name: the profile is not saved — '
           '${failure == null ? 'error' : failure.runtimeType}',
         );
         _toast(message == null || message.isEmpty ? widget.errorText : message);
+    }
+  }
+
+  /// Обработчик хоста; брошенное им — в лог только типом.
+  void _call(String name, void Function() call) {
+    try {
+      call();
+    } catch (error) {
+      debugPrint('$_name: $name threw — ${error.runtimeType}');
     }
   }
 
@@ -486,37 +643,50 @@ class _PersonalizationProfileEditScreenState
 
   /// Поле MD с подписью сверху и ошибкой под ним; [verified] — розетка справа.
   Widget _field({
+    required GlobalKey? block,
     required TextEditingController controller,
+    required FocusNode focusNode,
     required String label,
     required String? error,
     required VoidCallback clearError,
     required TextInputType keyboardType,
     required Iterable<String> autofillHints,
     required TextInputAction action,
+    bool? autocorrect,
     bool verified = false,
     EdgeInsets scrollPadding = const EdgeInsets.all(20),
-  }) => PersonalizationInputField(
-    controller: controller,
-    type: PersonalizationInputFieldType.input,
-    size: PersonalizationInputFieldSize.md,
-    label: label,
-    message: error == null || error.isEmpty ? null : error,
-    danger: error != null,
-    enabled: !_saving,
-    keyboardType: keyboardType,
-    textInputAction: action,
-    autofillHints: autofillHints,
-    scrollPadding: scrollPadding,
-    iconEnd: verified ? PersonalizationIcons.checkRosetteFill : null,
-    iconEndColor: verified
-        ? PersonalizationTheme.of(context).colors.semanticSuccess
-        : null,
-    iconEndLabel: verified ? widget.verifiedLabel : null,
-    onChanged: (_) => setState(() {
-      if (error != null) clearError();
-    }),
-    iconBuilder: widget.iconBuilder,
-  );
+  }) {
+    final field = PersonalizationInputField(
+      controller: controller,
+      focusNode: focusNode,
+      type: PersonalizationInputFieldType.input,
+      size: PersonalizationInputFieldSize.md,
+      label: label,
+      message: error == null || error.isEmpty ? null : error,
+      danger: error != null,
+      enabled: !_saving,
+      keyboardType: keyboardType,
+      textInputAction: action,
+      autofillHints: autofillHints,
+      autocorrect: autocorrect,
+      scrollPadding: scrollPadding,
+      iconEnd: verified ? PersonalizationIcons.checkRosetteFill : null,
+      iconEndColor: verified
+          ? PersonalizationTheme.of(context).colors.semanticSuccess
+          : null,
+      iconEndLabel: verified ? widget.verifiedLabel : null,
+      onChanged: (_) {
+        if (_saving) return;
+        setState(() {
+          if (error != null) clearError();
+        });
+        // Ушла ошибка или появилась кнопка подтверждения: поле с ними — на виду.
+        _revealFocused();
+      },
+      iconBuilder: widget.iconBuilder,
+    );
+    return block == null ? field : KeyedSubtree(key: block, child: field);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -529,6 +699,23 @@ class _PersonalizationProfileEditScreenState
         !_emailMarked(typed);
     const side = EdgeInsets.symmetric(
       horizontal: PersonalizationSpacing.paddingX,
+    );
+    final email = _field(
+      // Блок почты — вместе с кнопкой ниже.
+      block: null,
+      controller: _email,
+      focusNode: _emailFocus,
+      label: widget.emailLabel,
+      error: _emailError,
+      clearError: () => _emailError = null,
+      keyboardType: TextInputType.emailAddress,
+      autofillHints: const <String>[AutofillHints.email],
+      action: TextInputAction.done,
+      verified: _emailMarked(typed),
+      // Под почтой — кнопка подтверждения: клавиатура не закрывает и её.
+      scrollPadding: confirm
+          ? authScrollPadding(PersonalizationSpacing.xl + _confirmHeight)
+          : const EdgeInsets.all(20),
     );
     final content = Column(
       mainAxisSize: MainAxisSize.min,
@@ -563,25 +750,33 @@ class _PersonalizationProfileEditScreenState
                 ),
               ),
               _field(
+                block: _firstNameBlock,
                 controller: _firstName,
+                focusNode: _firstNameFocus,
                 label: widget.firstNameLabel,
                 error: _firstNameError,
                 clearError: () => _firstNameError = null,
                 keyboardType: TextInputType.name,
                 autofillHints: const <String>[AutofillHints.givenName],
                 action: TextInputAction.next,
+                autocorrect: false,
               ),
               _field(
+                block: _lastNameBlock,
                 controller: _lastName,
+                focusNode: _lastNameFocus,
                 label: widget.lastNameLabel,
                 error: null,
                 clearError: () {},
                 keyboardType: TextInputType.name,
                 autofillHints: const <String>[AutofillHints.familyName],
                 action: TextInputAction.next,
+                autocorrect: false,
               ),
               _field(
+                block: _phoneBlock,
                 controller: _phone,
+                focusNode: _phoneFocus,
                 label: widget.phoneLabel,
                 error: _phoneError,
                 clearError: () => _phoneError = null,
@@ -590,29 +785,30 @@ class _PersonalizationProfileEditScreenState
                 action: TextInputAction.next,
                 verified: _phoneMarked(typed),
               ),
-              _field(
-                controller: _email,
-                label: widget.emailLabel,
-                error: _emailError,
-                clearError: () => _emailError = null,
-                keyboardType: TextInputType.emailAddress,
-                autofillHints: const <String>[AutofillHints.email],
-                action: TextInputAction.done,
-                verified: _emailMarked(typed),
-                // Под почтой — кнопка подтверждения: клавиатура не закрывает и её.
-                scrollPadding: confirm
-                    ? authScrollPadding(
-                        PersonalizationSpacing.xl + _confirmHeight,
-                      )
-                    : const EdgeInsets.all(20),
-              ),
-              if (confirm)
-                PersonalizationButton(
-                  label: widget.confirmEmailText,
-                  size: PersonalizationButtonSize.md,
-                  view: PersonalizationButtonView.secondary,
-                  onPressed: _saving ? null : () => onConfirmEmail(typed.email),
+              // Почта с кнопкой подтверждения — один блок: на виду вместе.
+              KeyedSubtree(
+                key: _emailBlock,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: PersonalizationSpacing.xl,
+                  children: <Widget>[
+                    email,
+                    if (confirm)
+                      PersonalizationButton(
+                        label: widget.confirmEmailText,
+                        size: PersonalizationButtonSize.md,
+                        view: PersonalizationButtonView.secondary,
+                        onPressed: _saving
+                            ? null
+                            : () => _call(
+                                'onConfirmEmail',
+                                () => onConfirmEmail(typed.email),
+                              ),
+                      ),
+                  ],
                 ),
+              ),
             ],
           ),
         ),
