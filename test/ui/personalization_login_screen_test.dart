@@ -160,7 +160,7 @@ void main() {
       expect(kitIconOf(tester, PersonalizationIcons.checkRosette).size, 80);
       expect(
         kitIconOf(tester, PersonalizationIcons.checkRosette).color,
-        PersonalizationColors.light.brandPrimary,
+        PersonalizationColors.light.semanticSuccess,
       );
       // Still "Log in", with back now.
       expect(find.text('Log in'), findsOneWidget);
@@ -226,7 +226,7 @@ void main() {
       final icon = tester.getRect(iconFinder);
       expect(
         kitIconOf(tester, PersonalizationIcons.checkRosette).color,
-        colors.brandPrimary,
+        colors.semanticSuccess,
       );
       expect(icon.size, const Size(80, 80));
       expect(icon.top - title.bottom, 16);

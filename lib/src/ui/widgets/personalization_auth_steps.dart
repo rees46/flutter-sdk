@@ -557,7 +557,8 @@ class _AuthCodeStepState extends State<AuthCodeStep>
               context,
               PersonalizationIcons.checkRosette,
               AuthCodeStep.iconSize,
-              colors.brandPrimary,
+              // Semantic/Success, как розетка «подтверждено» профиля.
+              colors.semanticSuccess,
             ),
           ),
         ),

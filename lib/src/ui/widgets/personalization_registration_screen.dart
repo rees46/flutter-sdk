@@ -46,7 +46,7 @@ import 'personalization_showings.dart';
 /// ([PersonalizationAuthController.fillCode]).
 ///
 /// Успех — по центру экрана, без заголовка, как в макете: иконка `check-rosette` 80×80
-/// (Brand/Primary, как на шаге кода), [successText] и кнопка [continueText] — она отдаёт
+/// (Semantic/Success, как на шаге кода), [successText] и кнопка [continueText] — она отдаёт
 /// анкету в [onRegistered]. Без [onRegistered] кнопки нет. В макете на успехе только
 /// иконка; текст и кнопка — наши: без кнопки с экрана не уйти. [onRegistered] зовётся
 /// один раз: повторное нажатие [continueText] и «назад» после него ничего не делают.
@@ -580,7 +580,7 @@ class _PersonalizationRegistrationScreenState
 
   Widget _successStep(BuildContext context) {
     final iconBuilder = widget.iconBuilder;
-    final brand = PersonalizationTheme.of(context).colors.brandPrimary;
+    final success = PersonalizationTheme.of(context).colors.semanticSuccess;
     return authScreen(
       context,
       center: true,
@@ -590,11 +590,11 @@ class _PersonalizationRegistrationScreenState
           title: widget.successText,
           actionText: widget.onRegistered == null ? null : widget.continueText,
           onAction: _continue,
-          // Иконка — Brand/Primary, как на шаге кода, а не цвет вида состояния.
+          // Иконка — Semantic/Success, как на шаге кода и розетка профиля.
           iconBuilder: iconBuilder == null
               ? null
               : (context, asset, size, _) =>
-                    iconBuilder(context, asset, size, brand),
+                    iconBuilder(context, asset, size, success),
         ),
       ],
     );
