@@ -1222,4 +1222,71 @@ void main() {
       expect(saveButton(tester).bottom, 360 - 16);
     });
   });
+
+  group('the re-review', () {
+    ScrollPosition page(WidgetTester tester) => tester
+        .state<ScrollableState>(
+          find
+              .descendant(
+                of: find.byType(SingleChildScrollView),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        )
+        .position;
+
+    testWidgets('6: a keyboard that gets smaller leaves the page where the '
+        'customer scrolled it; one that grows still reveals the focused '
+        'field', (tester) async {
+      tester.view.physicalSize = const Size(402, 520);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpWidget(authHost(profile()));
+      await tester.showKeyboard(inputOf('First name'));
+      tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+      await tester.pumpAndSettle();
+      // The customer scrolls the field out of view.
+      page(tester).jumpTo(page(tester).maxScrollExtent);
+      await tester.pumpAndSettle();
+      final scrolled = page(tester).pixels;
+      final field = tester.getRect(inputOf('First name'));
+      expect(field.bottom, lessThan(0), reason: 'out of view');
+
+      // A suggestion bar goes: the keyboard is 10 smaller.
+      tester.view.viewInsets = const FakeViewPadding(bottom: 250);
+      await tester.pumpAndSettle();
+      expect(page(tester).pixels, page(tester).maxScrollExtent);
+      expect(page(tester).pixels, greaterThanOrEqualTo(scrolled - 10));
+
+      // It comes back: the focused field is in view again.
+      tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(inputOf('First name')).top,
+        greaterThanOrEqualTo(0),
+      );
+    });
+
+    testWidgets('7: the height under which the panel scrolls grows with the '
+        'text scale', (tester) async {
+      tester.view.physicalSize = const Size(800, 200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      Finder panelInScroll() => find.descendant(
+        of: find.byType(SingleChildScrollView),
+        matching: find.text('Save'),
+      );
+      await tester.pumpWidget(authHost(profile()));
+      // 200 fits the panel (80) and a field (68).
+      expect(panelInScroll(), findsNothing);
+
+      tester.platformDispatcher.textScaleFactorTestValue = 3;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpWidget(authHost(profile()));
+      await tester.pumpAndSettle();
+      // A field at 3x needs 204: the panel scrolls with the fields.
+      expect(panelInScroll(), findsOneWidget);
+    });
+  });
 }

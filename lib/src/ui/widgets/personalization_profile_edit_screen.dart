@@ -356,6 +356,9 @@ class _PersonalizationProfileEditScreenState
   bool _saveWarned = false;
   bool _revealPending = false;
 
+  /// Клавиатура при прошлом изменении метрик: раскрываем, только когда она выросла.
+  double? _lastBottomInset;
+
   List<FocusNode> get _focusNodes => <FocusNode>[
     _firstNameFocus,
     _lastNameFocus,
@@ -402,8 +405,19 @@ class _PersonalizationProfileEditScreenState
 
   @override
   void didChangeMetrics() {
-    // Клавиатура выезжает: поле в фокусе с тем, что под ним, — над панелью.
-    _revealFocused();
+    // Клавиатура выезжает: поле в фокусе с тем, что под ним, — над панелью. Только
+    // когда она выросла, как у EditableText: уменьшилась (ушла строка подсказок) —
+    // страница остаётся, где её оставил покупатель, и перетаскивание не обрывается.
+    final bottom = View.of(context).viewInsets.bottom;
+    final grown = bottom > (_lastBottomInset ?? bottom);
+    _lastBottomInset = bottom;
+    if (grown) _revealFocused();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _lastBottomInset ??= View.of(context).viewInsets.bottom;
   }
 
   @override
@@ -865,7 +879,8 @@ class _PersonalizationProfileEditScreenState
               constraints.maxHeight >=
               _panelHeight +
                   MediaQuery.paddingOf(context).bottom +
-                  _fieldHeight;
+                  // Поле растёт с системным шрифтом.
+                  MediaQuery.textScalerOf(context).scale(_fieldHeight);
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
