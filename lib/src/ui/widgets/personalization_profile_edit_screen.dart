@@ -160,14 +160,17 @@ final class PersonalizationProfileSaveError
 /// с экрана, не показывается. Тосты — сверху: снизу они закрыли бы кнопку. Без [save]
 /// поля есть, а кнопка недоступна; в лог — предупреждение, один раз.
 ///
-/// Новые данные хоста — [profile], [phoneVerified] или [emailVerified], не равные
-/// прежним, — сразу заменяют поля, исходные значения, розетки и ошибки, сбрасывая
-/// правки покупателя: это явное действие хоста. Пересборка с теми же данными ничего не
-/// сбрасывает. Пришли посреди сохранения — загрузка и недоступные поля остаются до
-/// ответа, второго [save] нет; `ok` — тост [savedText] и [onSaved] с отправленной
-/// формой, но исходными и розетками остаются новые данные хоста, а не отправленное
-/// (хост обычно сам обновляет данные до ответа `ok`); `error` или исключение — тост
-/// ошибки. Ответ отбрасывается, только если экран ушёл.
+/// Новый [profile], не равный прежнему, сразу заменяет поля, исходные значения,
+/// розетки и ошибки, сбрасывая правки покупателя: это явное действие хоста. Новый
+/// [phoneVerified] или [emailVerified] — только розетка своего поля: поля, правки,
+/// ошибки и исходные остаются (подтвердили почту, пока покупатель правит фамилию, —
+/// правка цела). Сменился посреди сохранения — `ok` его не перебивает, а исходными
+/// всё равно становится сохранённое. Пересборка с теми же данными ничего не
+/// сбрасывает. Новый [profile] посреди сохранения — загрузка и недоступные поля
+/// остаются до ответа, второго [save] нет; `ok` — тост [savedText] и [onSaved] с
+/// отправленной формой, но исходными и розетками остаются новые данные хоста, а не
+/// отправленное (хост обычно сам обновляет данные до ответа `ok`); `error` или
+/// исключение — тост ошибки. Ответ отбрасывается, только если экран ушёл.
 ///
 /// Клавиатура: «Next» ведёт First name → Last name → Phone → E-mail, «Done» на почте
 /// только убирает клавиатуру. «Назад» заголовка — [onBack]; без него кнопки нет. Диалога
@@ -356,6 +359,11 @@ class _PersonalizationProfileEditScreenState
   bool _saveWarned = false;
   bool _revealPending = false;
 
+  /// Сколько раз хост менял признак подтверждения: сменил посреди сохранения — `ok`
+  /// его не трогает.
+  int _phoneMarkVersion = 0;
+  int _emailMarkVersion = 0;
+
   /// Клавиатура при прошлом изменении метрик: раскрываем, только когда она выросла.
   double? _lastBottomInset;
 
@@ -393,12 +401,19 @@ class _PersonalizationProfileEditScreenState
     if (oldWidget.sdk != widget.sdk || oldWidget.shopId != widget.shopId) {
       _reporter.reset();
     }
-    if (oldWidget.profile != widget.profile ||
-        oldWidget.phoneVerified != widget.phoneVerified ||
-        oldWidget.emailVerified != widget.emailVerified) {
+    if (oldWidget.profile != widget.profile) {
       _reset();
     } else {
       _reformatPhone();
+      // Новый признак — только розетка: поля, правки, ошибки и исходные остаются.
+      if (oldWidget.phoneVerified != widget.phoneVerified) {
+        _phoneVerified = widget.phoneVerified;
+        _phoneMarkVersion++;
+      }
+      if (oldWidget.emailVerified != widget.emailVerified) {
+        _emailVerified = widget.emailVerified;
+        _emailMarkVersion++;
+      }
     }
     _warnWithoutSave();
   }
@@ -606,6 +621,8 @@ class _PersonalizationProfileEditScreenState
       email: typed.email,
     );
     final generation = _generation;
+    final phoneMarkVersion = _phoneMarkVersion;
+    final emailMarkVersion = _emailMarkVersion;
     setState(() {
       _firstNameError = _phoneError = _emailError = null;
       _saving = true;
@@ -632,8 +649,13 @@ class _PersonalizationProfileEditScreenState
           // Поля — те, что ушли (правок не было), но телефон — в виде нынешней
           // formatPhone: она могла смениться посреди сохранения.
           _shown = _typed;
-          _phoneVerified = _phoneVerified && phoneKept;
-          _emailVerified = _emailVerified && emailKept;
+          // Признак, который хост сменил посреди сохранения, — его.
+          if (phoneMarkVersion == _phoneMarkVersion) {
+            _phoneVerified = _phoneVerified && phoneKept;
+          }
+          if (emailMarkVersion == _emailMarkVersion) {
+            _emailVerified = _emailVerified && emailKept;
+          }
         });
         _toast(widget.savedText);
         // Тот, что у экрана сейчас; брошенное хостом экран не роняет.

@@ -507,7 +507,7 @@ void main() {
 
   testWidgets('new data of the host replace the fields, the start and the '
       'rosettes, and take the edits off; the same data rebuilt change nothing; '
-      'only the flag new puts the fields back too', (tester) async {
+      'only a flag new changes only its rosette (P14)', (tester) async {
     late StateSetter set;
     var form = _mockUp;
     var phoneVerified = true;
@@ -547,11 +547,12 @@ void main() {
     expect(saveOn(tester), isFalse);
     expect(rosetteOf('Phone'), findsNothing);
 
-    // Only the flag is new: the fields are put back too.
+    // Only the flag is new: the edit stays, the rosette comes.
     await tester.enterText(inputOf('Last name'), 'Lee');
     set(() => phoneVerified = true);
     await tester.pump();
-    expect(text(tester, 'Last name'), '');
+    expect(text(tester, 'Last name'), 'Lee');
+    expect(saveOn(tester), isTrue);
     expect(rosetteOf('Phone'), findsOneWidget);
   });
 
@@ -1287,6 +1288,106 @@ void main() {
       await tester.pumpAndSettle();
       // A field at 3x needs 204: the panel scrolls with the fields.
       expect(panelInScroll(), findsOneWidget);
+    });
+  });
+
+  group('P14: a verified flag of the host is only its rosette', () {
+    late StateSetter set;
+    late PersonalizationProfileForm form;
+    late bool phoneVerified;
+    late bool emailVerified;
+
+    Future<void> host(WidgetTester tester) async {
+      form = _mockUp;
+      phoneVerified = true;
+      emailVerified = false;
+      final sdk = newSdk();
+      await pump(
+        tester,
+        StatefulBuilder(
+          builder: (context, setState) {
+            set = setState;
+            return profile(
+              form: form,
+              phoneVerified: phoneVerified,
+              emailVerified: emailVerified,
+              sdk: sdk,
+            );
+          },
+        ),
+      );
+    }
+
+    testWidgets('the e-mail confirmed while the last name is edited: the edit '
+        'stays, Save on, the rosette on the e-mail', (tester) async {
+      await host(tester);
+      await tester.enterText(inputOf('Last name'), 'Lee');
+      await tester.pump();
+      expect(rosetteOf('E-mail'), findsNothing);
+      set(() => emailVerified = true);
+      await tester.pump();
+      expect(text(tester, 'Last name'), 'Lee');
+      expect(saveOn(tester), isTrue);
+      expect(rosetteOf('E-mail'), findsOneWidget);
+      expect(confirmButton(), findsNothing);
+    });
+
+    testWidgets('an error shown stays when a flag changes', (tester) async {
+      await host(tester);
+      await tester.enterText(inputOf('E-mail'), 'anna@');
+      await tester.pump();
+      await tester.tap(find.text('Save'));
+      await tester.pump();
+      expect(find.text('Enter a valid e-mail'), findsOneWidget);
+      set(() => phoneVerified = false);
+      await tester.pump();
+      expect(find.text('Enter a valid e-mail'), findsOneWidget);
+      expect(text(tester, 'E-mail'), 'anna@');
+      expect(rosetteOf('Phone'), findsNothing);
+    });
+
+    for (final verified in <bool>[false, true]) {
+      testWidgets('the phone changed and saved, the host sets phoneVerified = '
+          '$verified during the save, then ok: Save off, the new phone is the '
+          'start, the rosette is the host\'s', (tester) async {
+        await host(tester);
+        phoneVerified = !verified;
+        set(() {});
+        await tester.pump();
+        await tester.enterText(inputOf('Phone'), '+79990001122');
+        await tester.pump();
+        await tester.tap(find.text('Save'));
+        await tester.pump();
+        set(() => phoneVerified = verified);
+        await tester.pump();
+        expect(text(tester, 'Phone'), '+79990001122');
+        save.answer(PersonalizationProfileSaveResult.ok);
+        await tester.pump();
+        expect(save.forms.single.phone, '+79990001122');
+        expect(text(tester, 'Phone'), '+79990001122');
+        expect(saveOn(tester), isFalse);
+        expect(rosetteOf('Phone'), verified ? findsOneWidget : findsNothing);
+        await toastGone(tester);
+      });
+    }
+
+    testWidgets('the flag and the profile new together still replace the '
+        'fields', (tester) async {
+      await host(tester);
+      await tester.enterText(inputOf('Last name'), 'Lee');
+      await tester.pump();
+      set(() {
+        form = const PersonalizationProfileForm(
+          firstName: 'Olga',
+          email: 'olga@shop.io',
+        );
+        emailVerified = true;
+      });
+      await tester.pump();
+      expect(text(tester, 'First name'), 'Olga');
+      expect(text(tester, 'Last name'), '');
+      expect(saveOn(tester), isFalse);
+      expect(rosetteOf('E-mail'), findsOneWidget);
     });
   });
 }
