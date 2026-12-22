@@ -78,6 +78,9 @@ class PersonalizationInputField extends StatefulWidget {
     this.textInputAction,
     this.autofillHints = const <String>[],
     this.scrollPadding = const EdgeInsets.all(20),
+    this.iconEnd,
+    this.iconEndColor,
+    this.iconEndLabel,
   }) : assert(step > 0);
 
   final TextEditingController? controller;
@@ -139,6 +142,18 @@ class PersonalizationInputField extends StatefulWidget {
   /// Сколько места вокруг поля держать видимым, когда к нему прокручивают (клавиатура
   /// открылась): снизу — чтобы кнопка под полем не уходила под клавиатуру.
   final EdgeInsets scrollPadding;
+
+  /// Иконка справа в однострочном поле типа Input — признак, а не кнопка: например,
+  /// «подтверждено» (`PersonalizationIcons.checkRosetteFill`). Размер — иконки поля
+  /// (32 · 24 · 24), от правого края — тот же отступ, что у текста слева, от текста — 8.
+  /// `null` — без неё; у других типов и у многострочного поля не рисуется.
+  final String? iconEnd;
+
+  /// Цвет [iconEnd]; `null` — Text/Hint.
+  final Color? iconEndColor;
+
+  /// Что скринридер читает за [iconEnd] («Verified»); `null` — иконку он пропускает.
+  final String? iconEndLabel;
 
   /// Подписи кнопок-иконок для скринридера: крестик Search, минус и плюс Number, иконка
   /// Password (по тому, что она сделает).
@@ -365,7 +380,27 @@ class _PersonalizationInputFieldState extends State<PersonalizationInputField> {
     final padding = EdgeInsets.fromLTRB(_gap, inset, inset, inset);
     switch (widget.type) {
       case PersonalizationInputFieldType.input:
-        return null;
+        final icon = widget.iconEnd;
+        if (icon == null || _multiline) return null;
+        final mark = Padding(
+          // Справа — отступ текста типа Input: иконка стоит там, где кончился бы текст.
+          padding: EdgeInsets.fromLTRB(
+            _gap,
+            inset,
+            metrics.paddingInput - _border,
+            inset,
+          ),
+          child: _icon(
+            context,
+            icon,
+            metrics,
+            widget.iconEndColor ?? colors.textHint,
+          ),
+        );
+        final label = widget.iconEndLabel;
+        return label == null
+            ? ExcludeSemantics(child: mark)
+            : Semantics(container: true, label: label, child: mark);
       case PersonalizationInputFieldType.search:
         // Крестик — это очистка, поэтому он появляется только когда есть что чистить.
         if (_controller.text.isEmpty || !widget.enabled) return null;

@@ -815,4 +815,119 @@ void main() {
       isFalse,
     );
   });
+
+  group('iconEnd', () {
+    testWidgets('an Input draws it on the right, the text\'s inset from the '
+        'edge and 8 from the text, of the field\'s icon size, Text/Hint '
+        'by default', (tester) async {
+      for (final (size, inset, icon) in [
+        (PersonalizationInputFieldSize.lg, 16.0, 32.0),
+        (PersonalizationInputFieldSize.md, 12.0, 24.0),
+        (PersonalizationInputFieldSize.sm, 12.0, 24.0),
+      ]) {
+        await _pump(
+          tester,
+          PersonalizationInputField(
+            key: UniqueKey(),
+            type: PersonalizationInputFieldType.input,
+            size: size,
+            controller: TextEditingController(text: '1'),
+            iconEnd: PersonalizationIcons.checkRosetteFill,
+            iconBuilder: kitIcon,
+          ),
+        );
+        final reason = size.name;
+        final base = tester.getRect(_base);
+        final mark = tester.getRect(
+          kitIconFinder(PersonalizationIcons.checkRosetteFill),
+        );
+        final drawn = kitIconOf(tester, PersonalizationIcons.checkRosetteFill);
+        expect(drawn.size, icon, reason: reason);
+        expect(drawn.color, PersonalizationColors.light.textHint);
+        expect(base.right - mark.right, inset, reason: reason);
+        expect(mark.center.dy, base.center.dy, reason: reason);
+        final body = tester.getRect(find.byType(EditableText));
+        expect(mark.left - body.right, 8, reason: reason);
+        // The field keeps its height.
+        expect(
+          base.height,
+          {
+            PersonalizationInputFieldSize.lg: 56.0,
+            PersonalizationInputFieldSize.md: 40.0,
+            PersonalizationInputFieldSize.sm: 32.0,
+          }[size],
+          reason: reason,
+        );
+      }
+    });
+
+    testWidgets('its colour and its label for the reader; without the label '
+        'the reader skips it', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await _pump(
+        tester,
+        PersonalizationInputField(
+          type: PersonalizationInputFieldType.input,
+          label: 'Phone',
+          controller: TextEditingController(text: '+7'),
+          iconEnd: PersonalizationIcons.checkRosetteFill,
+          iconEndColor: PersonalizationColors.light.semanticSuccess,
+          iconEndLabel: 'Verified',
+          iconBuilder: kitIcon,
+        ),
+      );
+      expect(
+        kitIconOf(tester, PersonalizationIcons.checkRosetteFill).color,
+        PersonalizationColors.light.semanticSuccess,
+      );
+      expect(find.bySemanticsLabel('Verified'), findsOneWidget);
+      expect(tester.getSemantics(find.byType(TextField)).label, 'Phone');
+
+      await _pump(
+        tester,
+        PersonalizationInputField(
+          key: UniqueKey(),
+          type: PersonalizationInputFieldType.input,
+          controller: TextEditingController(text: '+7'),
+          iconEnd: PersonalizationIcons.checkRosetteFill,
+          iconBuilder: kitIcon,
+        ),
+      );
+      expect(
+        kitIconFinder(PersonalizationIcons.checkRosetteFill),
+        findsOneWidget,
+      );
+      expect(find.bySemanticsLabel('Verified'), findsNothing);
+      semantics.dispose();
+    });
+
+    testWidgets('the other types and a field of many lines do not draw it', (
+      tester,
+    ) async {
+      for (final (type, multiline) in [
+        (PersonalizationInputFieldType.search, false),
+        (PersonalizationInputFieldType.select, false),
+        (PersonalizationInputFieldType.number, false),
+        (PersonalizationInputFieldType.password, false),
+        (PersonalizationInputFieldType.input, true),
+      ]) {
+        await _pump(
+          tester,
+          PersonalizationInputField(
+            key: UniqueKey(),
+            type: type,
+            multiline: multiline,
+            controller: TextEditingController(text: '1'),
+            iconEnd: PersonalizationIcons.checkRosetteFill,
+            iconBuilder: kitIcon,
+          ),
+        );
+        expect(
+          kitIconFinder(PersonalizationIcons.checkRosetteFill),
+          findsNothing,
+          reason: '$type $multiline',
+        );
+      }
+    });
+  });
 }

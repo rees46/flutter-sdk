@@ -134,6 +134,8 @@ export 'widgets/personalization_auth_steps.dart'
     show PersonalizationAuthController;
 export 'widgets/personalization_login_screen.dart';
 export 'widgets/personalization_registration_screen.dart';
+// Персональные данные кабинета: правка профиля, его модель и ответ хоста на сохранение.
+export 'widgets/personalization_profile_edit_screen.dart';
 // Модели блока сторис живут рядом с остальными ответами SDK. Списком, а не целиком: модели
 // опросов и «Поделиться» в той же библиотеке экспортирует `src/v3/personalization_v3.dart`.
 export '../stories/stories_response.dart'
