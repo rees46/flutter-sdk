@@ -304,7 +304,8 @@ Future<void> _setProfile(String shopId, ProfileUpdateRequest request) =>
 
 /// [customer] signed in or registered: the demo keeps them and writes to the profile
 /// what it has — the phone, the e-mail, the name — as the loyalty app does. A profile
-/// that cannot be written is only logged.
+/// that cannot be written is only logged, by the kind of the error: its text may hold
+/// the phone and the e-mail.
 Future<void> shopSignedIn(String shopId, ShopCustomer customer) async {
   final signIn = ShopStores.customer(shopId).signIn(customer);
   try {
@@ -318,14 +319,13 @@ Future<void> shopSignedIn(String shopId, ShopCustomer customer) async {
       ),
     );
   } catch (error) {
-    debugPrint('Shop: the profile not set — $error');
+    debugPrint('Shop: the profile not set — ${error.runtimeType}');
   }
   await signIn;
 }
 
 /// "Save" of "Personal info": the SDK's profile first — the first and the last name,
-/// the e-mail and the phone as [shopPhone] gives it, an empty last name erasing it, an
-/// empty e-mail or phone not sent (the API takes no empty ones) — then, once the
+/// the e-mail and the phone as [shopPhone] gives it — then, once the
 /// server took it and only if the same customer is still signed in (the same
 /// [ShopCustomerStore.session]), the customer on the device, so the account's card
 /// shows the new name. The phone confirmed by a code stays known: a changed phone is
@@ -342,6 +342,10 @@ Future<PersonalizationProfileSaveResult> shopSaveProfile(
   final before = store.customer;
   if (before == null) return const PersonalizationProfileSaveResult.error();
   final phone = form.phone.isEmpty ? '' : shopPhone(form.phone);
+  // The last name always goes: an emptied one as "", which the server writes. An
+  // emptied e-mail or phone does not: without the shop's secret the server does not
+  // erase them, and the SDK's core answers an empty one with invalidArgument, which
+  // would fail the whole save. The record on the device drops them all the same.
   try {
     await shopSetProfile(
       shopId,

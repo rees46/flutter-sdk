@@ -336,9 +336,12 @@ void main() {
     );
   });
 
-  testWidgets('a profile that cannot be written is only logged: still signed '
-      'in', (tester) async {
-    shopSetProfile = (_, _) async => throw StateError('offline');
+  testWidgets('a profile that cannot be written is only logged, by the kind '
+      'of the error: still signed in, no phone or e-mail in the log', (
+    tester,
+  ) async {
+    shopSetProfile = (_, _) async =>
+        throw StateError('offline +79991234567 anna@shop.io');
     final logs = <String?>[];
     final print = debugPrint;
     debugPrint = (message, {wrapWidth}) => logs.add(message);
@@ -349,6 +352,10 @@ void main() {
     }
     expect(ShopStores.customer(_shop).customer, isNotNull);
     expect(logs.where((log) => log!.contains('profile not set')), hasLength(1));
+    final lines = logs.whereType<String>().join('\n');
+    expect(lines, contains('StateError'));
+    expect(lines, isNot(contains('9991234567')));
+    expect(lines, isNot(contains('anna@shop.io')));
   });
 
   test('the signed-in customer is kept between launches', () async {

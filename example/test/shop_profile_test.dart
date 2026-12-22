@@ -243,30 +243,38 @@ void main() {
     await _toastGone(tester);
   });
 
-  test('an empty phone or e-mail is not sent and kept empty; an empty last '
-      'name erases it', () async {
-    await ShopStores.customer(
-      _shop,
-    ).signIn(const ShopCustomer(phone: '+79991234567', lastName: 'Lee'));
-    final result = await shopSaveProfile(
-      _shop,
-      const PersonalizationProfileForm(firstName: 'Anna'),
-    );
-    expect(result, PersonalizationProfileSaveResult.ok);
-    final request = profiles.single.$2;
-    expect(request.firstName, 'Anna');
-    expect(request.lastName, '');
-    expect(request.email, isNull);
-    expect(request.phone, isNull);
-    expect(
-      ShopStores.customer(_shop).customer,
-      const ShopCustomer(
-        phone: '',
-        firstName: 'Anna',
-        verifiedPhone: '+79991234567',
-      ),
-    );
-  });
+  test(
+    'P12: an emptied phone or e-mail is not sent and dropped from the '
+    'record, an emptied last name goes as "" and erases it; the save is ok',
+    () async {
+      await ShopStores.customer(_shop).signIn(
+        const ShopCustomer(
+          phone: '+79991234567',
+          firstName: 'Anna',
+          lastName: 'Lee',
+          email: 'anna@shop.io',
+        ),
+      );
+      final result = await shopSaveProfile(
+        _shop,
+        const PersonalizationProfileForm(firstName: 'Anna'),
+      );
+      expect(result, PersonalizationProfileSaveResult.ok);
+      final request = profiles.single.$2;
+      expect(request.firstName, 'Anna');
+      expect(request.lastName, '');
+      expect(request.email, isNull);
+      expect(request.phone, isNull);
+      expect(
+        ShopStores.customer(_shop).customer,
+        const ShopCustomer(
+          phone: '',
+          firstName: 'Anna',
+          verifiedPhone: '+79991234567',
+        ),
+      );
+    },
+  );
 
   testWidgets('a customer with no phone: the card has the name and nothing '
       'under it', (tester) async {
