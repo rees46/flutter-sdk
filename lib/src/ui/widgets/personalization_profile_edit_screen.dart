@@ -146,9 +146,13 @@ final class PersonalizationProfileSaveError
 /// предупреждение, один раз.
 ///
 /// Новые данные хоста — [profile], [phoneVerified] или [emailVerified], не равные
-/// прежним, — заменяют поля и сбрасывают правки покупателя, ошибки и идущее сохранение
-/// (его ответ не покажется): это явное действие хоста. Пересборка с теми же данными
-/// ничего не сбрасывает.
+/// прежним, — сразу заменяют поля, исходные значения, розетки и ошибки, сбрасывая
+/// правки покупателя: это явное действие хоста. Пересборка с теми же данными ничего не
+/// сбрасывает. Пришли посреди сохранения — загрузка и недоступные поля остаются до
+/// ответа, второго [save] нет; `ok` — тост [savedText] и [onSaved] с отправленной
+/// формой, но исходными и розетками остаются новые данные хоста, а не отправленное
+/// (хост обычно сам обновляет данные до ответа `ok`); `error` или исключение — тост
+/// ошибки. Ответ отбрасывается, только если экран ушёл.
 ///
 /// Клавиатура: «Next» ведёт First name → Last name → Phone → E-mail, «Done» на почте
 /// только убирает клавиатуру. «Назад» заголовка — [onBack]; без него кнопки нет. Диалога
@@ -313,7 +317,7 @@ class _PersonalizationProfileEditScreenState
   String? _emailError;
   bool _saving = false;
 
-  /// Номер данных: новые данные хоста — ответ идущего сохранения уже ни к чему.
+  /// Номер данных хоста: пришли новые посреди сохранения — его `ok` исходных не меняет.
   int _generation = 0;
   bool _saveWarned = false;
 
@@ -347,7 +351,8 @@ class _PersonalizationProfileEditScreenState
     super.dispose();
   }
 
-  /// Поля — по данным хоста; правки, ошибки и идущее сохранение — прочь.
+  /// Поля, исходные, розетки — по данным хоста; правки и ошибки — прочь. Идущее
+  /// сохранение продолжается: загрузка — до его ответа.
   void _reset() {
     final profile = widget.profile;
     final phone = profile.phone.isEmpty
@@ -362,7 +367,6 @@ class _PersonalizationProfileEditScreenState
     _phoneVerified = widget.phoneVerified;
     _emailVerified = widget.emailVerified;
     _firstNameError = _phoneError = _emailError = null;
-    _saving = false;
     _generation++;
   }
 
@@ -442,12 +446,14 @@ class _PersonalizationProfileEditScreenState
       result = const PersonalizationProfileSaveError();
       failure = error;
     }
-    // Ушли с экрана или хост дал новые данные — ответ уже никому не нужен.
-    if (!mounted || generation != _generation) return;
+    // Ушли с экрана — ответ уже никому не нужен.
+    if (!mounted) return;
     switch (result) {
       case PersonalizationProfileSaveOk():
         setState(() {
           _saving = false;
+          // Хост дал новые данные посреди сохранения: исходные — его, не отправленное.
+          if (generation != _generation) return;
           _initial = form;
           _shown = typed;
           _phoneVerified = _phoneVerified && phoneKept;

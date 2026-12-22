@@ -502,9 +502,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('new data of the host replace the fields and the edits, also in '
-      'the middle of a save, whose answer is then dropped; the same data '
-      'rebuilt change nothing', (tester) async {
+  testWidgets('new data of the host replace the fields, the start and the '
+      'rosettes, and take the edits off; the same data rebuilt change nothing; '
+      'only the flag new puts the fields back too', (tester) async {
     late StateSetter set;
     var form = _mockUp;
     var phoneVerified = true;
@@ -532,9 +532,6 @@ void main() {
     await tester.pump();
     expect(text(tester, 'Last name'), 'Lee');
 
-    await tester.tap(find.text('Save'));
-    await tester.pump();
-    expect(busy(tester, 'Save'), isTrue);
     set(() {
       form = const PersonalizationProfileForm(firstName: 'Olga', phone: '+7');
       phoneVerified = false;
@@ -544,15 +541,8 @@ void main() {
     expect(text(tester, 'Last name'), '');
     expect(text(tester, 'Phone'), 'f +7');
     expect(text(tester, 'E-mail'), '');
-    expect(busy(tester, 'Save'), isFalse);
     expect(saveOn(tester), isFalse);
     expect(rosetteOf('Phone'), findsNothing);
-    expect(fieldOf(tester, 'First name').enabled, isTrue);
-
-    save.answer(PersonalizationProfileSaveResult.ok);
-    await tester.pump();
-    expect(find.text('Changes saved'), findsNothing);
-    expect(saved, isEmpty);
 
     // Only the flag is new: the fields are put back too.
     await tester.enterText(inputOf('Last name'), 'Lee');
@@ -560,6 +550,103 @@ void main() {
     await tester.pump();
     expect(text(tester, 'Last name'), '');
     expect(rosetteOf('Phone'), findsOneWidget);
+  });
+
+  group('new data of the host in the middle of a save', () {
+    late StateSetter set;
+    late PersonalizationProfileForm form;
+    late bool phoneVerified;
+
+    /// The screen with the mock-up, "Lee" typed and saved: the save goes.
+    Future<void> saving(WidgetTester tester) async {
+      form = _mockUp;
+      phoneVerified = true;
+      final sdk = newSdk();
+      await pump(
+        tester,
+        StatefulBuilder(
+          builder: (context, setState) {
+            set = setState;
+            return profile(form: form, phoneVerified: phoneVerified, sdk: sdk);
+          },
+        ),
+      );
+      await tester.enterText(inputOf('Last name'), 'Lee');
+      await tester.enterText(inputOf('First name'), '');
+      await tester.enterText(inputOf('First name'), 'User');
+      await tester.pump();
+      await tester.tap(find.text('Save'));
+      await tester.pump();
+      expect(busy(tester, 'Save'), isTrue);
+      // The host's store took the save and gives its new data before the answer.
+      set(() {
+        form = const PersonalizationProfileForm(
+          firstName: 'Olga',
+          lastName: 'Lee',
+          phone: '+79990001122',
+          email: 'olga@shop.io',
+        );
+        phoneVerified = false;
+      });
+      await tester.pump();
+    }
+
+    testWidgets('the fields, the start, the rosettes and the errors are the '
+        'host\'s at once; busy until the answer, no second save; ok — "Changes '
+        'saved" and onSaved with the form sent, the start stays the host\'s', (
+      tester,
+    ) async {
+      await saving(tester);
+      expect(text(tester, 'First name'), 'Olga');
+      expect(text(tester, 'Last name'), 'Lee');
+      expect(text(tester, 'Phone'), 'f +79990001122');
+      expect(text(tester, 'E-mail'), 'olga@shop.io');
+      expect(rosetteOf('Phone'), findsNothing);
+      expect(busy(tester, 'Save'), isTrue);
+      for (final label in ['First name', 'Last name', 'Phone', 'E-mail']) {
+        expect(fieldOf(tester, label).enabled, isFalse, reason: label);
+      }
+      await tester.tap(find.text('Save'), warnIfMissed: false);
+      await tester.pump();
+      expect(save.forms, hasLength(1));
+
+      save.answer(PersonalizationProfileSaveResult.ok);
+      await tester.pump();
+      expect(find.text('Changes saved'), findsOneWidget);
+      expect(saved, [save.forms.single]);
+      expect(saved.single.firstName, 'User');
+      expect(busy(tester, 'Save'), isFalse);
+      expect(fieldOf(tester, 'First name').enabled, isTrue);
+      // The start is the host's new data, not the form sent.
+      expect(text(tester, 'First name'), 'Olga');
+      expect(saveOn(tester), isFalse);
+      expect(rosetteOf('Phone'), findsNothing);
+      await tester.enterText(inputOf('First name'), 'User');
+      await tester.pump();
+      expect(saveOn(tester), isTrue);
+      await toastGone(tester);
+    });
+
+    testWidgets('an error or a thrown one is the error toast', (tester) async {
+      await saving(tester);
+      save.answer(const PersonalizationProfileSaveResult.error('No network'));
+      await tester.pump();
+      expect(find.text('No network'), findsOneWidget);
+      expect(saved, isEmpty);
+      expect(busy(tester, 'Save'), isFalse);
+      expect(text(tester, 'First name'), 'Olga');
+      await toastGone(tester);
+
+      await saving(tester);
+      save.fail(StateError('offline'));
+      await tester.pump();
+      expect(
+        find.text('Could not save the changes. Try again.'),
+        findsOneWidget,
+      );
+      expect(saved, isEmpty);
+      await toastGone(tester);
+    });
   });
 
   testWidgets('"Next" goes First name → Last name → Phone → E-mail; "Done" on '
