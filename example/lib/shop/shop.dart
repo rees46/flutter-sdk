@@ -11,6 +11,11 @@ import 'shop_cart_store.dart';
 /// "Популярные" on home and under a product.
 const String shopRecommenderCode = 'e6249bb15043644bf25b135006149962';
 
+/// Banner group of home: in-app popups v3 with the `inline` layout. The group is made in
+/// the shop's dashboard, Storefront → Popups → Banner groups («Витрина → Попапы →
+/// Группы баннеров»), its banners are popups of it.
+const String shopBannerGroupCode = 'mntest';
+
 /// Product page blocks driven by the product (`itemId`): "Похожие" and
 /// "С этим товаром также покупают".
 const String shopSimilarCode = '007b87897f244b2a2a123567b3242a4b';
