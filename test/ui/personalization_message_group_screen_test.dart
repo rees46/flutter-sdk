@@ -770,6 +770,80 @@ void main() {
       }
     });
 
+    for (final (loaded, fails) in [(1, false), (2, false), (2, true)]) {
+      testWidgets('something removed while page ${loaded + 1} is on its way: '
+          'its ${fails ? 'failure' : 'answer'} is dropped, the last loaded '
+          'page is asked again, nothing is lost on the seam', (tester) async {
+        // The host: 100 to 21, by 20.
+        final all = [for (var n = 100; n > 20; n--) n];
+        final asked = <int>[];
+        final errors = <Object>[];
+        Completer<void>? held;
+        Future<PersonalizationInboxPage> answer(int page) async {
+          asked.add(page);
+          final messages = [
+            for (final n in all.skip(page * 20 - 20).take(20)) _m(n),
+          ];
+          final more = all.length > page * 20;
+          final late = held;
+          held = null;
+          await late?.future;
+          return PersonalizationInboxPage(messages: messages, hasMore: more);
+        }
+
+        final key = GlobalKey<NavigatorState>();
+        await tester.pumpWidget(
+          _host(
+            PersonalizationMessageGroupScreen(
+              group: _group,
+              screenName: null,
+              loader: answer,
+              onError: errors.add,
+            ),
+            navigator: key,
+          ),
+        );
+        await tester.pumpAndSettle();
+        for (var page = 2; page <= loaded; page++) {
+          await _scroll(tester, 100000);
+          await tester.pumpAndSettle();
+        }
+        expect(asked, [for (var page = 1; page <= loaded; page++) page]);
+
+        final late = held = Completer<void>();
+        await _scroll(tester, 100000);
+        expect(asked.last, loaded + 1);
+        asked.clear();
+        all.remove(90);
+        // Not settled: the loader spins.
+        key.currentState!.push(pagesOver.values.first());
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        key.currentState!.pop();
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        expect(asked.take(2), [1, loaded == 1 ? 2 : loaded]);
+        if (fails) {
+          late.completeError(StateError('offline'));
+        } else {
+          late.complete();
+        }
+        await tester.pumpAndSettle();
+        expect(errors, isEmpty);
+        expect(find.text('Retry'), findsNothing);
+        for (var i = 0; i < 6; i++) {
+          await _scroll(tester, 100000);
+          await tester.pumpAndSettle();
+        }
+        expect(find.byType(PersonalizationLoader), findsNothing);
+        expect(await _whole(tester), [
+          'Today',
+          for (var n = 21; n <= 100; n++)
+            if (n != 90) n,
+        ]);
+      });
+    }
+
     for (final (where, up) in [
       ('at the bottom', 0.0),
       ('in page 1', 500.0),

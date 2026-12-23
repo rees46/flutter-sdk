@@ -202,8 +202,9 @@ class _PersonalizationMessageGroupScreenState
   /// Номер загрузки страницы 1: ответ обогнанной загрузки отбрасывается.
   int _loads = 0;
 
-  /// Номер ленты: растёт, когда она начинается заново, — страницы прежней отбрасываются.
-  int _feed = 0;
+  /// Номер запроса старой страницы: ответ, у которого он уже не последний (лента началась
+  /// заново, страницы хоста сдвинулись), отбрасывается.
+  int _olderAsked = 0;
 
   /// Уже отданные [PersonalizationMessageGroupScreen.onRead].
   final Set<String> _sent = <String>{};
@@ -289,11 +290,13 @@ class _PersonalizationMessageGroupScreenState
     Future<PersonalizationInboxPage>.sync(() => loader(1)).then(
       (page) {
         if (!mounted || load != _loads) return;
+        var again = false;
         setState(() {
           _loading = false;
           _failed = false;
-          _showFirst(page);
+          again = _showFirst(page);
         });
+        if (again) _askOlder();
         _afterFrame();
       },
       onError: (Object error) {
@@ -307,8 +310,9 @@ class _PersonalizationMessageGroupScreenState
     );
   }
 
-  /// Ответ страницы 1 — новой ленте или поверх загруженной.
-  void _showFirst(PersonalizationInboxPage page) {
+  /// Ответ страницы 1 — новой ленте или поверх загруженной; `true` — старую страницу,
+  /// которая в пути, надо запросить заново.
+  bool _showFirst(PersonalizationInboxPage page) {
     final before = _messages ?? const <PersonalizationInboxMessage>[];
     final at = <String, int>{
       for (final (index, message) in before.indexed) message.id: index,
@@ -330,26 +334,31 @@ class _PersonalizationMessageGroupScreenState
       _startAnew(first);
       _page = 1;
       _hasMore = more;
-      return;
+      return false;
     }
     if (redated) {
       _forgetPages();
       _page = 1;
       _hasMore = more;
       _replace(first, nearest: false);
-      return;
+      return false;
     }
+    // Что-то удалено, и страницы хоста сдвинулись к новым: следующая началась бы с
+    // пропуском, поэтому последняя — ещё раз. Та, что в пути, запрошена до сдвига, и
+    // пропуск был бы за ней: её ответ отбрасывается.
+    final shifted = common <= last;
     if (_page == 1) {
       _hasMore = more;
-    } else if (common <= last) {
-      // Что-то удалено, и страницы хоста сдвинулись к новым: следующая началась бы с
-      // пропуском, поэтому последняя — ещё раз.
+    } else if (shifted) {
       _page--;
     }
+    final again = shifted && _loadingMore;
+    if (again) _olderAsked++;
     _replace(<PersonalizationInboxMessage>[
       ...first,
       ...before.skip(last + 1),
     ], nearest: true);
+    return again;
   }
 
   /// Следующая страница, если верх загруженного близко (или всё влезло).
@@ -363,17 +372,26 @@ class _PersonalizationMessageGroupScreenState
   }
 
   void _loadMore() {
-    final loader = widget.loader;
-    if (loader == null || _loadingMore) return;
-    final feed = _feed;
-    final number = _page + 1;
+    if (widget.loader == null || _loadingMore) return;
     setState(() {
       _loadingMore = true;
       _moreFailed = false;
     });
+    _askOlder();
+  }
+
+  /// Запрос страницы после последней загруженной; загрузчик над лентой уже стоит.
+  void _askOlder() {
+    final loader = widget.loader;
+    if (loader == null || !_hasMore) {
+      setState(() => _loadingMore = false);
+      return;
+    }
+    final asked = ++_olderAsked;
+    final number = _page + 1;
     Future<PersonalizationInboxPage>.sync(() => loader(number)).then(
       (page) {
-        if (!mounted || feed != _feed) return;
+        if (!mounted || asked != _olderAsked) return;
         setState(() {
           _loadingMore = false;
           _page = number;
@@ -394,7 +412,7 @@ class _PersonalizationMessageGroupScreenState
         _afterFrame();
       },
       onError: (Object error) {
-        if (!mounted || feed != _feed) return;
+        if (!mounted || asked != _olderAsked) return;
         setState(() {
           _loadingMore = false;
           _moreFailed = true;
@@ -450,7 +468,7 @@ class _PersonalizationMessageGroupScreenState
 
   /// Старые страницы загружаются заново, поздние ответы прежних отбрасываются.
   void _forgetPages() {
-    _feed++;
+    _olderAsked++;
     _repeats = 0;
     _loadingMore = false;
     _moreFailed = false;
