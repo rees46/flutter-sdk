@@ -720,6 +720,17 @@ void main() {
       expect(await _whole(tester), ['Today', ...all.reversed]);
     });
 
+    testWidgets('at the top, some of the oldest removed: the feed is at its '
+        'top at once, not after a scroll back', (tester) async {
+      final (loader, _, _) = await pumpLive(tester, _page(100, 81), up: 5000);
+      loader.last.complete(_page(100, 81, without: {82, 83, 84}));
+      await tester.pump();
+      await tester.pump();
+      expect(_bubble(tester, 81).top, 40 + 16 + 20 + 8);
+      await tester.pumpAndSettle();
+      expect(_bubble(tester, 81).top, 40 + 16 + 20 + 8);
+    });
+
     testWidgets('the older pages go on after page 1 is shown again: the next '
         'one, and the last one once more when something was removed', (
       tester,
