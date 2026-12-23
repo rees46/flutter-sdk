@@ -37,8 +37,13 @@ PersonalizationInboxPage _page(
   int to, {
   bool more = false,
   bool unread = false,
+  String date = 'Today',
+  Set<int> without = const {},
 }) => PersonalizationInboxPage(
-  messages: [for (var n = from; n >= to; n--) _m(n, unread: unread)],
+  messages: [
+    for (var n = from; n >= to; n--)
+      if (!without.contains(n)) _m(n, unread: unread, date: date),
+  ],
   hasMore: more,
 );
 
@@ -62,13 +67,14 @@ Widget _host(
   Widget screen, {
   GlobalKey<NavigatorState>? navigator,
   EdgeInsets padding = EdgeInsets.zero,
+  double height = 600,
 }) => MaterialApp(
   navigatorKey: navigator,
   home: MediaQuery(
     data: MediaQueryData(size: const Size(800, 600), padding: padding),
     child: Align(
       alignment: Alignment.topLeft,
-      child: SizedBox(width: 402, height: 600, child: screen),
+      child: SizedBox(width: 402, height: height, child: screen),
     ),
   ),
 );
@@ -106,6 +112,51 @@ Future<void> _scroll(WidgetTester tester, double dy) async {
   );
   await tester.pump();
   await tester.pump();
+}
+
+/// The messages now on the screen, the lowest first.
+List<int> _shown(WidgetTester tester) => [
+  for (var n = 300; n > -50; n--)
+    if (find.text('Message $n').evaluate().isNotEmpty &&
+        _bubble(tester, n).top < 600 &&
+        _bubble(tester, n).bottom > 40)
+      n,
+];
+
+/// The whole feed from the top: the numbers of the messages and the days over them.
+Future<List<Object>> _whole(WidgetTester tester) async {
+  await _scroll(tester, 100000);
+  await _scroll(tester, 100000);
+  final rows = <Object>[];
+  while (true) {
+    final built = <(double, Object)>[
+      for (final element
+          in find
+              .byWidgetPredicate(
+                (widget) =>
+                    widget is PersonalizationMessage ||
+                    widget is PersonalizationMessageDate,
+                skipOffstage: false,
+              )
+              .evaluate())
+        (
+          (element.renderObject! as RenderBox).localToGlobal(Offset.zero).dy,
+          switch (element.widget) {
+            PersonalizationMessage(:final title) => int.parse(
+              title!.split(' ').last,
+            ),
+            final widget => (widget as PersonalizationMessageDate).label,
+          },
+        ),
+    ]..sort((a, b) => a.$1.compareTo(b.$1));
+    for (final (top, row) in built) {
+      // What is built below the screen is not all in its place yet.
+      if (top < 600 && !rows.contains(row)) rows.add(row);
+    }
+    final position = _position(tester);
+    if (position.pixels <= position.minScrollExtent) return rows;
+    await _scroll(tester, -200);
+  }
 }
 
 void main() {
@@ -260,6 +311,28 @@ void main() {
       );
       expect(find.bySemanticsLabel('Title 2\nMessage 2\n9:00'), findsOne);
       semantics.dispose();
+    });
+
+    testWidgets('right to left: the bubbles from the right margin', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _host(
+          Directionality(
+            textDirection: TextDirection.rtl,
+            child: PersonalizationMessageGroupScreen(
+              group: _group,
+              screenName: null,
+              loader: (_) async => _page(100, 81),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(_bubble(tester, 100).right, 402 - 16);
+      expect(_bubble(tester, 100).bottom, 600 - 16);
+      expect(_bubble(tester, 100).left, greaterThan(16));
     });
 
     testWidgets('no messages, even with hasMore; the host\'s text', (
@@ -434,7 +507,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(pages, [1, 2, 3, 4]);
+      expect(pages, [1, 2, 3, 4, 5, 6]);
       expect(find.byType(PersonalizationMessage), findsNWidgets(3));
     });
 
@@ -570,6 +643,236 @@ void main() {
       await tester.pumpAndSettle();
     });
 
+    for (final up in [0.0, 500.0]) {
+      testWidgets('page 1 is the truth for its messages, from $up: a removed '
+          'one goes, an older one gets to the top, the order is of the '
+          'page', (tester) async {
+        final (loader, _, _) = await pumpLive(tester, _page(40, 21), up: up);
+        final held = _shown(tester).firstWhere((n) => n != 35);
+        final before = _bubble(tester, held);
+        loader.last.complete(_page(40, 20, without: {35}));
+        await tester.pump();
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        if (up > 0) expect(_bubble(tester, held), before);
+        expect(await _whole(tester), [
+          'Today',
+          for (var n = 20; n <= 40; n++)
+            if (n != 35) n,
+        ]);
+        expect(_bubble(tester, 40).bottom, 600 - 16);
+      });
+    }
+
+    testWidgets('an unknown one in the middle of page 1 gets to its place; '
+        'one removed and one longer below the screen do not move it', (
+      tester,
+    ) async {
+      final (loader, _, _) = await pumpLive(
+        tester,
+        _page(100, 61, without: {97}),
+        up: 1200,
+      );
+      final held = _shown(tester);
+      final before = [for (final n in held) _bubble(tester, n)];
+      expect(held.first, lessThan(95));
+      final messages = [
+        for (final message in _page(100, 80, without: {99}).messages)
+          message.id == '98' ? _m(98, text: 'Longer ' * 60) : message,
+      ];
+      loader.last.complete(PersonalizationInboxPage(messages: messages));
+      await tester.pump();
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect([for (final n in held) _bubble(tester, n)], before);
+      expect(await _whole(tester), [
+        'Today',
+        for (var n = 61; n <= 100; n++)
+          if (n != 99) n,
+      ]);
+    });
+
+    testWidgets('the message at the bottom of the screen removed: the ones '
+        'above stay; all of them removed — the nearest is there', (
+      tester,
+    ) async {
+      final (loader, key, _) = await pumpLive(tester, _page(100, 41), up: 1200);
+      final shown = _shown(tester);
+      final before = _bubble(tester, shown[1]);
+      loader.last.complete(_page(100, 41, without: {shown.first}));
+      await tester.pump();
+      await tester.pump();
+      expect(_bubble(tester, shown[1]), before);
+
+      final gone = {shown.first, ..._shown(tester)};
+      await openAndClose(tester, key.currentState!, pagesOver.values.first());
+      loader.last.complete(_page(100, 41, without: gone));
+      await tester.pump();
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      final now = _shown(tester);
+      final all = [
+        for (var n = 100; n > 40; n--)
+          if (!gone.contains(n)) n,
+      ];
+      final near = all.where((n) => n < gone.reduce((a, b) => a < b ? a : b));
+      expect(now, contains(near.first));
+      expect(await _whole(tester), ['Today', ...all.reversed]);
+    });
+
+    testWidgets('the older pages go on after page 1 is shown again: the next '
+        'one, and the last one once more when something was removed', (
+      tester,
+    ) async {
+      for (final removed in [false, true]) {
+        final (loader, _, _) = await pumpLive(
+          tester,
+          _page(100, 81, more: true),
+        );
+        await _scroll(tester, 5000);
+        loader.last.complete(_page(80, 61, more: true));
+        await tester.pump();
+        expect(loader.pages, [1, 1, 2]);
+        loader.calls[1].$2.complete(
+          _page(100, 81, more: true, without: {if (removed) 90}),
+        );
+        await tester.pump();
+        await tester.pump();
+        await _scroll(tester, 100000);
+        await _scroll(tester, 100000);
+        expect(loader.pages, [1, 1, 2, removed ? 2 : 3]);
+        loader.last.complete(_page(removed ? 79 : 60, 60, more: true));
+        await tester.pump();
+        await tester.pump();
+        await _scroll(tester, 100000);
+        await _scroll(tester, 100000);
+        expect(loader.pages.last, removed ? 3 : 4);
+        loader.last.complete(_page(59, 59));
+        await tester.pump();
+        await tester.pump();
+        expect(await _whole(tester), [
+          'Today',
+          for (var n = 59; n <= 100; n++)
+            if (!removed || n != 90) n,
+        ]);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    for (final (where, up) in [
+      ('at the bottom', 0.0),
+      ('in page 1', 500.0),
+      ('in page 2', 100000.0),
+    ]) {
+      testWidgets('midnight between the showings, $where: only page 1 with its '
+          'new days stays, the older pages load anew', (tester) async {
+        final key = GlobalKey<NavigatorState>();
+        final loader = await pumpFeed(
+          tester,
+          _page(100, 81, more: true),
+          navigator: key,
+        );
+        await _scroll(tester, 5000);
+        loader.last.complete(_page(80, 61, more: true));
+        await tester.pump();
+        await tester.pump();
+        await _scroll(tester, -100000);
+        if (up > 0) await _scroll(tester, up);
+        final late = loader.pages.length > 2 ? loader.last : null;
+        // Not settled: the loader of page 3 spins.
+        key.currentState!.push(pagesOver.values.first());
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        key.currentState!.pop();
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        final held = _shown(tester).first;
+        final before = _bubble(tester, held);
+        loader.last.complete(
+          PersonalizationInboxPage(
+            messages: [
+              _m(101),
+              ..._page(100, 82, date: 'Yesterday').messages,
+            ],
+            hasMore: true,
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+        // An answer of the feed before midnight.
+        late?.complete(_page(60, 41, more: true));
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        if (up == 500) {
+          expect(_bubble(tester, held), before);
+        } else {
+          expect(_bubble(tester, 101).bottom, 600 - 16);
+        }
+        loader.calls.removeWhere((call) => call.$2.isCompleted);
+        expect(await _whole(tester), [
+          'Yesterday',
+          for (var n = 82; n <= 100; n++) n,
+          'Today',
+          101,
+        ]);
+        expect(loader.pages, [2]);
+        loader.last.complete(_page(81, 62, date: 'Yesterday'));
+        await tester.pump();
+        await tester.pump();
+        expect((await _whole(tester)).take(3), ['Yesterday', 62, 63]);
+      });
+    }
+
+    testWidgets('a taller screen while the new ones are below: no empty place '
+        'above the old ones; all fits — under the title', (tester) async {
+      final key = GlobalKey<NavigatorState>();
+      final loader = _Loader();
+      Widget host(double height) => _host(
+        PersonalizationMessageGroupScreen(
+          group: _group,
+          screenName: null,
+          loader: loader.call,
+        ),
+        navigator: key,
+        height: height,
+      );
+      tester.view.physicalSize = const Size(800, 4000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(host(300));
+      await tester.pump();
+      loader.last.complete(_page(105, 100));
+      await tester.pumpAndSettle();
+      await _scroll(tester, 5000);
+      await openAndClose(tester, key.currentState!, pagesOver.values.first());
+      loader.last.complete(_page(115, 100));
+      await tester.pumpAndSettle();
+      double top() => tester
+          .getRect(
+            find.ancestor(
+              of: find.text('Today'),
+              matching: find.byType(PersonalizationMessageDate),
+            ),
+          )
+          .top;
+      expect(top(), 40 + 16);
+      await tester.pumpWidget(host(800));
+      await tester.pumpAndSettle();
+      expect(top(), 40 + 16);
+      // Nor can it be scrolled there.
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, 300));
+      await tester.pumpAndSettle();
+      expect(top(), 40 + 16);
+      await _scroll(tester, -5000);
+      await _scroll(tester, -5000);
+      expect(_bubble(tester, 115).bottom, 800 - 16);
+
+      await tester.pumpWidget(host(3000));
+      await tester.pumpAndSettle();
+      expect(top(), 40 + 16);
+      expect(find.byType(PersonalizationMessage), findsNWidgets(16));
+    });
+
     testWidgets('nothing in common: the feed starts anew, from the bottom and '
         'page 2; a page of the old one is dropped', (tester) async {
       final (loader, key, _) = await pumpLive(
@@ -693,6 +996,48 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(PersonalizationMessage), findsOneWidget);
     expect(read, ['3', '2', '1', '2']);
+  });
+
+  testWidgets('another group while the feed is flung: the host may call '
+      'setState on the end of a scroll', (tester) async {
+    var ends = 0;
+    late StateSetter set;
+    var group = _group;
+    await tester.pumpWidget(
+      _host(
+        StatefulBuilder(
+          builder: (context, setState) {
+            set = setState;
+            return NotificationListener<ScrollEndNotification>(
+              onNotification: (_) {
+                setState(() => ends++);
+                return false;
+              },
+              child: PersonalizationMessageGroupScreen(
+                group: group,
+                screenName: null,
+                loader: (_) async => _page(100, 41),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.fling(
+      find.byType(CustomScrollView),
+      const Offset(0, 200),
+      2000,
+    );
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(_position(tester).isScrollingNotifier.value, isTrue);
+    set(
+      () =>
+          group = const PersonalizationInboxGroup(id: 'promo', title: 'Promo'),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(_bubble(tester, 100).bottom, 600 - 16);
   });
 
   group('onRead', () {

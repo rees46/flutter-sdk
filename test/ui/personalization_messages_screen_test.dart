@@ -383,6 +383,43 @@ void main() {
     });
   });
 
+  testWidgets('"mark all" answered after the customer has left and come '
+      'back: no badges and a new load', (tester) async {
+    final loader = _Loader();
+    final reading = _Calls<void>();
+    final key = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorKey: key,
+        home: PersonalizationMessagesScreen(
+          screenName: null,
+          loader: loader.call,
+          onReadAll: reading.call,
+          iconBuilder: kitIcon,
+        ),
+      ),
+    );
+    await tester.pump();
+    loader.last.complete(_groups);
+    await tester.pumpAndSettle();
+    await tester.tap(_readAll);
+    await tester.pump();
+    await openAndClose(tester, key.currentState!, pagesOver.values.first());
+    expect(loader.calls, hasLength(2));
+    // This showing has asked before everything was read.
+    final early = loader.last;
+    reading.last.complete();
+    await tester.pumpAndSettle();
+    expect(_badges(tester), [0, 0, 0]);
+    expect(loader.calls, hasLength(3));
+    early.complete(_groups);
+    await tester.pumpAndSettle();
+    expect(_badges(tester), [0, 0, 0]);
+    loader.last.complete(_read);
+    await tester.pumpAndSettle();
+    expect(_cards(tester), hasLength(1));
+  });
+
   group('mark all as read', () {
     Future<(_Loader, _Calls<void>, List<Object>)> pumpUnread(
       WidgetTester tester, {
