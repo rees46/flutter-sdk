@@ -117,11 +117,14 @@ class PersonalizationPageTitle extends StatelessWidget {
       spacing: PersonalizationSpacing.md,
       children: <Widget>[
         if (initials != null || image != null)
-          PersonalizationAvatar(
-            size: PersonalizationAvatarSize.sm,
-            initials: initials ?? '',
-            image: image,
-            view: avatarView,
+          // Название рядом: буквы аватара отдельно не читаются.
+          ExcludeSemantics(
+            child: PersonalizationAvatar(
+              size: PersonalizationAvatarSize.sm,
+              initials: initials ?? '',
+              image: image,
+              view: avatarView,
+            ),
           ),
         Expanded(
           child: Column(
