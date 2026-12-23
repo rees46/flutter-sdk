@@ -29,6 +29,7 @@ class PersonalizationPageTitle extends StatelessWidget {
   }) : description = null,
        initials = null,
        image = null,
+       avatarView = PersonalizationAvatarView.neutral,
        _details = false;
 
   /// Заголовок с описанием и, если заданы [initials] или [image], аватаром.
@@ -38,6 +39,7 @@ class PersonalizationPageTitle extends StatelessWidget {
     this.description,
     this.initials,
     this.image,
+    this.avatarView = PersonalizationAvatarView.neutral,
     this.onBack,
     this.onClose,
     this.actions = const <Widget>[],
@@ -52,6 +54,9 @@ class PersonalizationPageTitle extends StatelessWidget {
   /// Инициалы и картинка аватара.
   final String? initials;
   final ImageProvider? image;
+
+  /// Подложка аватара.
+  final PersonalizationAvatarView avatarView;
 
   /// «Назад» и крестик. `null` — без кнопки.
   final VoidCallback? onBack;
@@ -116,6 +121,7 @@ class PersonalizationPageTitle extends StatelessWidget {
             size: PersonalizationAvatarSize.sm,
             initials: initials ?? '',
             image: image,
+            view: avatarView,
           ),
         Expanded(
           child: Column(

@@ -39,6 +39,11 @@ mixin PersonalizationShowings<T extends StatefulWidget> on State<T> {
   @protected
   bool get showing => _onScreen && (_route?.isCurrent ?? true);
 
+  /// Экран на виду — тикает, не спрятан и не закрывается; в отличие от [showing], и под
+  /// диалогом или шитом, которые его не скрывают.
+  @protected
+  bool get onScreen => _onScreen && (_route?.isActive ?? true);
+
   /// [showing] изменился, а сборки от этого не было (выключили или включили
   /// [TickerMode]); зовётся после кадра. По умолчанию ничего.
   @protected

@@ -348,6 +348,28 @@ void main() {
       );
     });
 
+    testWidgets('onTap: the bubble is a button, its look is the same', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await _pump(tester, const PersonalizationMessage(text: 'Message'));
+      final plain = tester.getRect(bubble);
+      var taps = 0;
+      await _pump(
+        tester,
+        PersonalizationMessage(text: 'Message', onTap: () => taps++),
+      );
+      expect(tester.getRect(bubble), plain);
+      await tester.tapAt(plain.topLeft + const Offset(3, 3));
+      await tester.tapAt(plain.centerRight + const Offset(5, 0));
+      expect(taps, 1);
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('Message')),
+        matchesSemantics(label: 'Message', isButton: true, hasTapAction: true),
+      );
+      semantics.dispose();
+    });
+
     testWidgets('without a title and a time; one node for the reader', (
       tester,
     ) async {

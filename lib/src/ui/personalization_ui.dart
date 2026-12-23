@@ -127,6 +127,14 @@ export 'widgets/personalization_order.dart'
         OrderScreenReporter;
 export 'widgets/personalization_orders_screen.dart';
 export 'widgets/personalization_order_screen.dart';
+// Сообщения кабинета: модели, список групп и лента группы.
+export 'widgets/personalization_inbox.dart'
+    show
+        PersonalizationInboxGroup,
+        PersonalizationInboxMessage,
+        PersonalizationInboxPage;
+export 'widgets/personalization_messages_screen.dart';
+export 'widgets/personalization_message_group_screen.dart';
 // Вход и регистрация по коду из SMS: источник хоста, модели и экраны. Из общего шага
 // кода (personalization_auth_steps.dart) — только контроллер экрана.
 export 'widgets/personalization_auth.dart';
