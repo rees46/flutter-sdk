@@ -456,6 +456,14 @@ void main() {
         tester.getRect(find.text('Retry')).bottom,
         lessThan(tester.getRect(find.text('Today')).top),
       );
+      // Another size of the screen, a scroll: still not by itself.
+      final position = _position(tester);
+      ScrollUpdateNotification(
+        metrics: position.copyWith(),
+        context: position.context.storageContext,
+      ).dispatch(position.context.notificationContext);
+      await tester.pump();
+      expect(loader.pages, [1, 2]);
       await tester.tap(find.text('Retry'));
       await tester.pump();
       expect(loader.pages, [1, 2, 2]);
@@ -583,6 +591,27 @@ void main() {
       expect(find.text('Message 100', skipOffstage: false), findsNothing);
       expect(loader.pages, [1, 1, 2, 2]);
       expect(key.currentState, isNotNull);
+    });
+
+    testWidgets('an answer overtaken by a newer load of page 1 is dropped', (
+      tester,
+    ) async {
+      final (loader, key, _) = await pumpLive(tester, _page(3, 1));
+      final old = loader.last;
+      await openAndClose(tester, key.currentState!, pagesOver.values.first());
+      loader.last.complete(_page(4, 1));
+      await tester.pumpAndSettle();
+      old.complete(
+        PersonalizationInboxPage(
+          messages: [
+            _m(4, text: 'Old 4'),
+            _m(3),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Message 4'), findsOneWidget);
+      expect(find.text('Old 4'), findsNothing);
     });
 
     testWidgets('a failure keeps the feed: onError only', (tester) async {
