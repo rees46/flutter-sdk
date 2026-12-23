@@ -152,6 +152,43 @@ void main() {
       expect(server.calls, hasLength(2));
     });
 
+    test('the next page goes on after the skipped ones, not over them again; '
+        'page 1 starts from the first, a late answer of the feed before it '
+        'changes nothing', () async {
+      Completer<void>? held;
+      final server = _Server((request) async {
+        final page = int.parse(request.uri.queryParameters['page']!);
+        await held?.future;
+        return _ok([
+          for (var i = 0; i < 20; i++)
+            _message('$page-$i', body: page >= 2 && page <= 4 ? null : 'Text'),
+        ]);
+      });
+      final backend = _server(server);
+      Future<String> first(int page) async =>
+          (await backend.page(_phone, 'sms', page)).items.first.id;
+      List<String?> pages() => [
+        for (final call in server.calls) call.uri.queryParameters['page'],
+      ];
+      expect(await first(1), '1-0');
+      expect(await first(2), '5-0');
+      expect(await first(3), '6-0');
+      expect(await first(4), '7-0');
+      expect(pages(), ['1', '2', '3', '4', '5', '6', '7']);
+      // Another group has its own.
+      expect((await backend.page(_phone, 'email', 5)).items.first.id, '5-0');
+
+      server.calls.clear();
+      final late = held = Completer<void>();
+      final old = first(5);
+      held = null;
+      expect(await first(1), '1-0');
+      late.complete();
+      expect(await old, '8-0');
+      expect(await first(2), '5-0');
+      expect(pages(), ['8', '1', '2', '3', '4', '5']);
+    });
+
     test('a customer with no phone is not asked for', () async {
       final server = _Server((_) => _ok([_message('1')]));
       expect(await _server(server).boxes(''), isEmpty);
@@ -268,6 +305,26 @@ void main() {
       expect(boxes.single.items, hasLength(2));
     });
 
+    test('no channel in one of the messages: one group too, with all of '
+        'them', () async {
+      final server = _Server(
+        (_) => _ok([
+          _message('1'),
+          _message('2', channel: null),
+          _message('3', channel: 'email'),
+        ]),
+      );
+      final backend = _server(server);
+      final boxes = await backend.boxes(_phone);
+      expect(boxes.single.id, shopInboxAllId);
+      expect([for (final item in boxes.single.items) item.id], ['1', '2', '3']);
+      await backend.page(_phone, boxes.single.id, 1);
+      expect(
+        server.calls.last.uri.queryParameters['channel'],
+        shopInboxChannels,
+      );
+    });
+
     test('a message: the subject and the text; no body or an HTML one — the '
         'subject is the text; neither — skipped', () {
       ShopInboxItem? item(Object? subject, Object? body) =>
@@ -352,6 +409,23 @@ void main() {
         'type': 'bulk',
       });
     });
+  });
+
+  test('the server: a trigger is reported as opened with the type "chain", '
+      'the other types as they are', () async {
+    final server = _Server((_) => const ShopOtpResponse(204, ''));
+    _server(server).opened([
+      for (final type in ['trigger', 'chain', 'transactional'])
+        shopInboxItem({..._message(type), 'type': type})!,
+    ]);
+    await pumpEventQueue();
+    expect(
+      [
+        for (final call in server.calls)
+          (jsonDecode(call.body!) as Map)['type'],
+      ],
+      ['chain', 'chain', 'transactional'],
+    );
   });
 
   group('for the screens', () {

@@ -352,6 +352,10 @@ class ShopInboxServer implements ShopInboxBackend {
   /// Pages in a row with nothing to show that one answer skips.
   static const int _maxSkipped = 3;
 
+  /// The feed of every group since its page 1: how many of the server's pages its pages
+  /// have skipped, so the next one goes on after the last one read.
+  final Map<String, _Skipped> _skipped = <String, _Skipped>{};
+
   final List<ShopInboxItem> _openedQueue = <ShopInboxItem>[];
   int _openedRunning = 0;
 
@@ -461,16 +465,22 @@ class ShopInboxServer implements ShopInboxBackend {
         ? shopInboxChannels
         : _channelBoxes.where((box) => box.id == boxId).firstOrNull?.channels ??
               boxId;
+    final key = '$boxId|$phone';
+    final feed = page == 1
+        ? _skipped[key] = _Skipped()
+        : _skipped.putIfAbsent(key, _Skipped.new);
+    final before = feed.pages;
     for (var skipped = 0; ; skipped++) {
       final (:items, :count) = await _ask(
         phone,
         channels: channels,
-        page: page + skipped,
+        page: page + before + skipped,
         limit: pageLimit,
       );
       final hasMore = count >= pageLimit;
       // An empty page would end the feed: a full one with nothing to show is skipped.
       if (items.isEmpty && hasMore && skipped < _maxSkipped) continue;
+      feed.pages = before + skipped;
       return (items: items, hasMore: hasMore);
     }
   }
@@ -536,7 +546,8 @@ class ShopInboxServer implements ShopInboxBackend {
               jsonEncode(<String, String>{
                 'shop_id': secret.shopId,
                 'code': item.code!,
-                'type': item.type!,
+                // The history has the triggers as "trigger", here they are chains.
+                'type': item.type == 'trigger' ? 'chain' : item.type!,
               }),
             ),
           ).timeout(timeout);
@@ -551,6 +562,11 @@ class ShopInboxServer implements ShopInboxBackend {
       _openedRunning--;
     }
   }
+}
+
+/// See [ShopInboxServer._skipped].
+class _Skipped {
+  int pages = 0;
 }
 
 /// `payload.messages` of an answer of `GET /notifications`; `null` — it is not one.

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rees46_sdk/rees46_sdk.dart';
 import 'package:rees46_sdk_example/demo_app.dart';
@@ -156,6 +157,36 @@ void main() {
     );
     await tester.runAsync(again.groups);
     expect(again.unread, 6);
+  });
+
+  testWidgets('a tap on a message with a link opens it; one without a link is '
+      'not a button', (tester) async {
+    await openAccount(tester);
+    await openMessages(tester);
+    final opened = <Object?>[];
+    const channel = BasicMessageChannel<Object?>(
+      'dev.flutter.pigeon.personalization_flutter_sdk.PersonalizationHostApi.openUrl',
+      StandardMessageCodec(),
+    );
+    final messenger = tester.binding.defaultBinaryMessenger
+      ..setMockDecodedMessageHandler<Object?>(channel, (message) async {
+        opened.addAll(message! as List<Object?>);
+        return <Object?>[true];
+      });
+    addTearDown(
+      () => messenger.setMockDecodedMessageHandler<Object?>(channel, null),
+    );
+    await tester.tap(find.text('Promotions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Weekend sale'));
+    await tester.pumpAndSettle();
+    expect(opened, ['https://rees46.ru']);
+    await back(tester);
+    await tester.tap(find.text('Bonuses'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('120 bonuses added'));
+    await tester.pumpAndSettle();
+    expect(opened, hasLength(1));
   });
 
   testWidgets('Mark all as read: no unread in the list, no badge', (
