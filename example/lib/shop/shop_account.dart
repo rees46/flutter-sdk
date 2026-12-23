@@ -24,8 +24,9 @@ import 'shop_subscriptions.dart';
 /// only the parts of the account there are: Orders, Favorites, Messages of a signed-in
 /// customer and Subscriptions, each opening the kit's screen. Messages have the number of
 /// the unread, asked again on every showing of the account. Reviews have no handler yet,
-/// so the kit does not show them. The kit's screen reports `account` to popups v3 itself. Until the
-/// stored customer is read ([ShopCustomerStore.loaded]) the account is empty.
+/// so the kit does not show them. The kit's screen reports `account` to popups v3
+/// itself. Until the stored customer is read ([ShopCustomerStore.loaded]) the account is
+/// empty.
 ///
 /// The kit's screen has no title of its own; the demo puts the kit's page title
 /// "Account" with "back" over it, as the other account screens have it, so the screen
