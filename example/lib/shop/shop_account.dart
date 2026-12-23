@@ -7,6 +7,8 @@ import 'shop.dart';
 import 'shop_auth.dart';
 import 'shop_cart_store.dart';
 import 'shop_favorites.dart';
+import 'shop_inbox.dart';
+import 'shop_messages.dart';
 import 'shop_orders.dart';
 import 'shop_profile.dart';
 import 'shop_subscriptions.dart';
@@ -19,15 +21,16 @@ import 'shop_subscriptions.dart';
 /// phone under it, its pencil opens "Personal info" ([ShopProfileScreen]), and
 /// Log out signs the demo out: only its own state, the favorites and the orders stay
 /// and `deleteUserCredentials` is not called. There is no loyalty card. Of the menu
-/// only the parts of the account there are: Orders, Favorites and Subscriptions, each
-/// opening the kit's screen. Messages and Reviews have no handlers yet, so the kit does
-/// not show them. The kit's screen reports `account` to popups v3 itself. Until the
+/// only the parts of the account there are: Orders, Favorites, Messages of a signed-in
+/// customer and Subscriptions, each opening the kit's screen. Messages have the number of
+/// the unread, asked again on every showing of the account. Reviews have no handler yet,
+/// so the kit does not show them. The kit's screen reports `account` to popups v3 itself. Until the
 /// stored customer is read ([ShopCustomerStore.loaded]) the account is empty.
 ///
 /// The kit's screen has no title of its own; the demo puts the kit's page title
 /// "Account" with "back" over it, as the other account screens have it, so the screen
 /// can be left where there is no system back (iOS).
-class ShopAccountScreen extends StatelessWidget {
+class ShopAccountScreen extends StatefulWidget {
   const ShopAccountScreen({super.key, required this.shopId});
 
   final String shopId;
@@ -50,6 +53,58 @@ class ShopAccountScreen extends StatelessWidget {
   }
 
   @override
+  State<ShopAccountScreen> createState() => _ShopAccountScreenState();
+}
+
+class _ShopAccountScreenState extends State<ShopAccountScreen> {
+  late final ShopCustomerStore _store = ShopStores.customer(widget.shopId);
+
+  /// On the top of the stack.
+  bool _current = false;
+
+  /// Whose unread were asked for last.
+  ShopInbox? _asked;
+
+  String get shopId => widget.shopId;
+
+  @override
+  void initState() {
+    super.initState();
+    _store.addListener(_customerChanged);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // A showing: the account opened, or the page over it is going.
+    final current = ModalRoute.isCurrentOf(context) ?? true;
+    if (current && !_current) _askUnread();
+    _current = current;
+  }
+
+  @override
+  void dispose() {
+    _store.removeListener(_customerChanged);
+    super.dispose();
+  }
+
+  /// The stored customer is read, or another one is signed in.
+  void _customerChanged() {
+    if (_current && ShopStores.inbox(shopId) != _asked) _askUnread();
+  }
+
+  /// The badge of Messages; what did not load leaves it as it was.
+  void _askUnread() {
+    final inbox = _asked = ShopStores.inbox(shopId);
+    if (inbox == null) return;
+    inbox.groups().then<void>(
+      (_) {},
+      onError: (Object error) =>
+          debugPrint('Shop: unread messages not known — ${error.runtimeType}'),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     return ShopScaffold(
       // The account's own account button does nothing.
@@ -63,15 +118,24 @@ class ShopAccountScreen extends StatelessWidget {
               horizontal: PersonalizationSpacing.paddingX,
             ),
             child: PersonalizationPageTitle(
-              title: titleText,
+              title: ShopAccountScreen.titleText,
               onBack: () => Navigator.of(context).maybePop(),
               iconBuilder: shopIcon,
             ),
           ),
           Expanded(
             child: ListenableBuilder(
-              listenable: ShopStores.customer(shopId),
-              builder: (context, _) => _account(context),
+              listenable: _store,
+              builder: (context, _) {
+                final inbox = ShopStores.inbox(shopId);
+                return inbox == null
+                    ? _account(context)
+                    : ListenableBuilder(
+                        listenable: inbox,
+                        builder: (context, _) =>
+                            _account(context, unread: inbox.unread),
+                      );
+              },
             ),
           ),
         ],
@@ -79,8 +143,8 @@ class ShopAccountScreen extends StatelessWidget {
     );
   }
 
-  Widget _account(BuildContext context) {
-    final store = ShopStores.customer(shopId);
+  Widget _account(BuildContext context, {int? unread}) {
+    final store = _store;
     // Until the stored customer is read, neither "Log in" nor the profile: an empty
     // space rather than "Log in" swapped for the card a moment later.
     if (!store.loaded) return const SizedBox.shrink();
@@ -100,6 +164,10 @@ class ShopAccountScreen extends StatelessWidget {
             ),
       onOrders: () => ShopOrdersScreen.open(context, shopId),
       onFavorites: () => ShopFavoritesScreen.open(context, shopId),
+      onMessages: customer == null
+          ? null
+          : () => ShopMessagesScreen.open(context, shopId),
+      messagesBadge: unread,
       onSubscriptions: () => ShopSubscriptionsScreen.open(context, shopId),
       onLogout: customer == null ? null : () => unawaited(store.signOut()),
       iconBuilder: shopIcon,
@@ -117,7 +185,7 @@ class ShopAccountScreen extends StatelessWidget {
             0,
           ),
           child: PersonalizationButton(
-            label: logInText,
+            label: ShopAccountScreen.logInText,
             onPressed: () => ShopLoginScreen.open(context, shopId),
           ),
         ),

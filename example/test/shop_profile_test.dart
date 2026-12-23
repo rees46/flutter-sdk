@@ -410,5 +410,7 @@ void main() {
     expect(find.byType(PersonalizationProfileEditScreen), findsNothing);
     await tester.pumpAndSettle();
     expect(find.byType(ShopProfileScreen), findsNothing);
+    // The answer of the stub of messages: the account asks for the unread.
+    await tester.pump(const Duration(seconds: 1));
   });
 }

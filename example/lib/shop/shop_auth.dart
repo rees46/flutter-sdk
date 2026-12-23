@@ -141,6 +141,10 @@ class ShopCustomer {
   bool get phoneVerified =>
       phone.isNotEmpty && phone == (verifiedPhone ?? phone);
 
+  /// The phone confirmed by a code: the messages are asked for it, never for one only
+  /// typed in "Personal info", which may be someone else's.
+  String get confirmedPhone => verifiedPhone ?? phone;
+
   /// The first and the last name with a space; `null` — neither.
   String? get name {
     final name = [
@@ -292,6 +296,58 @@ class ShopCustomerStore extends ChangeNotifier {
       debugPrint('Shop: $shopCustomerKey not removed — $error');
     }
   }
+}
+
+/// What a page of the account shows of the customer signed in when it opened (the
+/// store's [ShopCustomerStore.session]). Signed out, or another customer signed in, the
+/// page shows nothing and leaves the stack wherever it is, so one customer's data never
+/// stay in another's session.
+class ShopCustomerPage extends StatefulWidget {
+  const ShopCustomerPage({
+    super.key,
+    required this.shopId,
+    required this.builder,
+  });
+
+  final String shopId;
+
+  /// With the customer, also their newer data ([ShopCustomerStore.update]).
+  final Widget Function(BuildContext context, ShopCustomer customer) builder;
+
+  @override
+  State<ShopCustomerPage> createState() => _ShopCustomerPageState();
+}
+
+class _ShopCustomerPageState extends State<ShopCustomerPage> {
+  late final ShopCustomerStore _store = ShopStores.customer(widget.shopId);
+  late final int _session = _store.session;
+  bool _closing = false;
+
+  /// Not the customer it opened for: off the stack, once.
+  void _close() {
+    if (_closing) return;
+    _closing = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final route = ModalRoute.of(context);
+      if (route != null && route.isActive) {
+        Navigator.of(context).removeRoute(route);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _store,
+    builder: (context, _) {
+      final customer = _store.customer;
+      if (customer == null || _store.session != _session) {
+        _close();
+        return const SizedBox.shrink();
+      }
+      return widget.builder(context, customer);
+    },
+  );
 }
 
 /// How the demo writes the customer to the profile; tests put their own.

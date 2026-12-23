@@ -463,6 +463,8 @@ void main() {
       );
       if (signedIn) expect(find.text('Anna'), findsOneWidget);
     }
+    // The answer of the stub of messages: the account asks for the unread.
+    await tester.pump(const Duration(seconds: 1));
   });
 
   test('an unreadable stored customer is dropped', () async {

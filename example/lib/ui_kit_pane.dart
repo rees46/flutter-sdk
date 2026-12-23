@@ -9,6 +9,7 @@ import 'package:rees46_sdk/rees46_sdk.dart';
 import 'app_theme_mode.dart';
 import 'demo_app.dart';
 import 'shop/shop_auth.dart';
+import 'shop/shop_inbox.dart';
 import 'stories_polls_demo.dart';
 
 part 'ui_kit_cards.dart';
@@ -19,8 +20,8 @@ part 'ui_kit_cards.dart';
 /// design file defines; "Blocks" shows the compositions built from them
 /// (the live recommender block of the demo shop, product cards, products blocks,
 /// instant search, the catalogue, the filters screen, in-app popups, the toast,
-/// the loyalty card, the account screen, the orders, the sign-in and the
-/// registration on the demo's stub of codes);
+/// the loyalty card, the account screen, the orders, the messages on the demo's stub of
+/// mailings, the sign-in and the registration on its stub of codes);
 /// "Cards" shows the cards of a cart, orders, messages, a profile, a product and its
 /// reviews, by group;
 /// "Search" runs the two data-bound search widgets against the demo shop: the
@@ -1395,6 +1396,16 @@ List<_Exhibit> _blockExhibits(String shopId) => [
     'shows a toast)',
     (context) => _orderScreen(context, _expectedOrder, cancel: true),
   ),
+  _Exhibit.wide(
+    'Messages — the demo\'s stub of mailings, no network: the button in the '
+    'title marks all as read (a tap shows a toast)',
+    (_) => const _MessagesExhibit(),
+  ),
+  _Exhibit.wide(
+    'Message group — 48 messages by pages of 20, the newest at the bottom; '
+    'scroll up for the older ones',
+    (_) => const _MessageGroupExhibit(),
+  ),
 ];
 
 /// The recommender block the demo shop serves (api.rees46.ru).
@@ -2583,6 +2594,69 @@ Widget _orderScreen(
 }
 
 // --- Stateful exhibits ------------------------------------------------------
+
+/// The demo's messages with no sign-in: always the stub, also with the shop's secret in
+/// the local config; what is read is forgotten with the exhibit.
+ShopInbox _stubInbox() => ShopInbox(
+  backend: ShopInboxStub(),
+  phone: '',
+  reads: ShopInboxReads.memory(),
+);
+
+/// The kit's messages screen as the demo shop has it. No screen code: nothing goes to
+/// popups v3 from the showcase.
+class _MessagesExhibit extends StatefulWidget {
+  const _MessagesExhibit();
+
+  @override
+  State<_MessagesExhibit> createState() => _MessagesExhibitState();
+}
+
+class _MessagesExhibitState extends State<_MessagesExhibit> {
+  final ShopInbox _inbox = _stubInbox();
+
+  @override
+  Widget build(BuildContext context) => PersonalizationMessagesScreen(
+    screenName: null,
+    loader: _inbox.groups,
+    onGroupClick: (group) => PersonalizationToast.show(context, group.title),
+    onReadAll: _inbox.readAll,
+    onBack: () => PersonalizationToast.show(context, 'Back'),
+    iconBuilder: _icon,
+  );
+}
+
+/// The kit's feed of the group Orders; of a height of its own, so it scrolls inside
+/// the showcase and loads by pages.
+class _MessageGroupExhibit extends StatefulWidget {
+  const _MessageGroupExhibit();
+
+  @override
+  State<_MessageGroupExhibit> createState() => _MessageGroupExhibitState();
+}
+
+class _MessageGroupExhibitState extends State<_MessageGroupExhibit> {
+  static const PersonalizationInboxGroup _group = PersonalizationInboxGroup(
+    id: 'orders',
+    title: 'Orders',
+    details: 'Order and return status updates',
+    avatarView: PersonalizationAvatarView.info,
+  );
+
+  final ShopInbox _inbox = _stubInbox();
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 640,
+    child: PersonalizationMessageGroupScreen(
+      screenName: null,
+      group: _group,
+      loader: (page) => _inbox.page(_group.id, page),
+      onBack: () => PersonalizationToast.show(context, 'Back'),
+      iconBuilder: _icon,
+    ),
+  );
+}
 
 /// The code field in its states, each with its own controller: empty; typed and in
 /// focus; with the error "Wrong code" (the next digit takes it off); 4 digits.

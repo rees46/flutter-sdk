@@ -138,6 +138,10 @@ String shopOrderDate(int millis) {
   return '${_months[date.month - 1]} ${date.day}';
 }
 
+/// "20 December 2026", in the time zone of [date].
+String shopDateText(DateTime date) =>
+    '${date.day} ${_months[date.month - 1]} ${date.year}';
+
 /// The order history of the demo shop — the "shop backend" of its order screens: every
 /// order placed in the demo's cart, newest first, kept between launches under
 /// [shopOrdersKey].

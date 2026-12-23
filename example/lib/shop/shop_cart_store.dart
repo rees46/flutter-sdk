@@ -8,7 +8,9 @@ import 'package:rees46_sdk/rees46_sdk.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'shop_auth.dart';
+import 'shop_inbox.dart';
 import 'shop_orders_store.dart';
+import 'shop_otp.dart';
 import 'shop_products.dart';
 
 export 'shop_products.dart' show formatShopPrice;
@@ -785,6 +787,8 @@ abstract final class ShopStores {
       <String, ShopOrderHistory>{};
   static final Map<String, ShopCustomerStore> _customers =
       <String, ShopCustomerStore>{};
+  static final Map<String, (int, ShopInbox)> _inboxes =
+      <String, (int, ShopInbox)>{};
   static bool _legacyFavoritesDropped = false;
 
   static ShopCartStore cart(String shopId) => _carts.putIfAbsent(shopId, () {
@@ -810,6 +814,39 @@ abstract final class ShopStores {
     shopId,
     () => ShopCustomerStore(preferences: SharedPreferences.getInstance()),
   );
+
+  /// The messages of the customer signed in to the demo shop, a new one for every
+  /// sign-in; `null` — no one is.
+  static ShopInbox? inbox(String shopId) {
+    final store = customer(shopId);
+    final current = store.customer;
+    if (current == null) return null;
+    final kept = _inboxes[shopId];
+    if (kept != null && kept.$1 == store.session) return kept.$2;
+    final phone = current.confirmedPhone;
+    final inbox = ShopInbox(
+      backend: inboxBackend(),
+      phone: phone,
+      reads: ShopInboxReads(
+        shopId: shopId,
+        phone: phone,
+        preferences: SharedPreferences.getInstance(),
+      ),
+    );
+    _inboxes[shopId] = (store.session, inbox);
+    return inbox;
+  }
+
+  /// Where the messages come from: the server with the shop's secret in the local
+  /// config, without it the stub. Tests put their own.
+  static ShopInboxBackend Function() inboxBackend = _inboxBackend;
+
+  static final ShopInboxStub _inboxStub = ShopInboxStub();
+
+  static ShopInboxBackend _inboxBackend() => switch (ShopSecret.local) {
+    final secret? => ShopInboxServer(secret),
+    null => _inboxStub,
+  };
 
   /// The kit's favorites of the shop: kept on the device with the products' cards, and
   /// they send `wish` / `remove_wish` themselves, so the demo sends nothing of its own.
@@ -856,6 +893,8 @@ abstract final class ShopStores {
     _favorites.clear();
     _orders.clear();
     _customers.clear();
+    _inboxes.clear();
+    inboxBackend = _inboxBackend;
     _legacyFavoritesDropped = false;
   }
 }
