@@ -19,8 +19,8 @@ Future<List<PersonalizationOrder>> Function() shopOrdersLoader(
 /// Orders of the demo shop: the kit's orders screen as it is, under the Header. It
 /// shows the orders placed in the demo's cart ([ShopStores.orders]), asked again on
 /// every showing; a card opens the order, a product its page, "Place an order" returns
-/// home. The cards have no button: rating the products comes with the reviews. The
-/// kit's screen reports `orders` to popups v3 itself.
+/// home. The cards have no button: the products are rated in the reviews of the
+/// account. The kit's screen reports `orders` to popups v3 itself.
 class ShopOrdersScreen extends StatelessWidget {
   const ShopOrdersScreen({super.key, required this.shopId});
 

@@ -11,6 +11,7 @@ import 'shop_inbox.dart';
 import 'shop_messages.dart';
 import 'shop_orders.dart';
 import 'shop_profile.dart';
+import 'shop_reviews.dart';
 import 'shop_subscriptions.dart';
 
 /// The account of the demo shop: the kit's account screen as it is, under the Header.
@@ -21,11 +22,11 @@ import 'shop_subscriptions.dart';
 /// phone under it, its pencil opens "Personal info" ([ShopProfileScreen]), and
 /// Log out signs the demo out: only its own state, the favorites and the orders stay
 /// and `deleteUserCredentials` is not called. There is no loyalty card. Of the menu
-/// only the parts of the account there are: Orders, Favorites, Messages of a signed-in
-/// customer and Subscriptions, each opening the kit's screen. Messages have the number of
-/// the unread, asked again on every showing of the account. Reviews have no handler yet,
-/// so the kit does not show them. The kit's screen reports `account` to popups v3
-/// itself. Until the stored customer is read ([ShopCustomerStore.loaded]) the account is
+/// only the parts of the account there are: Orders, Favorites, Messages and Reviews of a
+/// signed-in customer and Subscriptions, each opening the kit's screen. Messages have the
+/// number of the unread, Reviews that of the products waiting for one, both asked again on
+/// every showing of the account. The kit's screen reports `account` to popups v3 itself.
+/// Until the stored customer is read ([ShopCustomerStore.loaded]) the account is
 /// empty.
 ///
 /// The kit's screen has no title of its own; the demo puts the kit's page title
@@ -63,7 +64,7 @@ class _ShopAccountScreenState extends State<ShopAccountScreen> {
   /// On the top of the stack.
   bool _current = false;
 
-  /// Whose unread were asked for last.
+  /// Whose badges were asked for last.
   ShopInbox? _asked;
 
   String get shopId => widget.shopId;
@@ -79,7 +80,7 @@ class _ShopAccountScreenState extends State<ShopAccountScreen> {
     super.didChangeDependencies();
     // A showing: the account opened, or the page over it is going.
     final current = ModalRoute.isCurrentOf(context) ?? true;
-    if (current && !_current) _askUnread();
+    if (current && !_current) _askBadges();
     _current = current;
   }
 
@@ -91,17 +92,23 @@ class _ShopAccountScreenState extends State<ShopAccountScreen> {
 
   /// The stored customer is read, or another one is signed in.
   void _customerChanged() {
-    if (_current && ShopStores.inbox(shopId) != _asked) _askUnread();
+    if (_current && ShopStores.inbox(shopId) != _asked) _askBadges();
   }
 
-  /// The badge of Messages; what did not load leaves it as it was.
-  void _askUnread() {
+  /// The badges of Messages and Reviews; what did not load leaves its own as it was.
+  void _askBadges() {
     final inbox = _asked = ShopStores.inbox(shopId);
     if (inbox == null) return;
     inbox.groups().then<void>(
       (_) {},
       onError: (Object error) =>
           debugPrint('Shop: unread messages not known — ${error.runtimeType}'),
+    );
+    ShopStores.reviews(shopId)!.refresh().then<void>(
+      (_) {},
+      onError: (Object error) => debugPrint(
+        'Shop: products to review not known — ${error.runtimeType}',
+      ),
     );
   }
 
@@ -129,12 +136,16 @@ class _ShopAccountScreenState extends State<ShopAccountScreen> {
               listenable: _store,
               builder: (context, _) {
                 final inbox = ShopStores.inbox(shopId);
-                return inbox == null
+                final reviews = ShopStores.reviews(shopId);
+                return inbox == null || reviews == null
                     ? _account(context)
                     : ListenableBuilder(
-                        listenable: inbox,
-                        builder: (context, _) =>
-                            _account(context, unread: inbox.unread),
+                        listenable: Listenable.merge([inbox, reviews]),
+                        builder: (context, _) => _account(
+                          context,
+                          unread: inbox.unread,
+                          toReview: reviews.waiting.length,
+                        ),
                       );
               },
             ),
@@ -144,7 +155,7 @@ class _ShopAccountScreenState extends State<ShopAccountScreen> {
     );
   }
 
-  Widget _account(BuildContext context, {int? unread}) {
+  Widget _account(BuildContext context, {int? unread, int? toReview}) {
     final store = _store;
     // Until the stored customer is read, neither "Log in" nor the profile: an empty
     // space rather than "Log in" swapped for the card a moment later.
@@ -169,6 +180,10 @@ class _ShopAccountScreenState extends State<ShopAccountScreen> {
           ? null
           : () => ShopMessagesScreen.open(context, shopId),
       messagesBadge: unread,
+      onReviews: customer == null
+          ? null
+          : () => ShopReviewsScreen.open(context, shopId),
+      reviewsBadge: toReview,
       onSubscriptions: () => ShopSubscriptionsScreen.open(context, shopId),
       onLogout: customer == null ? null : () => unawaited(store.signOut()),
       iconBuilder: shopIcon,

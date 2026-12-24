@@ -635,6 +635,17 @@ ShopInboxItem? shopInboxItem(Object? message) {
 
 // --- What is read ------------------------------------------------------------
 
+/// A hash of the customer of [phone] in the shop [shopId] for the keys of what the
+/// device keeps for them: the phone is not in the key.
+String shopCustomerHash(String shopId, String phone) {
+  // FNV-1a, 64 bits.
+  var hash = 0xcbf29ce484222325;
+  for (final byte in utf8.encode('$shopId|${shopOtpIdentifier(phone)}')) {
+    hash = (hash ^ byte) * 0x100000001b3;
+  }
+  return hash.toUnsigned(64).toRadixString(16);
+}
+
 /// What a customer has read, kept on the device: the ids of the messages, the last
 /// [limit] of them.
 class ShopInboxReads {
@@ -664,14 +675,8 @@ class ShopInboxReads {
 
   bool contains(String id) => _ids.contains(id);
 
-  static String keyOf(String shopId, String phone) {
-    // FNV-1a, 64 bits.
-    var hash = 0xcbf29ce484222325;
-    for (final byte in utf8.encode('$shopId|${shopOtpIdentifier(phone)}')) {
-      hash = (hash ^ byte) * 0x100000001b3;
-    }
-    return 'demo_shop_inbox_read_${hash.toUnsigned(64).toRadixString(16)}';
-  }
+  static String keyOf(String shopId, String phone) =>
+      'demo_shop_inbox_read_${shopCustomerHash(shopId, phone)}';
 
   Future<void> _load(Future<SharedPreferences> preferences) async {
     try {

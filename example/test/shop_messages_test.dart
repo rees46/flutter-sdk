@@ -11,6 +11,7 @@ import 'package:rees46_sdk_example/shop/shop_auth.dart';
 import 'package:rees46_sdk_example/shop/shop_cart_store.dart';
 import 'package:rees46_sdk_example/shop/shop_inbox.dart';
 import 'package:rees46_sdk_example/shop/shop_messages.dart';
+import 'package:rees46_sdk_example/shop/shop_reviews_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const String _shop = 'messages-test';
@@ -69,6 +70,8 @@ void main() {
     ShopStores.reset();
     backend = _Backend();
     ShopStores.inboxBackend = () => backend;
+    ShopStores.reviewsBackend = (_, _) =>
+        ShopReviewsStub(kept: ShopSentReviews.memory(), delay: Duration.zero);
     tester.view.physicalSize = const Size(400, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);

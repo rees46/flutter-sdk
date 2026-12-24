@@ -10,6 +10,7 @@ import 'app_theme_mode.dart';
 import 'demo_app.dart';
 import 'shop/shop_auth.dart';
 import 'shop/shop_inbox.dart';
+import 'shop/shop_reviews_store.dart';
 import 'stories_polls_demo.dart';
 
 part 'ui_kit_cards.dart';
@@ -21,7 +22,7 @@ part 'ui_kit_cards.dart';
 /// (the live recommender block of the demo shop, product cards, products blocks,
 /// instant search, the catalogue, the filters screen, in-app popups, the toast,
 /// the loyalty card, the account screen, the orders, the messages on the demo's stub of
-/// mailings, the sign-in and the registration on its stub of codes);
+/// mailings, the reviews and the form of a new one on its stub, the sign-in and the registration on its stub of codes);
 /// "Cards" shows the cards of a cart, orders, messages, a profile, a product and its
 /// reviews, by group;
 /// "Search" runs the two data-bound search widgets against the demo shop: the
@@ -1406,6 +1407,15 @@ List<_Exhibit> _blockExhibits(String shopId) => [
     'scroll up for the older ones',
     (_) => const _MessageGroupExhibit(),
   ),
+  _Exhibit.wide(
+    'Reviews — the demo\'s stub, no network: 12 reviews by pages of 10, 3 products '
+    'waiting for one',
+    (_) => const _ReviewsExhibit(),
+  ),
+  _Exhibit.wide(
+    'New review — from product to product, with up to 5 photos; nothing is sent',
+    (_) => const _NewReviewExhibit(),
+  ),
 ];
 
 /// The recommender block the demo shop serves (api.rees46.ru).
@@ -2655,6 +2665,75 @@ class _MessageGroupExhibitState extends State<_MessageGroupExhibit> {
       onBack: () => PersonalizationToast.show(context, 'Back'),
       iconBuilder: _icon,
     ),
+  );
+}
+
+/// The demo's reviews with no sign-in: always the stub; what is sent is forgotten with
+/// the exhibit.
+ShopReviews _stubReviews() =>
+    ShopReviews(ShopReviewsStub(kept: ShopSentReviews.memory()));
+
+/// The kit's reviews screen as the demo shop has it. No screen code, as the messages.
+class _ReviewsExhibit extends StatefulWidget {
+  const _ReviewsExhibit();
+
+  @override
+  State<_ReviewsExhibit> createState() => _ReviewsExhibitState();
+}
+
+class _ReviewsExhibitState extends State<_ReviewsExhibit> {
+  final ShopReviews _reviews = _stubReviews();
+
+  @override
+  Widget build(BuildContext context) => PersonalizationReviewsScreen(
+    screenName: null,
+    loader: _reviews.page,
+    onWaitingClick: () =>
+        PersonalizationToast.show(context, 'Products waiting for a review'),
+    onProductClick: (review) => PersonalizationToast.show(context, review.name),
+    onBack: () => PersonalizationToast.show(context, 'Back'),
+    iconBuilder: _icon,
+  );
+}
+
+/// The kit's form for the stub's products, with photos: "Add photo" gives the next of
+/// the showcase's own pictures.
+class _NewReviewExhibit extends StatefulWidget {
+  const _NewReviewExhibit();
+
+  @override
+  State<_NewReviewExhibit> createState() => _NewReviewExhibitState();
+}
+
+class _NewReviewExhibitState extends State<_NewReviewExhibit> {
+  static final List<PersonalizationReviewItem> _items = [
+    for (final product in ShopReviewsStub.products)
+      PersonalizationReviewItem(
+        id: product.pair,
+        name: product.card.name,
+        brand: product.card.brand,
+        image: product.card.image,
+      ),
+  ];
+
+  int _added = 0;
+
+  Future<PersonalizationReviewSubmitResult> _submit(
+    PersonalizationReviewItem item,
+    PersonalizationReviewForm form,
+  ) async {
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    return PersonalizationReviewSubmitResult.ok;
+  }
+
+  @override
+  Widget build(BuildContext context) => PersonalizationNewReviewScreen(
+    screenName: null,
+    items: _items,
+    submit: _submit,
+    onAddPhotos: (_) async => [_reviewPhotos[_added++ % _reviewPhotos.length]],
+    onBack: () => PersonalizationToast.show(context, 'Back'),
+    iconBuilder: _icon,
   );
 }
 

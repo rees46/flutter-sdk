@@ -11,6 +11,7 @@ import 'shop_auth.dart';
 import 'shop_inbox.dart';
 import 'shop_orders_store.dart';
 import 'shop_otp.dart';
+import 'shop_reviews_store.dart';
 import 'shop_products.dart';
 
 export 'shop_products.dart' show formatShopPrice;
@@ -789,6 +790,8 @@ abstract final class ShopStores {
       <String, ShopCustomerStore>{};
   static final Map<String, (int, ShopInbox)> _inboxes =
       <String, (int, ShopInbox)>{};
+  static final Map<String, (int, ShopReviews)> _reviews =
+      <String, (int, ShopReviews)>{};
   static bool _legacyFavoritesDropped = false;
 
   static ShopCartStore cart(String shopId) => _carts.putIfAbsent(shopId, () {
@@ -848,6 +851,41 @@ abstract final class ShopStores {
     null => _inboxStub,
   };
 
+  /// The reviews of the customer signed in to the demo shop, a new one for every
+  /// sign-in; `null` — no one is.
+  static ShopReviews? reviews(String shopId) {
+    final store = customer(shopId);
+    final current = store.customer;
+    if (current == null) return null;
+    final kept = _reviews[shopId];
+    if (kept != null && kept.$1 == store.session) return kept.$2;
+    final reviews = ShopReviews(reviewsBackend(shopId, current.confirmedPhone));
+    _reviews[shopId] = (store.session, reviews);
+    return reviews;
+  }
+
+  /// Where the reviews of the customer of a phone are: the server with the shop's
+  /// secret in the local config, without it the stub. Tests put their own.
+  static ShopReviewsBackend Function(String shopId, String phone)
+  reviewsBackend = _reviewsBackend;
+
+  static ShopReviewsBackend _reviewsBackend(String shopId, String phone) =>
+      switch (ShopSecret.local) {
+        final secret? => ShopReviewsServer(
+          secret,
+          phone: phone,
+          orders: orders(shopId),
+          productInfo: SdkShopCartBackend(shopId).productInfo,
+        ),
+        null => ShopReviewsStub(
+          kept: ShopSentReviews(
+            shopId: shopId,
+            phone: phone,
+            preferences: SharedPreferences.getInstance(),
+          ),
+        ),
+      };
+
   /// The kit's favorites of the shop: kept on the device with the products' cards, and
   /// they send `wish` / `remove_wish` themselves, so the demo sends nothing of its own.
   /// The demo's earlier favorites (ids only) are not carried over: their key goes once
@@ -894,7 +932,9 @@ abstract final class ShopStores {
     _orders.clear();
     _customers.clear();
     _inboxes.clear();
+    _reviews.clear();
     inboxBackend = _inboxBackend;
+    reviewsBackend = _reviewsBackend;
     _legacyFavoritesDropped = false;
   }
 }

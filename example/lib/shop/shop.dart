@@ -81,7 +81,7 @@ Future<void> addCardToShopCart(
 
 /// The kit's Header of every shop screen: the shop's title, the account and the cart
 /// with the number of units in it; the menu comes later. The account button opens the
-/// kit's account screen (Orders, Favorites, Messages, Subscriptions) and the cart
+/// kit's account screen (Orders, Favorites, Messages, Reviews, Subscriptions) and the cart
 /// button the cart; [onAccount] and [onCart] replace them (a screen's own button does nothing).
 class ShopHeader extends StatelessWidget {
   const ShopHeader({

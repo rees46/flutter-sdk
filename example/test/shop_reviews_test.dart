@@ -1,0 +1,328 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:rees46_sdk/rees46_sdk.dart';
+import 'package:rees46_sdk_example/demo_app.dart';
+import 'package:rees46_sdk_example/shop/shop.dart';
+import 'package:rees46_sdk_example/shop/shop_account.dart';
+import 'package:rees46_sdk_example/shop/shop_auth.dart';
+import 'package:rees46_sdk_example/shop/shop_cart_store.dart';
+import 'package:rees46_sdk_example/shop/shop_inbox.dart';
+import 'package:rees46_sdk_example/shop/shop_product.dart';
+import 'package:rees46_sdk_example/shop/shop_reviews.dart';
+import 'package:rees46_sdk_example/shop/shop_reviews_store.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+const String _shop = 'reviews-test';
+const String _waitingText = 'Waiting for your reviews';
+const String _anna = '{"phone":"+79991234567","firstName":"Anna"}';
+
+/// The stub's answers, each kept back while [held] is on.
+class _Backend implements ShopReviewsBackend {
+  _Backend(this.kept);
+
+  final ShopSentReviews kept;
+  late final ShopReviewsStub _stub = ShopReviewsStub(
+    kept: kept,
+    delay: Duration.zero,
+  );
+  Completer<void>? held;
+  bool fails = false;
+  int asked = 0;
+
+  Future<T> _answer<T>(Future<T> Function() answer) async {
+    asked++;
+    await held?.future;
+    if (fails) throw const ShopReviewsException('HTTP 500');
+    return answer();
+  }
+
+  @override
+  bool productsInShop = false;
+
+  @override
+  Future<List<ShopReviewProduct>> purchases() => _stub.purchases();
+
+  @override
+  Future<List<ShopReview>> reviews() => _answer(_stub.reviews);
+
+  @override
+  Future<ShopReview?> send(
+    ShopReviewProduct product, {
+    required int rating,
+    required String? text,
+  }) => _answer(() => _stub.send(product, rating: rating, text: text));
+
+  @override
+  Future<ShopReviewCard?> card(String product) => _stub.card(product);
+}
+
+void main() {
+  /// The backends made, by the phone.
+  late Map<String, _Backend> backends;
+
+  setUp(() {
+    PersonalizationFavorites.resetForTesting();
+    REES46.debugFactory = (config) => PersonalizationSdk(shopId: config.shopId);
+    REES46.initialize(const REES46Config(shopId: _shop));
+  });
+
+  tearDown(() {
+    REES46.reset();
+    ShopStores.reset();
+    PersonalizationFavorites.resetForTesting();
+  });
+
+  _Backend backend() => backends['+79991234567']!;
+
+  /// [stored] on the device, the account open in a tall window.
+  Future<void> openAccount(
+    WidgetTester tester, {
+    String? stored = _anna,
+  }) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      shopCustomerKey: ?stored,
+    });
+    SharedPreferences.resetStatic();
+    ShopStores.reset();
+    backends = {};
+    ShopStores.inboxBackend = () => ShopInboxStub(delay: Duration.zero);
+    ShopStores.reviewsBackend = (shopId, phone) {
+      expect(shopId, _shop);
+      return backends[phone] = _Backend(ShopSentReviews.memory());
+    };
+    tester.view.physicalSize = const Size(400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: demoTheme(Brightness.light),
+        home: const Scaffold(
+          body: SafeArea(child: ShopHeader(shopId: _shop)),
+        ),
+      ),
+    );
+    await tester.runAsync(() => ShopStores.customer(_shop).ready);
+    await tester.tap(find.bySemanticsLabel('Account'));
+    await tester.pumpAndSettle();
+  }
+
+  int? badge(WidgetTester tester) => tester
+      .widget<PersonalizationAccountScreen>(
+        find.byType(PersonalizationAccountScreen),
+      )
+      .reviewsBadge;
+
+  PersonalizationNewReviewScreen form(WidgetTester tester) =>
+      tester.widget(find.byType(PersonalizationNewReviewScreen));
+
+  Future<void> openReviews(WidgetTester tester) async {
+    await tester.tap(find.text('Reviews'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ShopReviewsScreen), findsOneWidget);
+  }
+
+  Future<void> openForm(WidgetTester tester) async {
+    await tester.tap(find.text(_waitingText));
+    await tester.pumpAndSettle();
+    expect(find.byType(ShopNewReviewScreen), findsOneWidget);
+  }
+
+  /// The number in the row of the products to review; `null` — there is no row.
+  int? waiting(WidgetTester tester) =>
+      tester
+          .widgetList<PersonalizationReviewsScreen>(
+            find.byType(PersonalizationReviewsScreen),
+          )
+          .isEmpty
+      ? null
+      : int.tryParse(
+          tester
+                  .widgetList<Text>(
+                    find.descendant(
+                      of: find.byType(PersonalizationReviewsScreen),
+                      matching: find.descendant(
+                        of: find.byType(PersonalizationMenuItem),
+                        matching: find.byType(Text),
+                      ),
+                    ),
+                  )
+                  .map((text) => text.data)
+                  .lastOrNull ??
+              '',
+        );
+
+  /// Taps Send with 5 stars.
+  Future<void> send(WidgetTester tester) async {
+    await tester.tapAt(
+      tester.getCenter(find.byType(PersonalizationReviewStars)) +
+          const Offset(52, 0),
+    );
+    await tester.pump();
+    await tester.tap(find.text('Send review'));
+    await tester.pump();
+  }
+
+  Future<void> back(WidgetTester tester) async {
+    await tester.tap(find.bySemanticsLabel('Back').last);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('signed out there are no Reviews', (tester) async {
+    await openAccount(tester, stored: null);
+    expect(find.text('Orders'), findsOneWidget);
+    expect(find.text('Reviews'), findsNothing);
+    expect(backends, isEmpty);
+  });
+
+  testWidgets('the badge is the number of the products to review; a review '
+      'sent changes it and is the first in the list; the last one closes the '
+      'form', (tester) async {
+    await openAccount(tester);
+    expect(badge(tester), 3);
+    await openReviews(tester);
+    final engine = REES46.getInstance(_shop).popups.engine;
+    expect(engine.screen, 'reviews');
+    expect(waiting(tester), 3);
+    PersonalizationUserReview first() => tester
+        .widgetList<PersonalizationUserReview>(
+          find.byType(PersonalizationUserReview),
+        )
+        .first;
+    expect(first().statusText, 'On moderation');
+
+    await openForm(tester);
+    expect(engine.screen, 'new_review');
+    // The server's reviews have no photos.
+    expect(form(tester).onAddPhotos, isNull);
+    expect(find.byType(PersonalizationReviewPhotos), findsNothing);
+    for (final type in [ShopReviewsScreen, ShopNewReviewScreen]) {
+      expect(
+        ModalRoute.of(
+          tester.element(find.byType(type, skipOffstage: false)),
+        )!.settings.name,
+        isNull,
+      );
+    }
+    final names = [for (final item in form(tester).items) item.name];
+    await send(tester);
+    await tester.pumpAndSettle();
+    expect(form(tester).items, hasLength(2));
+    expect(find.text(names[1]), findsOneWidget);
+    await back(tester);
+    expect(waiting(tester), 2);
+    expect(find.text(names[0]), findsOneWidget);
+    expect(first().rating, 5);
+    await back(tester);
+    expect(badge(tester), 2);
+
+    await openReviews(tester);
+    await tester.tap(find.text(_waitingText));
+    await tester.pumpAndSettle();
+    await send(tester);
+    await tester.pumpAndSettle();
+    await send(tester);
+    await tester.pumpAndSettle();
+    expect(find.byType(ShopNewReviewScreen), findsNothing);
+    expect(find.byType(ShopReviewsScreen), findsOneWidget);
+    expect(find.text(_waitingText), findsNothing);
+    await back(tester);
+    expect(badge(tester), 0);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the badge is asked for on every showing of the account; what '
+      'does not load leaves it, the screen has its error', (tester) async {
+    await openAccount(tester);
+    expect(backend().asked, 1);
+    backend().fails = true;
+    await openReviews(tester);
+    expect(find.text('Could not load the reviews.'), findsOneWidget);
+    expect(backend().asked, 2);
+    await back(tester);
+    expect(backend().asked, 3);
+    expect(badge(tester), 3);
+  });
+
+  testWidgets('a review that is not sent stays in the form', (tester) async {
+    await openAccount(tester);
+    await openReviews(tester);
+    await openForm(tester);
+    backend().fails = true;
+    await send(tester);
+    await tester.pump();
+    expect(find.text('Could not send the review. Try again.'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+    expect(form(tester).items, hasLength(3));
+  });
+
+  testWidgets('the product of a review opens only when it is the shop\'s', (
+    tester,
+  ) async {
+    await openAccount(tester);
+    await openReviews(tester);
+    PersonalizationReviewsScreen screen() =>
+        tester.widget(find.byType(PersonalizationReviewsScreen));
+    expect(screen().onProductClick, isNull);
+    await back(tester);
+    backend().productsInShop = true;
+    await openReviews(tester);
+    await tester.tap(find.byType(PersonalizationReviewedProduct).first);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(
+      tester
+          .widget<ShopProductScreen>(find.byType(ShopProductScreen))
+          .productId,
+      'demo-reviewed-1',
+    );
+  });
+
+  testWidgets('the reviews are of the phone confirmed by a code', (
+    tester,
+  ) async {
+    await openAccount(
+      tester,
+      stored: '{"phone":"+79990000000","verifiedPhone":"+79991234567"}',
+    );
+    expect(backends.keys, ['+79991234567']);
+  });
+
+  for (final (what, change) in <(String, Future<void> Function())>[
+    ('signed out', () => ShopStores.customer(_shop).signOut()),
+    (
+      'another customer signed in',
+      () => ShopStores.customer(
+        _shop,
+      ).signIn(const ShopCustomer(phone: '+79990000000')),
+    ),
+  ]) {
+    testWidgets('$what: the open reviews and the form leave the stack, a late '
+        'answer of the first customer shows nothing', (tester) async {
+      await openAccount(tester);
+      await openReviews(tester);
+      await openForm(tester);
+      final held = backend().held = Completer<void>();
+      await send(tester);
+
+      await tester.runAsync(change);
+      await tester.pumpAndSettle();
+      expect(find.byType(ShopNewReviewScreen), findsNothing);
+      expect(find.byType(ShopReviewsScreen, skipOffstage: false), findsNothing);
+      expect(find.byType(ShopAccountScreen), findsOneWidget);
+      held.complete();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(PersonalizationToast), findsNothing);
+      if (ShopStores.reviews(_shop) == null) {
+        expect(find.text('Reviews'), findsNothing);
+        expect(backends, hasLength(1));
+      } else {
+        expect(backends, hasLength(2));
+        expect(badge(tester), 3);
+      }
+    });
+  }
+}
