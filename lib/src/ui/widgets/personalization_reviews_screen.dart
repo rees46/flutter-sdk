@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../../personalization_sdk.dart';
+import '../components/owned_route.dart';
 import '../components/personalization_button.dart';
 import '../components/personalization_count.dart';
 import '../components/personalization_loader.dart';
@@ -218,6 +219,9 @@ class _PersonalizationReviewsScreenState
   /// Номер запроса следующей страницы: список начался заново — его ответ не нужен.
   int _moreAsked = 0;
 
+  /// Просмотр фото: уходит вместе с экраном и с его списком.
+  final OwnedRoute _viewer = OwnedRoute();
+
   @override
   void initState() {
     super.initState();
@@ -225,10 +229,23 @@ class _PersonalizationReviewsScreenState
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _viewer.check(context);
+  }
+
+  @override
+  void dispose() {
+    _viewer.close();
+    super.dispose();
+  }
+
+  @override
   void didUpdateWidget(PersonalizationReviewsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.sdk != widget.sdk || oldWidget.shopId != widget.shopId) {
       _reporter.reset();
+      _viewer.close();
       _reviews = null;
       _failed = false;
       _forgetMore();
@@ -385,16 +402,18 @@ class _PersonalizationReviewsScreenState
     );
   }
 
-  void _openPhotos(PersonalizationReviewRecord review, int index) => unawaited(
-    PersonalizationReviewPhotoViewer.show(
-      context,
-      photos: AlwaysStoppedAnimation<List<ImageProvider>>(review.photos),
-      initialIndex: index,
-      photoLabel: widget.photoLabel,
-      backLabel: widget.backLabel,
-      iconBuilder: widget.iconBuilder,
-    ),
-  );
+  void _openPhotos(PersonalizationReviewRecord review, int index) =>
+      _viewer.push(
+        Navigator.of(context, rootNavigator: true),
+        reviewPhotoViewerRoute(
+          photos: AlwaysStoppedAnimation<List<ImageProvider>>(review.photos),
+          initialIndex: index,
+          photoLabel: widget.photoLabel,
+          backLabel: widget.backLabel,
+          iconBuilder: widget.iconBuilder,
+          closesWhenCovered: true,
+        ),
+      );
 
   @override
   Widget build(BuildContext context) => ColoredBox(

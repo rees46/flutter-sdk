@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../../personalization_sdk.dart';
+import '../components/owned_route.dart';
 import '../components/personalization_button.dart';
 import '../components/personalization_dropdown.dart';
 import '../components/personalization_field_label.dart';
@@ -138,7 +139,8 @@ class PersonalizationNewReviewScreen extends StatefulWidget {
   final VoidCallback? onFinished;
 
   /// Выбор фото хостом: [remaining] — сколько ещё можно. Пустой список — покупатель
-  /// передумал. `null` — блока фото нет.
+  /// передумал. Пока ответа нет, отзыв не отправить; фото достаются товару, для которого
+  /// их выбирали, даже если на экране уже другой. `null` — блока фото нет.
   final Future<List<ImageProvider>> Function(int remaining)? onAddPhotos;
 
   /// Сколько фото можно приложить.
@@ -300,22 +302,25 @@ class _PersonalizationNewReviewScreenState
 
   bool _sending = false;
 
-  /// Номер отправки: сменился инстанс — ответ прежней экрану не нужен.
-  int _run = 0;
+  /// Какая по счёту форма: другой инстанс или магазин начинает её заново, а ответы
+  /// прежней (отправка, выбор фото) экрану не нужны.
+  int _generation = 0;
 
   /// Тексты полей на время отправки: всё, что клавиатура досылает после нажатия,
   /// возвращается к ним. `null` — отправки нет.
   Map<TextEditingController, String>? _locked;
 
-  /// Хост выбирает фото.
+  /// Хост выбирает фото; до его ответа отзыв не отправить — он ушёл бы без них.
   bool _adding = false;
   bool _submitWarned = false;
   bool _revealPending = false;
 
-  /// Меню рекомендации, которое ждёт, пока уедет клавиатура, и чьё оно.
+  /// Меню рекомендации, которое ждёт, пока уедет клавиатура.
   VoidCallback? _openMenu;
-  _Draft? _menuOf;
   Timer? _menuTimer;
+
+  /// Просмотр фото текущего товара.
+  final OwnedRoute _viewer = OwnedRoute();
 
   /// Клавиатура при прошлом изменении метрик: раскрываем поле, только когда она выросла.
   double? _lastBottomInset;
@@ -333,18 +338,49 @@ class _PersonalizationNewReviewScreenState
     super.didUpdateWidget(oldWidget);
     if (oldWidget.sdk != widget.sdk || oldWidget.shopId != widget.shopId) {
       _reporter.reset();
-      _run++;
-      _sending = false;
-      _locked = null;
+      _restart();
     }
     if (!_sending) _applyItems();
     _warnWithoutSubmit();
+  }
+
+  /// Форма другого магазина: ни черновиков, ни отправленных прежнего.
+  /// Открытое над ней закроет [_applyItems]: товар на экране другой.
+  void _restart() {
+    _generation++;
+    _sending = false;
+    _adding = false;
+    _locked = null;
+    _items = const <PersonalizationReviewItem>[];
+    _currentId = null;
+    _sent.clear();
+    _forget(_drafts.values.toList());
+    _drafts.clear();
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _lastBottomInset ??= View.of(context).viewInsets.bottom;
+    _viewer.check(context);
+  }
+
+  /// Ушли под другой экран: ждавшее меню уже не откроется.
+  @override
+  void showingChanged() {
+    if (!showing) _forgetMenu();
+  }
+
+  void _forgetMenu() {
+    _openMenu = null;
+    _menuTimer?.cancel();
+  }
+
+  /// Меню и просмотр фото — только своего товара и до отправки. Раскрытое меню закрывает
+  /// сам якорь: с другим товаром и с началом отправки он другой.
+  void _dismiss() {
+    _forgetMenu();
+    _viewer.close();
   }
 
   @override
@@ -362,7 +398,7 @@ class _PersonalizationNewReviewScreenState
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _menuTimer?.cancel();
+    _dismiss();
     _scroll.dispose();
     for (final draft in _drafts.values) {
       draft.dispose();
@@ -396,14 +432,18 @@ class _PersonalizationNewReviewScreenState
         if (!_sent.contains(item.id) && ids.add(item.id)) item,
     ];
     if (!ids.contains(_currentId)) {
+      _dismiss();
       _currentId = _neighbour(before, ids, afterSent: afterSent);
     }
-    final gone = <_Draft>[
+    _forget(<_Draft>[
       for (final id in _drafts.keys.toList())
         if (!ids.contains(id)) _drafts.remove(id)!,
-    ];
+    ]);
+  }
+
+  /// Освобождает черновики после кадра: до его конца их поля ещё на экране.
+  static void _forget(List<_Draft> gone) {
     if (gone.isEmpty) return;
-    // Их поля ещё на экране до конца кадра.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       for (final draft in gone) {
         draft.dispose();
@@ -508,12 +548,13 @@ class _PersonalizationNewReviewScreenState
   void _goTo(String id) {
     if (_sending) return;
     _unfocus();
+    _dismiss();
     setState(() => _currentId = id);
   }
 
   /// Раскрывает меню рекомендации; с открытой клавиатурой — когда она уедет: поле под
   /// меню иначе сдвинулось бы вместе с экраном.
-  void _select(_Draft draft, VoidCallback open) {
+  void _select(VoidCallback open) {
     if (_sending) return;
     _unfocus();
     if (View.of(context).viewInsets.bottom == 0) {
@@ -521,26 +562,22 @@ class _PersonalizationNewReviewScreenState
       return;
     }
     _openMenu = open;
-    _menuOf = draft;
     _menuTimer?.cancel();
     _menuTimer = Timer(_keyboardWait, _openMenuNow);
   }
 
   void _openMenuNow() {
     final open = _openMenu;
-    final draft = _menuOf;
-    _openMenu = null;
-    _menuOf = null;
-    _menuTimer?.cancel();
-    if (open == null || !mounted || _sending || draft != _currentDraft) return;
-    open();
+    _forgetMenu();
+    if (open != null && mounted) open();
   }
 
   Future<void> _addPhotos(_Draft draft) async {
     final onAddPhotos = widget.onAddPhotos;
     final remaining = widget.maxPhotos - draft.photos.value.length;
     if (onAddPhotos == null || _adding || _sending || remaining <= 0) return;
-    _adding = true;
+    final generation = _generation;
+    setState(() => _adding = true);
     _unfocus();
     List<ImageProvider> added;
     try {
@@ -549,10 +586,11 @@ class _PersonalizationNewReviewScreenState
       debugPrint('$_name: photos not added — ${error.runtimeType}');
       added = const <ImageProvider>[];
     }
-    _adding = false;
-    // Товар мог уйти из формы, пока выбирали.
-    if (!mounted || added.isEmpty || !_drafts.containsValue(draft)) return;
+    if (!mounted || generation != _generation) return;
     setState(() {
+      _adding = false;
+      // Товар мог уйти из формы, пока выбирали.
+      if (added.isEmpty || !_drafts.containsValue(draft)) return;
       draft.photos.value = List<ImageProvider>.unmodifiable(
         <ImageProvider>[...draft.photos.value, ...added].take(widget.maxPhotos),
       );
@@ -571,24 +609,28 @@ class _PersonalizationNewReviewScreenState
   }
 
   void _openPhoto(_Draft draft, int index) {
+    if (_sending) return;
     _unfocus();
     unawaited(
-      PersonalizationReviewPhotoViewer.show(
-        context,
-        photos: draft.photos,
-        initialIndex: index,
-        onRemove: (index) => _removePhoto(draft, index),
-        photoLabel: widget.photoLabel,
-        backLabel: widget.backLabel,
-        removeLabel: widget.removeOpenPhotoLabel,
-        iconBuilder: widget.iconBuilder,
+      _viewer.push(
+        Navigator.of(context, rootNavigator: true),
+        reviewPhotoViewerRoute(
+          photos: draft.photos,
+          initialIndex: index,
+          onRemove: (index) => _removePhoto(draft, index),
+          photoLabel: widget.photoLabel,
+          backLabel: widget.backLabel,
+          removeLabel: widget.removeOpenPhotoLabel,
+          iconBuilder: widget.iconBuilder,
+          closesWhenCovered: true,
+        ),
       ),
     );
   }
 
   Future<void> _send(PersonalizationReviewItem item, _Draft draft) async {
     final submit = widget.submit;
-    if (submit == null || _sending || draft.rating == 0) return;
+    if (submit == null || _sending || _adding || draft.rating == 0) return;
     final form = PersonalizationReviewForm(
       rating: draft.rating,
       recommended: draft.recommended,
@@ -599,7 +641,7 @@ class _PersonalizationNewReviewScreenState
           ? const <ImageProvider>[]
           : draft.photos.value,
     );
-    final run = ++_run;
+    final generation = _generation;
     setState(() {
       _sending = true;
       _locked = <TextEditingController, String>{
@@ -608,6 +650,7 @@ class _PersonalizationNewReviewScreenState
       };
     });
     _unfocus();
+    _dismiss();
     PersonalizationReviewSubmitResult result;
     Object? failure;
     try {
@@ -616,20 +659,16 @@ class _PersonalizationNewReviewScreenState
       result = const PersonalizationReviewSubmitError();
       failure = error;
     }
-    // Ушли с экрана — ответ уже никому не нужен.
-    if (!mounted) return;
-    final late = run != _run;
-    if (!late) {
-      _sending = false;
-      _locked = null;
-    }
+    // Ушли с экрана или форма уже другая — ответ никому не нужен.
+    if (!mounted || generation != _generation) return;
+    _sending = false;
+    _locked = null;
     switch (result) {
       case PersonalizationReviewSubmitOk():
         setState(() {
           _sent.add(item.id);
-          if (!_sending) _applyItems(afterSent: _currentId == item.id);
+          _applyItems(afterSent: true);
         });
-        if (late) return;
         final finished = _items.isEmpty;
         _toast(widget.sentText);
         // Те, что у экрана сейчас; брошенное хостом экран не роняет.
@@ -638,7 +677,6 @@ class _PersonalizationNewReviewScreenState
           _call('onFinished', () => widget.onFinished?.call());
         }
       case PersonalizationReviewSubmitError(:final message):
-        if (late) return;
         // Новый список, пришедший посреди отправки, — тоже.
         setState(_applyItems);
         // Только тип: в сообщении и исключении хоста могут быть данные покупателя.
@@ -719,8 +757,8 @@ class _PersonalizationNewReviewScreenState
     }
 
     final item = _items[at];
-    // Другой товар — другие поля и прокрутка с начала.
-    final key = ValueKey<String>(item.id);
+    // Другой товар или другая форма — другие поля и прокрутка с начала.
+    final key = ValueKey<(int, String)>((_generation, item.id));
     final content = Column(
       key: key,
       mainAxisSize: MainAxisSize.min,
@@ -818,7 +856,7 @@ class _PersonalizationNewReviewScreenState
           label: widget.sendText,
           size: PersonalizationButtonSize.md,
           busy: _sending,
-          onPressed: widget.submit == null || draft.rating == 0
+          onPressed: widget.submit == null || _adding || draft.rating == 0
               ? null
               : () => _send(item, draft),
           iconBuilder: widget.iconBuilder,
@@ -862,6 +900,8 @@ class _PersonalizationNewReviewScreenState
     final options = <String>[widget.recommendText, widget.notRecommendText];
     final selected = recommended == null ? null : (recommended ? 0 : 1);
     return PersonalizationDropdown(
+      // Началась отправка — раскрытое меню уходит вместе с прежним якорем.
+      key: ValueKey<bool>(_sending),
       items: <PersonalizationDropdownItem>[
         for (final option in options)
           PersonalizationDropdownItem(label: option),
@@ -877,7 +917,7 @@ class _PersonalizationNewReviewScreenState
         text: selected == null ? '' : options[selected],
         placeholder: widget.recommendPlaceholder,
         enabled: !_sending,
-        onTap: () => _select(draft, open),
+        onTap: () => _select(open),
         iconBuilder: widget.iconBuilder,
       ),
     );

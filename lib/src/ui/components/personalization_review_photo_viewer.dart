@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import '../personalization_icons.dart';
 import '../personalization_spacing.dart';
 import '../personalization_theme.dart';
+import 'owned_route.dart';
 import 'personalization_button.dart';
 import 'personalization_dots.dart';
 import 'personalization_icon_button.dart';
@@ -87,24 +88,15 @@ class PersonalizationReviewPhotoViewer extends StatefulWidget {
     )?
     iconBuilder,
   }) => Navigator.of(context, rootNavigator: true).push<void>(
-    PageRouteBuilder<void>(
-      fullscreenDialog: true,
-      pageBuilder: (context, animation, secondaryAnimation) =>
-          ValueListenableBuilder<List<ImageProvider>>(
-            valueListenable: photos,
-            builder: (context, photos, _) => PersonalizationReviewPhotoViewer(
-              photos: photos,
-              initialIndex: initialIndex,
-              onIndexChanged: onIndexChanged,
-              onRemove: onRemove,
-              photoLabel: photoLabel,
-              backLabel: backLabel,
-              removeLabel: removeLabel,
-              iconBuilder: iconBuilder,
-            ),
-          ),
-      transitionsBuilder: (context, animation, secondaryAnimation, child) =>
-          FadeTransition(opacity: animation, child: child),
+    reviewPhotoViewerRoute(
+      photos: photos,
+      initialIndex: initialIndex,
+      onIndexChanged: onIndexChanged,
+      onRemove: onRemove,
+      photoLabel: photoLabel,
+      backLabel: backLabel,
+      removeLabel: removeLabel,
+      iconBuilder: iconBuilder,
     ),
   );
 
@@ -293,3 +285,43 @@ class _PersonalizationReviewPhotoViewerState
     );
   }
 }
+
+/// Маршрут [PersonalizationReviewPhotoViewer.show]: экраны кита открывают его сами, чтобы
+/// закрыть вместе с собой (`OwnedRoute`). Из пакета не экспортируется.
+Route<void> reviewPhotoViewerRoute({
+  required ValueListenable<List<ImageProvider>> photos,
+  int initialIndex = 0,
+  ValueChanged<int>? onIndexChanged,
+  ValueChanged<int>? onRemove,
+  required String Function(int number, int count) photoLabel,
+  required String backLabel,
+  String removeLabel = 'Remove photo',
+  required Widget Function(
+    BuildContext context,
+    String asset,
+    double size,
+    Color color,
+  )?
+  iconBuilder,
+  bool closesWhenCovered = false,
+}) => PageRouteBuilder<void>(
+  fullscreenDialog: true,
+  pageBuilder: (context, animation, secondaryAnimation) {
+    final viewer = ValueListenableBuilder<List<ImageProvider>>(
+      valueListenable: photos,
+      builder: (context, photos, _) => PersonalizationReviewPhotoViewer(
+        photos: photos,
+        initialIndex: initialIndex,
+        onIndexChanged: onIndexChanged,
+        onRemove: onRemove,
+        photoLabel: photoLabel,
+        backLabel: backLabel,
+        removeLabel: removeLabel,
+        iconBuilder: iconBuilder,
+      ),
+    );
+    return closesWhenCovered ? ClosesWhenCovered(child: viewer) : viewer;
+  },
+  transitionsBuilder: (context, animation, secondaryAnimation, child) =>
+      FadeTransition(opacity: animation, child: child),
+);

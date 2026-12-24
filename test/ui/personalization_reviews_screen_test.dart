@@ -333,6 +333,97 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(PersonalizationReviewPhotoViewer), findsNothing);
     });
+
+    testWidgets('the viewer goes with the screen, with a page over it, with '
+        'another instance', (tester) async {
+      final photo = await kitPicture(tester);
+      final key = GlobalKey<NavigatorState>();
+      Widget app(Widget home) => MaterialApp(navigatorKey: key, home: home);
+      Widget screen(PersonalizationSdk sdk) => Scaffold(
+        body: PersonalizationReviewsScreen(
+          screenName: null,
+          sdk: sdk,
+          loader: (_) async => _page([
+            _review('1', photos: [photo]),
+          ]),
+          iconBuilder: kitIcon,
+        ),
+      );
+      final viewer = find.byType(PersonalizationReviewPhotoViewer);
+      Future<void> open() async {
+        await tester.pumpAndSettle();
+        await tester.tap(find.bySemanticsLabel('Photo 1 of 1'));
+        await tester.pumpAndSettle();
+        expect(viewer, findsOneWidget);
+      }
+
+      await tester.pumpWidget(app(screen(newSdk())));
+      await open();
+      await openAndClose(tester, key.currentState!, pagesOver.values.first());
+      expect(viewer, findsNothing);
+
+      await open();
+      await tester.pumpWidget(app(screen(newSdk())));
+      await tester.pumpAndSettle();
+      expect(viewer, findsNothing);
+
+      await open();
+      await tester.pumpWidget(app(const SizedBox()));
+      await tester.pumpAndSettle();
+      expect(viewer, findsNothing);
+      expect(key.currentState!.canPop(), isFalse);
+
+      final page = MaterialPageRoute<void>(builder: (_) => screen(newSdk()));
+      key.currentState!.push(page);
+      await open();
+      key.currentState!.removeRoute(page);
+      await tester.pumpAndSettle();
+      expect(viewer, findsNothing);
+      expect(key.currentState!.canPop(), isFalse);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('in a tab with its own navigator: a page there and another '
+        'tab close the viewer', (tester) async {
+      final photo = await kitPicture(tester);
+      final inner = GlobalKey<NavigatorState>();
+      final tab = ValueNotifier<int>(0);
+      addTearDown(tab.dispose);
+      await tester.pumpWidget(
+        tabApp(
+          inner,
+          tab,
+          PersonalizationReviewsScreen(
+            screenName: null,
+            loader: (_) async => _page([
+              _review('1', photos: [photo]),
+            ]),
+            iconBuilder: kitIcon,
+          ),
+        ),
+      );
+      final viewer = find.byType(
+        PersonalizationReviewPhotoViewer,
+        skipOffstage: false,
+      );
+      for (final leave in <Future<void> Function()>[
+        () =>
+            openAndClose(tester, inner.currentState!, pagesOver.values.first()),
+        () async {
+          tab.value = 1;
+          await tester.pumpAndSettle();
+          tab.value = 0;
+        },
+      ]) {
+        await tester.pumpAndSettle();
+        await tester.tap(find.bySemanticsLabel('Photo 1 of 1'));
+        await tester.pumpAndSettle();
+        expect(viewer, findsOneWidget);
+        await leave();
+        await tester.pumpAndSettle();
+        expect(viewer, findsNothing);
+      }
+    });
   });
 
   group('no reviews', () {

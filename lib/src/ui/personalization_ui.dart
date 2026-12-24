@@ -72,7 +72,8 @@ export 'components/personalization_category_card.dart';
 export 'components/personalization_product_gallery.dart';
 export 'components/personalization_reviewed_product.dart';
 export 'components/personalization_review_photos.dart';
-export 'components/personalization_review_photo_viewer.dart';
+export 'components/personalization_review_photo_viewer.dart'
+    hide reviewPhotoViewerRoute;
 export 'components/personalization_user_review.dart';
 export 'components/personalization_product_review.dart';
 export 'components/personalization_rating_summary.dart';

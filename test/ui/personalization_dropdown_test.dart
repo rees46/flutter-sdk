@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rees46_sdk/src/ui/personalization_ui.dart';
 
 import 'kit_host.dart';
+import 'showings_support.dart';
 
 List<PersonalizationDropdownItem> _items(int count) => [
   for (int index = 1; index <= count; index++)
@@ -352,5 +353,108 @@ void main() {
       ),
     );
     semantics.dispose();
+  });
+
+  group('the menu does not outlive its anchor', () {
+    Future<void> open(WidgetTester tester) async {
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      expect(_menu, findsOneWidget);
+    }
+
+    testWidgets('the anchor goes from the screen, or its page from under the '
+        'menu', (tester) async {
+      final key = GlobalKey<NavigatorState>();
+      final anchor = ValueNotifier<bool>(true);
+      addTearDown(anchor.dispose);
+      final selected = <int>[];
+      final page = MaterialPageRoute<void>(
+        builder: (_) => ValueListenableBuilder<bool>(
+          valueListenable: anchor,
+          builder: (_, there, _) => there
+              ? _Host(items: _items(2), onSelected: selected.add)
+              : const SizedBox(),
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(navigatorKey: key, home: const SizedBox()),
+      );
+      key.currentState!.push(page);
+      await tester.pumpAndSettle();
+      await open(tester);
+      anchor.value = false;
+      await tester.pumpAndSettle();
+      expect(_menu, findsNothing);
+
+      anchor.value = true;
+      await tester.pumpAndSettle();
+      await open(tester);
+      key.currentState!.removeRoute(page);
+      await tester.pumpAndSettle();
+      expect(_menu, findsNothing);
+      expect(key.currentState!.canPop(), isFalse);
+      expect(selected, isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a page over the screen closes it for good, a dialog or a '
+        'sheet does not', (tester) async {
+      final key = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: key,
+          home: _Host(items: _items(2)),
+        ),
+      );
+      for (final page in pagesOver.values) {
+        await open(tester);
+        await openAndClose(tester, key.currentState!, page());
+        expect(_menu, findsNothing);
+      }
+      for (final over in notPagesOver.values) {
+        await open(tester);
+        await showAndClose(tester, key.currentState!, over);
+        expect(_menu, findsOneWidget);
+        key.currentState!.pop();
+        await tester.pumpAndSettle();
+      }
+    });
+
+    testWidgets('another tab closes it, in the navigator of the app and in '
+        "the tab's own", (tester) async {
+      for (final own in [false, true]) {
+        final tab = ValueNotifier<int>(0);
+        addTearDown(tab.dispose);
+        final host = _Host(items: _items(2));
+        await tester.pumpWidget(
+          MaterialApp(
+            key: UniqueKey(),
+            home: ValueListenableBuilder<int>(
+              valueListenable: tab,
+              builder: (_, index, _) => IndexedStack(
+                index: index,
+                children: [
+                  if (own)
+                    Navigator(
+                      onGenerateRoute: (_) =>
+                          MaterialPageRoute<void>(builder: (_) => host),
+                    )
+                  else
+                    host,
+                  const SizedBox(),
+                ],
+              ),
+            ),
+          ),
+        );
+        await open(tester);
+        tab.value = 1;
+        await tester.pumpAndSettle();
+        tab.value = 0;
+        await tester.pumpAndSettle();
+        expect(_menu, findsNothing);
+        await open(tester);
+      }
+    });
   });
 }

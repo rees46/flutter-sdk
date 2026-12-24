@@ -29,7 +29,8 @@ class _FakeSubmit {
   void error([String? message]) =>
       _answers.last.complete(PersonalizationReviewSubmitResult.error(message));
 
-  void fail(Object error) => _answers.last.completeError(error);
+  void fail(Object error, [int? call]) =>
+      _answers[call ?? _answers.length - 1].completeError(error);
 }
 
 List<PersonalizationReviewItem> _items(List<String> ids) => [
@@ -477,55 +478,88 @@ void main() {
       }
     });
 
-    testWidgets('another instance while sending: the form works again, a late '
-        'ok only takes its own product off, a late error does nothing', (
-      tester,
-    ) async {
+    testWidgets('another instance: the form starts anew, with neither the '
+        'drafts nor the products sent; a late answer of the one before '
+        'changes and shows nothing', (tester) async {
       final items = _items(['a', 'b', 'c']);
       for (final ok in [true, false]) {
+        submitted.clear();
         await tester.pumpWidget(const SizedBox());
-        await pump(tester, screen(items, sdk: newSdk()));
+        await pump(tester, screen(items, startItemId: 'b', sdk: newSdk()));
         await _rate(tester, 5);
         await send(tester);
-        await tester.pumpWidget(authHost(screen(items, sdk: newSdk())));
+        submit.ok();
         await tester.pump();
+        await toastGone(tester);
+        expect(submitted, ['b']);
+        expect(_current(tester), 'c');
+        await tester.tap(_button('Previous'));
+        await tester.pumpAndSettle();
+        await _rate(tester, 4);
+        await choose(tester, _placeholder, _yes);
+        await tester.enterText(inputOf('Comment'), 'Old');
+        await tester.pump();
+        await send(tester);
+        final late = submit.sent.length - 1;
+
+        await tester.pumpWidget(
+          authHost(screen(items, startItemId: 'a', sdk: newSdk())),
+        );
+        await tester.pump();
+        expect(_current(tester), 'a');
+        expect(_rating(tester), 0);
+        expect(find.text(_placeholder), findsOneWidget);
+        expect(_text(tester, 'Comment'), '');
         expect(busy(tester, 'Send review'), isFalse);
+        // What was sent to the shop before is a product of this one.
         await tester.tap(_button('Next'));
-        await tester.pump();
+        await tester.pumpAndSettle();
+        expect(_current(tester), 'b');
+        await tester.tap(_button('Previous'));
+        await tester.pumpAndSettle();
         await _rate(tester, 2);
-        ok ? submit.ok() : submit.error('Late');
-        // Nothing moves on the screen: the answer, then its frame.
+        await tester.enterText(inputOf('Comment'), 'New');
+        await tester.pump();
+        await send(tester);
+        ok ? submit.ok(late) : submit.fail(StateError('late'), late);
         await tester.pump();
         await tester.pump();
         expect(find.byType(PersonalizationToast), findsNothing);
-        expect(submitted, isEmpty);
+        expect(submitted, ['b']);
+        expect(_current(tester), 'a');
+        expect(busy(tester, 'Send review'), isTrue);
+        submit.ok();
+        await tester.pump();
+        expect(submitted, ['b', 'a']);
+        expect(submit.sent.last.$2.comment, 'New');
         expect(_current(tester), 'b');
-        expect(_rating(tester), 2);
-        expect(_button('Previous'), ok ? findsNothing : findsOneWidget);
+        await toastGone(tester);
+        expect(tester.takeException(), isNull);
       }
     });
 
-    testWidgets('a late ok of the previous instance while another review is '
-        'on its way does not take the lock off', (tester) async {
-      final items = _items(['a', 'b', 'c']);
-      await pump(tester, screen(items, sdk: newSdk()));
+    testWidgets('another instance while the last product is sent: the late ok '
+        'does not finish the form', (tester) async {
+      await pump(tester, screen(_items(['a']), sdk: newSdk()));
       await _rate(tester, 5);
       await send(tester);
-      await tester.pumpWidget(authHost(screen(items, sdk: newSdk())));
+      await tester.pumpWidget(
+        authHost(screen(_items(['a', 'b']), sdk: newSdk())),
+      );
+      await tester.pump();
+      submit.ok();
+      await tester.pump();
+      await tester.pump();
+      expect(finished, 0);
+      expect(submitted, isEmpty);
+      expect(find.byType(PersonalizationToast), findsNothing);
+      expect(find.text('You have reviewed everything.'), findsNothing);
+      expect(_current(tester), 'a');
+      expect(_rating(tester), 0);
+      expect(busy(tester, 'Send review'), isFalse);
       await tester.tap(_button('Next'));
-      await tester.pump();
-      await _rate(tester, 2);
-      await send(tester);
-      submit.ok(0);
-      await tester.pump();
-      expect(busy(tester, 'Send review'), isTrue);
+      await tester.pumpAndSettle();
       expect(_current(tester), 'b');
-      submit.ok(1);
-      await tester.pump();
-      expect(submitted, ['b']);
-      expect(_current(tester), 'c');
-      expect(_button('Previous'), findsNothing);
-      await toastGone(tester);
     });
 
     testWidgets('an ok under another page: the product goes, onSubmitted, no '
@@ -774,6 +808,84 @@ void main() {
       );
     });
 
+    testWidgets('while the host picks them the review cannot be sent, of any '
+        'product; an empty answer and a failure let it go', (tester) async {
+      final photo = await kitPicture(tester);
+      final answers = <Completer<List<ImageProvider>>>[];
+      await pump(
+        tester,
+        screen(
+          _items(['a', 'b']),
+          onAddPhotos: (_) {
+            answers.add(Completer<List<ImageProvider>>());
+            return answers.last.future;
+          },
+        ),
+      );
+      await _rate(tester, 5);
+      for (final answer in <void Function()>[
+        () => answers.last.complete(const []),
+        () => answers.last.completeError(StateError('no access')),
+        () => answers.last.complete([photo]),
+      ]) {
+        expect(_sendOn(tester), isTrue);
+        final press = buttonOf(tester, 'Send review').onPressed!;
+        await tester.tap(_add);
+        // Pressed in the same frame.
+        press();
+        await tester.pump();
+        expect(_sendOn(tester), isFalse);
+        expect(busy(tester, 'Send review'), isFalse);
+        await tester.tap(_button('Next'));
+        await tester.pumpAndSettle();
+        await _rate(tester, 3);
+        expect(_sendOn(tester), isFalse);
+        await tester.tap(_button('Previous'));
+        await tester.pumpAndSettle();
+        answer();
+        await tester.pumpAndSettle();
+        expect(submit.sent, isEmpty);
+      }
+      await send(tester);
+      expect(submit.sent.single.$2.photos, [photo]);
+      submit.error();
+      await toastGone(tester);
+    });
+
+    testWidgets('another instance while the host picks: the form can be sent, '
+        'the photos of the one before are dropped and do not end a pick of '
+        'this one', (tester) async {
+      final photo = await kitPicture(tester);
+      final answers = <Completer<List<ImageProvider>>>[];
+      Widget form() => screen(
+        _items(['a']),
+        sdk: newSdk(),
+        onAddPhotos: (_) {
+          answers.add(Completer<List<ImageProvider>>());
+          return answers.last.future;
+        },
+      );
+      await pump(tester, form());
+      await tester.tap(_add);
+      await tester.pumpWidget(authHost(form()));
+      await tester.pump();
+      await _rate(tester, 5);
+      expect(_sendOn(tester), isTrue);
+      await tester.tap(_add);
+      await tester.pump();
+      answers.first.complete([photo]);
+      await tester.pumpAndSettle();
+      expect(answers, hasLength(2));
+      expect(_sendOn(tester), isFalse);
+      List<ImageProvider> shown() =>
+          tester.widget<PersonalizationReviewPhotos>(_photos).photos;
+      expect(shown(), isEmpty);
+      answers.last.complete([photo]);
+      await tester.pumpAndSettle();
+      expect(_sendOn(tester), isTrue);
+      expect(shown(), [photo]);
+    });
+
     testWidgets('photos that come after a step to another product stay with '
         'their own; for one gone they are dropped', (tester) async {
       final photo = await kitPicture(tester);
@@ -893,6 +1005,203 @@ void main() {
         await tester.tap(find.text(_yes));
         await tester.pumpAndSettle();
         expect(find.text(_yes), findsOneWidget);
+      }
+    });
+  });
+
+  group('the menu and the viewer do not outlive their product', () {
+    final menu = find.byType(PersonalizationDropdownMenu);
+    final viewer = find.byType(PersonalizationReviewPhotoViewer);
+
+    late PersonalizationSdk sdk;
+    setUp(() => sdk = newSdk());
+
+    /// What takes the product or the screen away from under what is open.
+    Map<String, Future<void> Function(WidgetTester, GlobalKey<NavigatorState>)>
+    ways(Widget Function(List<String> ids, PersonalizationSdk sdk) form) {
+      Future<void> host(
+        WidgetTester tester,
+        GlobalKey<NavigatorState> key,
+        Widget body,
+      ) => tester.pumpWidget(authHost(body, navigator: key));
+      return {
+        'the product goes': (tester, key) =>
+            host(tester, key, form(['b'], sdk)),
+        'another instance': (tester, key) =>
+            host(tester, key, form(['a', 'b'], newSdk())),
+        'the screen goes': (tester, key) => host(tester, key, const SizedBox()),
+        'a page over the screen': (tester, key) =>
+            openAndClose(tester, key.currentState!, pagesOver.values.first()),
+        // Not awaited: it ends with the host's answer.
+        'the review is sent': (tester, key) async {
+          tester
+              .widgetList<PersonalizationButton>(
+                find.byType(PersonalizationButton, skipOffstage: false),
+              )
+              .firstWhere((button) => button.label == 'Send review')
+              .onPressed!();
+        },
+      };
+    }
+
+    testWidgets('the open ones close and do not come back', (tester) async {
+      final photo = await kitPicture(tester);
+      Widget form(List<String> ids, PersonalizationSdk sdk) =>
+          screen(_items(ids), sdk: sdk, onAddPhotos: (_) async => [photo]);
+      for (final MapEntry(key: name, value: way) in ways(form).entries) {
+        for (final open in [menu, viewer]) {
+          final key = GlobalKey<NavigatorState>();
+          await pump(tester, form(['a', 'b'], sdk), navigator: key);
+          await _rate(tester, 5);
+          await tester.tap(_add);
+          await tester.pumpAndSettle();
+          await tester.tap(
+            open == menu
+                ? find.text(_placeholder)
+                : find.bySemanticsLabel('Photo 1 of 1'),
+          );
+          await tester.pumpAndSettle();
+          expect(open, findsOneWidget, reason: name);
+          await way(tester, key);
+          await tester.pump();
+          await tester.pump(const Duration(seconds: 1));
+          expect(open, findsNothing, reason: name);
+          expect(key.currentState!.canPop(), isFalse, reason: name);
+          expect(tester.takeException(), isNull, reason: name);
+          if (name == 'the review is sent') {
+            // The answer does not bring it back either.
+            submit.error();
+            await toastGone(tester);
+            expect(open, findsNothing);
+          }
+          await tester.pumpWidget(const SizedBox());
+        }
+      }
+    });
+
+    testWidgets('in a tab with its own navigator: a page there and another '
+        'tab close them', (tester) async {
+      final photo = await kitPicture(tester);
+      final inner = GlobalKey<NavigatorState>();
+      final tab = ValueNotifier<int>(0);
+      addTearDown(tab.dispose);
+      await pump(tester, const SizedBox());
+      await tester.pumpWidget(
+        tabApp(
+          inner,
+          tab,
+          screen(_items(['a']), onAddPhotos: (_) async => [photo]),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(_add);
+      await tester.pumpAndSettle();
+      for (final open in [menu, viewer]) {
+        for (final leave in <Future<void> Function()>[
+          () => openAndClose(
+            tester,
+            inner.currentState!,
+            pagesOver.values.first(),
+          ),
+          () async {
+            tab.value = 1;
+            await tester.pumpAndSettle();
+            tab.value = 0;
+          },
+        ]) {
+          await tester.tap(
+            open == menu
+                ? find.text(_placeholder)
+                : find.bySemanticsLabel('Photo 1 of 1'),
+          );
+          await tester.pumpAndSettle();
+          expect(open, findsOneWidget);
+          await leave();
+          await tester.pumpAndSettle();
+          expect(open, findsNothing);
+        }
+      }
+    });
+
+    testWidgets('a photo and Next pressed in one frame: no viewer over the '
+        'next product', (tester) async {
+      final photo = await kitPicture(tester);
+      await pump(
+        tester,
+        screen(_items(['a', 'b']), onAddPhotos: (_) async => [photo]),
+      );
+      await tester.tap(_add);
+      await tester.pumpAndSettle();
+      final next = buttonOf(tester, 'Next').onPressed!;
+      await tester.tap(find.bySemanticsLabel('Photo 1 of 1'));
+      next();
+      await tester.pumpAndSettle();
+      expect(viewer, findsNothing);
+      expect(_current(tester), 'b');
+    });
+
+    testWidgets('a menu that waits for the keyboard does not open', (
+      tester,
+    ) async {
+      Widget form(List<String> ids, PersonalizationSdk sdk) =>
+          screen(_items(ids), sdk: sdk);
+      final all = {
+        ...ways(form),
+        'a step to another product and back':
+            (WidgetTester tester, GlobalKey<NavigatorState> _) async {
+              buttonOf(tester, 'Next').onPressed!();
+              await tester.pump();
+              buttonOf(tester, 'Previous').onPressed!();
+              await tester.pump();
+            },
+        'a sending that fails at once':
+            (WidgetTester tester, GlobalKey<NavigatorState> _) async {
+              buttonOf(tester, 'Send review').onPressed!();
+              await tester.pump();
+              submit.error();
+              await tester.pump();
+            },
+      };
+      for (final MapEntry(key: name, value: way) in all.entries) {
+        for (final goes in [true, false]) {
+          final key = GlobalKey<NavigatorState>();
+          tester.view.viewInsets = FakeViewPadding.zero;
+          await pump(tester, form(['a', 'b'], sdk), navigator: key);
+          await _rate(tester, 5);
+          await tester.tap(inputOf('Advantages'));
+          tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+          await tester.pumpAndSettle();
+          await tester.ensureVisible(find.text(_placeholder));
+          await tester.tap(find.text(_placeholder));
+          await tester.pump();
+          expect(menu, findsNothing, reason: name);
+          if (name.startsWith('a page')) {
+            // It settles within the half a second the menu waits.
+            key.currentState!.push(
+              PageRouteBuilder<void>(
+                transitionDuration: Duration.zero,
+                pageBuilder: (_, _, _) => const SizedBox(),
+              ),
+            );
+            await tester.pump();
+            await tester.pump();
+            key.currentState!.pop();
+            await tester.pump();
+          } else {
+            await way(tester, key);
+            await tester.pump();
+          }
+          if (goes) tester.view.viewInsets = FakeViewPadding.zero;
+          for (var i = 0; i < 8; i++) {
+            await tester.pump(const Duration(milliseconds: 100));
+          }
+          expect(menu, findsNothing, reason: '$name, $goes');
+          if (name == 'the review is sent') submit.error();
+          await toastGone(tester);
+          expect(menu, findsNothing, reason: '$name, $goes');
+          expect(tester.takeException(), isNull, reason: name);
+          await tester.pumpWidget(const SizedBox());
+        }
       }
     });
   });

@@ -54,6 +54,29 @@ Future<void> showAndClose(
   await tester.pumpAndSettle();
 }
 
+/// [screen] in a tab with a navigator of its own ([inner]), the first of two; what is
+/// over it in the navigator of the app is not its neighbour.
+Widget tabApp(
+  GlobalKey<NavigatorState> inner,
+  ValueNotifier<int> tab,
+  Widget screen,
+) => MaterialApp(
+  home: ValueListenableBuilder<int>(
+    valueListenable: tab,
+    builder: (_, index, _) => IndexedStack(
+      index: index,
+      children: [
+        Navigator(
+          key: inner,
+          onGenerateRoute: (_) =>
+              MaterialPageRoute<void>(builder: (_) => Scaffold(body: screen)),
+        ),
+        const SizedBox(),
+      ],
+    ),
+  ),
+);
+
 /// An app on iOS (its pages go back with a swipe from the left edge) with [home].
 Widget iosApp(GlobalKey<NavigatorState> key, Widget home) => MaterialApp(
   theme: ThemeData(platform: TargetPlatform.iOS),
