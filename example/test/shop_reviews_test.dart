@@ -80,6 +80,7 @@ void main() {
   Future<void> openAccount(
     WidgetTester tester, {
     String? stored = _anna,
+    Completer<void>? held,
   }) async {
     SharedPreferences.setMockInitialValues(<String, Object>{
       shopCustomerKey: ?stored,
@@ -90,7 +91,7 @@ void main() {
     ShopStores.inboxBackend = () => ShopInboxStub(delay: Duration.zero);
     ShopStores.reviewsBackend = (shopId, phone) {
       expect(shopId, _shop);
-      return backends[phone] = _Backend(ShopSentReviews.memory());
+      return backends[phone] = _Backend(ShopSentReviews.memory())..held = held;
     };
     tester.view.physicalSize = const Size(400, 1000);
     tester.view.devicePixelRatio = 1;
@@ -242,6 +243,17 @@ void main() {
     expect(backend().asked, 2);
     await back(tester);
     expect(backend().asked, 3);
+    expect(badge(tester), 3);
+  });
+
+  testWidgets('a badge that comes after the messages is shown too', (
+    tester,
+  ) async {
+    final held = Completer<void>();
+    await openAccount(tester, held: held);
+    expect(badge(tester), 0);
+    held.complete();
+    await tester.pumpAndSettle();
     expect(badge(tester), 3);
   });
 
