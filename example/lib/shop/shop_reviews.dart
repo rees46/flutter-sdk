@@ -69,9 +69,10 @@ class _ReviewsState extends State<_Reviews> {
     super.dispose();
   }
 
-  /// A review is sent with the form left already: no showing is to come to list it.
+  /// A review is sent, or is not, with the form left already: no showing is to come to
+  /// list it.
   void _sent() {
-    if (!mounted || !widget.reviews.unlisted) return;
+    if (!mounted || !widget.reviews.outdated) return;
     if (ModalRoute.of(context)?.isCurrent ?? true) setState(() => _list++);
   }
 
@@ -149,7 +150,9 @@ class _NewReview extends StatefulWidget {
 }
 
 class _NewReviewState extends State<_NewReview> {
-  bool _sending = false;
+  /// The products while a review of this form is on its way: its own is still on the
+  /// screen, the others have it as not waiting. `null` — none is.
+  List<PersonalizationReviewItem>? _sending;
   bool _closed = false;
 
   @override
@@ -169,11 +172,11 @@ class _NewReviewState extends State<_NewReview> {
     PersonalizationReviewItem item,
     PersonalizationReviewForm form,
   ) async {
-    _sending = true;
+    _sending = widget.reviews.waiting;
     try {
       return await widget.reviews.submit(item, form);
     } finally {
-      _sending = false;
+      _sending = null;
       _closeWithNone();
     }
   }
@@ -181,7 +184,8 @@ class _NewReviewState extends State<_NewReview> {
   /// Nothing is left to review: the page closes, after the frame — the kit's screen
   /// says how the send ended first.
   void _closeWithNone() {
-    if (_sending || !mounted || widget.reviews.waiting.isNotEmpty) return;
+    if (_sending != null || !mounted) return;
+    if (widget.reviews.waiting.isNotEmpty) return;
     WidgetsBinding.instance
       ..addPostFrameCallback((_) => _close())
       ..scheduleFrame();
@@ -202,7 +206,7 @@ class _NewReviewState extends State<_NewReview> {
     listenable: widget.reviews,
     builder: (context, _) => PersonalizationNewReviewScreen(
       shopId: widget.shopId,
-      items: widget.reviews.waiting,
+      items: _sending ?? widget.reviews.waiting,
       submit: _submit,
       onBack: () => Navigator.of(context).maybePop(),
       iconBuilder: shopIcon,

@@ -45,7 +45,12 @@ class _Backend implements ShopReviewsBackend {
   Future<List<ShopReviewProduct>> purchases() => _stub.purchases();
 
   @override
-  Future<List<ShopReview>> reviews() => _answer(_stub.reviews);
+  Future<List<ShopReview>> reviews() =>
+      _answer(() async => [...await _stub.reviews(), ...more]);
+
+  /// The server's reviews of products only [find] may know.
+  List<ShopReview> more = const [];
+  Future<ShopReviewCard?> Function(String product)? find;
 
   @override
   Future<ShopReview?> send(
@@ -55,7 +60,8 @@ class _Backend implements ShopReviewsBackend {
   }) => _answer(() => _stub.send(product, rating: rating, text: text));
 
   @override
-  Future<ShopReviewCard?> card(String product) => _stub.card(product);
+  Future<ShopReviewCard?> card(String product) =>
+      find?.call(product) ?? _stub.card(product);
 }
 
 void main() {
@@ -311,7 +317,8 @@ void main() {
       expect(waiting(tester), 3);
       if (toAccount) {
         await back(tester);
-        expect(badge(tester), 3);
+        // The one on its way does not wait.
+        expect(badge(tester), 2);
       }
       held.complete();
       await tester.pumpAndSettle();
@@ -324,6 +331,115 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('a review sent while the list waits for the names of products '
+      'is there at once', (tester) async {
+    await openAccount(tester);
+    final names = Completer<ShopReviewCard?>();
+    backend()
+      ..find = ((_) => names.future)
+      ..more = const [ShopReview(id: 'x', product: 'x', order: 'x', rating: 3)]
+      ..kept.add(
+        // On the first page with it.
+        const ShopReview(id: 'y', product: 'y', order: 'y', rating: 3),
+      );
+    await tester.tap(find.text('Reviews'));
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    await openForm(tester);
+    final sent = form(tester).items.first.name;
+    final held = backend().held = Completer<void>();
+    await send(tester);
+    backend().held = null;
+    // Asked for again and not found in time.
+    backend().find = (_) => Completer<ShopReviewCard?>().future;
+    await back(tester);
+    expect(find.text(sent), findsNothing);
+    held.complete();
+    await tester.pump(const Duration(milliseconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.text(sent), findsOneWidget);
+    expect(waiting(tester), 2);
+    names.complete(null);
+    await tester.pump(const Duration(seconds: 11));
+  });
+
+  for (final fails in [false, true]) {
+    testWidgets('a review on its way with the form left: its product is '
+        'neither in the row, the badge nor a new form'
+        '${fails ? '; an error gives it back to the three' : ''}', (
+      tester,
+    ) async {
+      await openAccount(tester);
+      await openReviews(tester);
+      await openForm(tester);
+      final names = [for (final item in form(tester).items) item.name];
+      final held = backend().held = Completer<void>();
+      await send(tester);
+      backend().held = null;
+      // The form it is sent from has it still.
+      expect(form(tester).items, hasLength(3));
+      expect(find.text(names[0]), findsOneWidget);
+      await back(tester);
+      expect(waiting(tester), 2);
+      await openForm(tester);
+      expect([for (final item in form(tester).items) item.name], names.skip(1));
+      if (!fails) await back(tester);
+      backend().fails = fails;
+      held.complete();
+      await tester.pumpAndSettle();
+      backend().fails = false;
+      if (fails) {
+        expect([for (final item in form(tester).items) item.name], names);
+        await back(tester);
+      }
+      expect(waiting(tester), fails ? 3 : 2);
+      await back(tester);
+      expect(badge(tester), fails ? 3 : 2);
+    });
+  }
+
+  testWidgets('an error of a review sent with the form left gives its product '
+      'back to the list at once', (tester) async {
+    await openAccount(tester);
+    await openReviews(tester);
+    await openForm(tester);
+    final held = backend().held = Completer<void>();
+    await send(tester);
+    backend().held = null;
+    await back(tester);
+    expect(waiting(tester), 2);
+    backend()
+      ..fails = true
+      ..held = Completer<void>();
+    held.complete();
+    await tester.pumpAndSettle();
+    expect(waiting(tester), 3);
+  });
+
+  testWidgets('a review that is not sent keeps its product and what is typed '
+      'on the screen', (tester) async {
+    await openAccount(tester);
+    await openReviews(tester);
+    await openForm(tester);
+    final name = form(tester).items.first.name;
+    await tester.enterText(find.byType(EditableText).last, 'Typed');
+    final held = backend().held = Completer<void>();
+    await send(tester);
+    await tester.pump();
+    backend().fails = true;
+    held.complete();
+    await tester.pumpAndSettle();
+    expect(find.text(name), findsOneWidget);
+    expect(find.text('Typed'), findsOneWidget);
+    expect(form(tester).items, hasLength(3));
+    // The server may have it after all: the list is asked for.
+    backend().fails = false;
+    final asked = backend().asked;
+    await back(tester);
+    expect(backend().asked, asked + 1);
+    expect(waiting(tester), 3);
+  });
 
   testWidgets('the row of the waiting with none left does not open the form, '
       'the list loads anew', (tester) async {

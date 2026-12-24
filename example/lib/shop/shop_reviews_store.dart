@@ -743,9 +743,16 @@ class ShopReviews extends ChangeNotifier {
   /// The server has answered since the sign-in: there is a list to show without it.
   bool _loaded = false;
 
-  /// A review is sent since the last page 1: the next one does not wait for the server.
-  bool get unlisted => _unlisted;
-  bool _unlisted = false;
+  /// The last page 1 is behind what is known: a review is sent since, or one that was on
+  /// its way then is not. The next page 1 does not wait for the server.
+  bool get outdated => _outdated;
+  bool _outdated = false;
+
+  /// The reviews on their way, by the pair, and those of them the last page 1 did not
+  /// count as waiting.
+  final Map<String, Future<PersonalizationReviewSubmitResult>> _onWay =
+      <String, Future<PersonalizationReviewSubmitResult>>{};
+  Set<String> _onWayListed = const <String>{};
 
   /// What the pages after the first are cut from: the list page 1 was cut from.
   List<ShopReview> _listed = const <ShopReview>[];
@@ -769,9 +776,14 @@ class ShopReviews extends ChangeNotifier {
   final List<Completer<void>> _cardsQueue = <Completer<void>>[];
   int _cardsRunning = 0;
 
-  /// The products waiting for a review, as the last answer and what was sent since say.
+  /// The products waiting for a review, as the last answer and what was sent since say;
+  /// one with a review on its way does not wait.
   List<PersonalizationReviewItem> get waiting {
-    final reviewed = {for (final review in _reviews) review.pair, ..._done};
+    final reviewed = {
+      for (final review in _reviews) review.pair,
+      ..._done,
+      ..._onWay.keys,
+    };
     return [
       for (final product in _purchases)
         if (!reviewed.contains(product.pair))
@@ -823,8 +835,8 @@ class ShopReviews extends ChangeNotifier {
     var atOnce = false;
     if (page == 1) {
       final list = ++_lists;
-      atOnce = _unlisted;
-      _unlisted = false;
+      atOnce = _outdated;
+      _outdated = false;
       if (atOnce) {
         all = _withSent(_reviews);
       } else {
@@ -840,6 +852,7 @@ class ShopReviews extends ChangeNotifier {
     }
     final shown = all.skip((page - 1) * pageSize).take(pageSize).toList();
     if (!atOnce) await _findCards(shown);
+    if (page == 1) _onWayListed = _onWay.keys.toSet();
     return PersonalizationReviewsPage(
       reviews: [for (final review in shown) _record(review, _cardOf(review))],
       hasMore: all.length > page * pageSize,
@@ -926,29 +939,48 @@ class ShopReviews extends ChangeNotifier {
     }
   }
 
-  /// Sends the review of [item]; what is waiting changes at once.
+  /// Sends the review of [item]; what is waiting changes at once, and back after an
+  /// error. One of the same product on its way already is not sent again: the answer is
+  /// of the first.
   Future<PersonalizationReviewSubmitResult> submit(
     PersonalizationReviewItem item,
     PersonalizationReviewForm form,
   ) async {
     final product = _products[item.id];
     if (product == null) return const PersonalizationReviewSubmitResult.error();
-    final ShopReview? sent;
+    final onWay = _onWay[product.pair];
+    if (onWay != null) return onWay;
+    final answer = _onWay[product.pair] = _send(product, form);
+    notifyListeners();
+    return answer;
+  }
+
+  Future<PersonalizationReviewSubmitResult> _send(
+    ShopReviewProduct product,
+    PersonalizationReviewForm form,
+  ) async {
+    final pair = product.pair;
+    PersonalizationReviewSubmitResult result;
     try {
-      sent = await backend.send(
-        product,
-        rating: form.rating,
-        text: shopReviewText(form),
+      final sent = await Future.sync(
+        () => backend.send(
+          product,
+          rating: form.rating,
+          text: shopReviewText(form),
+        ),
       );
+      _done.add(pair);
+      if (sent != null) _sent.insert(0, sent);
+      _outdated = true;
+      result = PersonalizationReviewSubmitResult.ok;
     } catch (error) {
       // The backend has logged why.
-      return const PersonalizationReviewSubmitResult.error();
+      if (_onWayListed.contains(pair)) _outdated = true;
+      result = const PersonalizationReviewSubmitResult.error();
     }
-    _done.add(item.id);
-    if (sent != null) _sent.insert(0, sent);
-    _unlisted = true;
+    unawaited(_onWay.remove(pair));
     notifyListeners();
-    return PersonalizationReviewSubmitResult.ok;
+    return result;
   }
 
   /// The product of the review [id] shown; `null` — not a product of the shop.

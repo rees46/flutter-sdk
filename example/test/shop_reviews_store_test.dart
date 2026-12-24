@@ -588,7 +588,8 @@ void main() {
         const PersonalizationReviewForm(rating: 3, comment: 'Fine'),
       );
       expect(result, isA<PersonalizationReviewSubmitOk>());
-      expect(told, 1);
+      // On its way, then sent.
+      expect(told, 2);
       List<String> waiting() => [for (final item in reviews.waiting) item.name];
       expect(waiting(), ['Name p2']);
       // The first page after: at once, the server is not asked.
@@ -741,6 +742,82 @@ void main() {
       answers[0].complete(_list(const []));
       await first;
       expect(reviews.waiting, isEmpty);
+    });
+
+    test('the products to review are of the orders on the device, whole: only '
+        'the reviews are asked of the server, and their failure leaves the '
+        'products as they were', () async {
+      final transport = _Transport((_) => _list([_review(1)]));
+      final reviews = ShopReviews(
+        await _server(
+          transport,
+          orders: [
+            ('o2', ['p3']),
+            ('o1', ['p1', 'p2']),
+          ],
+        ),
+      );
+      await reviews.page(1);
+      expect(reviews.waiting, hasLength(2));
+      transport.answer = (_) => _error(500, 'Down');
+      await _logs(() => reviews.page(1));
+      expect(reviews.waiting, hasLength(2));
+      expect(
+        {for (final call in transport.calls) call.uri.path},
+        {'/reviews/client'},
+      );
+    });
+
+    test('a review on its way is not sent twice, its product does not wait '
+        'meanwhile; an error gives it back', () async {
+      final answers = <Completer<ShopOtpResponse>>[];
+      final reviews = ShopReviews(
+        await _server(
+          _Transport((request) {
+            if (request.method == 'GET') return _list(const []);
+            answers.add(Completer<ShopOtpResponse>());
+            return answers.last.future;
+          }),
+          orders: [
+            ('o1', ['p1', 'p2']),
+          ],
+        ),
+      );
+      await reviews.refresh();
+      final counts = <int>[];
+      reviews.addListener(() => counts.add(reviews.waiting.length));
+      final item = reviews.waiting.first;
+      const form = PersonalizationReviewForm(rating: 5, comment: 'First');
+      const again = PersonalizationReviewForm(rating: 1, comment: 'Second');
+      final first = reviews.submit(item, form);
+      final second = reviews.submit(item, again);
+      await pumpEventQueue();
+      expect(answers, hasLength(1));
+      expect(reviews.waiting.single.id, isNot(item.id));
+      expect((await reviews.page(1)).waitingCount, 1);
+      await _logs(() async {
+        answers.single.complete(_error(500, 'Down'));
+        expect(await first, isA<PersonalizationReviewSubmitError>());
+        expect(await second, isA<PersonalizationReviewSubmitError>());
+      });
+      expect(reviews.waiting.first.id, item.id);
+      expect(counts, [1, 1, 2]);
+
+      final other = reviews.submit(reviews.waiting.last, form);
+      final third = reviews.submit(item, form);
+      await pumpEventQueue();
+      expect(answers, hasLength(3));
+      expect(reviews.waiting, isEmpty);
+      for (final answer in answers.skip(1)) {
+        answer.complete(
+          _json(200, {'status': 'success', 'payload': <String, Object?>{}}),
+        );
+      }
+      await Future.wait([other, third]);
+      expect(reviews.waiting, isEmpty);
+      final page = await reviews.page(1);
+      expect(page.total, 2);
+      expect(page.reviews.first.sections.single.text, 'First');
     });
 
     testWidgets('the catalogue holds the page for 5 seconds at most, not at '
