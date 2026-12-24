@@ -670,7 +670,8 @@ class ShopInboxReads {
   /// In the order they were read.
   final Set<String> _ids = <String>{};
 
-  /// Done once the stored ids are read; never fails.
+  /// Done once the stored ids are read; never fails: when they cannot be read, what is
+  /// read since lives for this launch and what is stored stays as it is.
   late final Future<void> ready;
 
   bool contains(String id) => _ids.contains(id);
@@ -680,11 +681,14 @@ class ShopInboxReads {
 
   Future<void> _load(Future<SharedPreferences> preferences) async {
     try {
-      final prefs = _preferences = await preferences;
+      final prefs = await preferences;
+      final stored = prefs.getStringList(_key) ?? const <String>[];
+      // Only now: what could not be read is not to be written over.
+      _preferences = prefs;
       final added = _ids.toList();
       _ids
         ..clear()
-        ..addAll(prefs.getStringList(_key) ?? const <String>[])
+        ..addAll(stored)
         ..addAll(added);
       if (added.isNotEmpty) await _keep();
     } catch (error) {

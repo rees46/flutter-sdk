@@ -562,6 +562,20 @@ void main() {
       expect(prefs.getKeys().single, isNot(contains('9991234567')));
     });
 
+    test('stored ids that cannot be read are not written over', () async {
+      final key = ShopInboxReads.keyOf('a', _phone);
+      // Another type: reading it throws.
+      SharedPreferences.setMockInitialValues(<String, Object>{key: 'stored'});
+      SharedPreferences.resetStatic();
+      final record = reads();
+      unawaited(record.add(['0']));
+      await record.ready;
+      await record.add(['1']);
+      // For this launch they are read.
+      expect(['0', '1'].every(record.contains), isTrue);
+      expect((await SharedPreferences.getInstance()).get(key), 'stored');
+    });
+
     test('the last 500', () async {
       final record = reads();
       await record.ready;
