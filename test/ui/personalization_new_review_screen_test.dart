@@ -711,6 +711,31 @@ void main() {
       expect(_button('Previous'), findsNothing);
       await toastGone(tester);
     });
+
+    testWidgets('the products sent do not come back with a list the host has '
+        'changed but not loaded anew, after the last one too', (tester) async {
+      List<PersonalizationReviewItem> renamed(int time) => [
+        for (final id in ['a', 'b'])
+          PersonalizationReviewItem(
+            id: id,
+            name: 'Product $id',
+            brand: '$time',
+          ),
+      ];
+      await pump(tester, screen(renamed(0)));
+      for (final (time, left) in ['b', null].indexed) {
+        await _rate(tester, 5);
+        await send(tester);
+        submit.ok();
+        await tester.pump();
+        await tester.pumpWidget(authHost(screen(renamed(time + 1))));
+        await tester.pump();
+        expect(_current(tester), left);
+        await toastGone(tester);
+      }
+      expect(finished, 1);
+      expect(find.text('You have reviewed everything.'), findsOneWidget);
+    });
   });
 
   group('photos', () {
