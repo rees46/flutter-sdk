@@ -81,6 +81,7 @@ void main() {
     WidgetTester tester, {
     String? stored = _anna,
     Completer<void>? held,
+    bool fails = false,
   }) async {
     SharedPreferences.setMockInitialValues(<String, Object>{
       shopCustomerKey: ?stored,
@@ -91,7 +92,9 @@ void main() {
     ShopStores.inboxBackend = () => ShopInboxStub(delay: Duration.zero);
     ShopStores.reviewsBackend = (shopId, phone) {
       expect(shopId, _shop);
-      return backends[phone] = _Backend(ShopSentReviews.memory())..held = held;
+      return backends[phone] = _Backend(ShopSentReviews.memory())
+        ..held = held
+        ..fails = fails;
     };
     tester.view.physicalSize = const Size(400, 1000);
     tester.view.devicePixelRatio = 1;
@@ -165,6 +168,26 @@ void main() {
     await tester.pump();
   }
 
+  /// Everything is reviewed elsewhere, as an answer for the badge says.
+  Future<void> reviewAll(WidgetTester tester) async {
+    for (final product in ShopReviewsStub.products) {
+      await backend().kept.add(
+        ShopReview(
+          id: 'elsewhere-${product.pair}',
+          product: product.product,
+          order: product.order,
+          rating: 5,
+          card: product.card,
+        ),
+      );
+    }
+    unawaited(ShopStores.reviews(_shop)!.refresh());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+  }
+
   Future<void> back(WidgetTester tester) async {
     await tester.tap(find.bySemanticsLabel('Back').last);
     await tester.pumpAndSettle();
@@ -234,17 +257,142 @@ void main() {
   });
 
   testWidgets('the badge is asked for on every showing of the account; what '
-      'does not load leaves it, the screen has its error', (tester) async {
-    await openAccount(tester);
+      'does not load leaves it, the screen has its error, or what is known', (
+    tester,
+  ) async {
+    await openAccount(tester, fails: true);
     expect(backend().asked, 1);
-    backend().fails = true;
+    expect(badge(tester), 0);
     await openReviews(tester);
     expect(find.text('Could not load the reviews.'), findsOneWidget);
     expect(backend().asked, 2);
+    backend().fails = false;
     await back(tester);
     expect(backend().asked, 3);
     expect(badge(tester), 3);
+    backend().fails = true;
+    await openReviews(tester);
+    expect(find.byType(PersonalizationUserReview), findsWidgets);
+    expect(waiting(tester), 3);
+    await back(tester);
+    expect(badge(tester), 3);
   });
+
+  testWidgets('back from the form after a send the list has the review and '
+      'the products left without waiting for the server', (tester) async {
+    await openAccount(tester);
+    await openReviews(tester);
+    await openForm(tester);
+    final names = [for (final item in form(tester).items) item.name];
+    await send(tester);
+    await tester.pumpAndSettle();
+    final held = backend().held = Completer<void>();
+    await back(tester);
+    expect(waiting(tester), 2);
+    expect(find.text(names[0]), findsOneWidget);
+    held.complete();
+    await tester.pumpAndSettle();
+  });
+
+  for (final toAccount in [false, true]) {
+    testWidgets('a review sent after the form is left changes '
+        '${toAccount ? 'the badge of the account' : 'the list'} at once', (
+      tester,
+    ) async {
+      await openAccount(tester);
+      await openReviews(tester);
+      await openForm(tester);
+      final names = [for (final item in form(tester).items) item.name];
+      final held = backend().held = Completer<void>();
+      await send(tester);
+      // The showings that follow get no answer.
+      backend().held = Completer<void>();
+      await back(tester);
+      expect(waiting(tester), 3);
+      if (toAccount) {
+        await back(tester);
+        expect(badge(tester), 3);
+      }
+      held.complete();
+      await tester.pumpAndSettle();
+      if (toAccount) {
+        expect(badge(tester), 2);
+      } else {
+        expect(waiting(tester), 2);
+        expect(find.text(names[0]), findsOneWidget);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('the row of the waiting with none left does not open the form, '
+      'the list loads anew', (tester) async {
+    await openAccount(tester);
+    await openReviews(tester);
+    await reviewAll(tester);
+    // The list is still the one before.
+    expect(find.text(_waitingText), findsOneWidget);
+    final asked = backend().asked;
+    await tester.tap(find.text(_waitingText));
+    await tester.pumpAndSettle();
+    expect(find.byType(ShopNewReviewScreen), findsNothing);
+    expect(backend().asked, asked + 1);
+    expect(find.text(_waitingText), findsNothing);
+    expect(find.byType(PersonalizationUserReview), findsWidgets);
+  });
+
+  testWidgets('the form with no product left closes itself', (tester) async {
+    await openAccount(tester);
+    await openReviews(tester);
+    await openForm(tester);
+    await reviewAll(tester);
+    await tester.pumpAndSettle();
+    expect(find.byType(ShopNewReviewScreen), findsNothing);
+    expect(find.byType(ShopReviewsScreen), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Opened when there is none already.
+    ShopNewReviewScreen.open(
+      tester.element(find.byType(ShopReviewsScreen)),
+      _shop,
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(ShopNewReviewScreen), findsNothing);
+    expect(find.byType(ShopReviewsScreen), findsOneWidget);
+  });
+
+  for (final fails in [false, true]) {
+    testWidgets('reviewed elsewhere while a review is on its way: the form '
+        'stays for its ${fails ? 'error' : 'end'}, then closes', (
+      tester,
+    ) async {
+      await openAccount(tester);
+      await openReviews(tester);
+      await openForm(tester);
+      final held = backend().held = Completer<void>();
+      await send(tester);
+      backend().held = null;
+      await reviewAll(tester);
+      expect(find.byType(ShopNewReviewScreen), findsOneWidget);
+      backend().fails = fails;
+      held.complete();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1));
+      await tester.pump();
+      expect(
+        find.text(
+          fails
+              ? 'Could not send the review. Try again.'
+              : 'Thank you! Your review has been sent.',
+        ),
+        findsOneWidget,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(ShopNewReviewScreen), findsNothing);
+      expect(find.byType(ShopReviewsScreen), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('a badge that comes after the messages is shown too', (
     tester,

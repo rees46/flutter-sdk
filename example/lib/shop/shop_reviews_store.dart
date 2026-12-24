@@ -141,8 +141,9 @@ const List<String> _parts = [
   PersonalizationNewReviewScreen.defaultCommentLabel,
 ];
 
-/// The text of a filled form: its parts with their labels by a blank line, a comment
-/// alone without one; `null` — nothing but the rating.
+/// The text of a filled form: its parts with their labels by a blank line; a comment
+/// alone without one, unless it begins as a part itself and would be read back as that
+/// one; `null` — nothing but the rating.
 String? shopReviewText(PersonalizationReviewForm form) {
   final values = [
     switch (form.recommended) {
@@ -154,8 +155,10 @@ String? shopReviewText(PersonalizationReviewForm form) {
     form.disadvantages.trim(),
     form.comment.trim(),
   ];
-  if (values.take(3).every((value) => value.isEmpty)) {
-    return values.last.isEmpty ? null : values.last;
+  final comment = values.last;
+  if (values.take(3).every((value) => value.isEmpty) &&
+      !_parts.any((label) => comment.startsWith('$label:'))) {
+    return comment.isEmpty ? null : comment;
   }
   return [
     for (final (i, value) in values.indexed)
@@ -418,7 +421,8 @@ class ShopSentReviews {
   SharedPreferences? _preferences;
   List<ShopReview> _reviews = const <ShopReview>[];
 
-  /// Done once the stored reviews are read; never fails.
+  /// Done once the stored reviews are read; never fails: when they cannot be read, the
+  /// reviews sent live for this launch and what is stored stays as it is.
   late final Future<void> ready;
 
   List<ShopReview> get reviews => _reviews;
@@ -428,7 +432,7 @@ class ShopSentReviews {
 
   Future<void> _load(Future<SharedPreferences> preferences) async {
     try {
-      final prefs = _preferences = await preferences;
+      final prefs = await preferences;
       final stored = <ShopReview>[];
       for (final text in prefs.getStringList(_key) ?? const <String>[]) {
         try {
@@ -438,6 +442,8 @@ class ShopSentReviews {
         }
       }
       _reviews = List.unmodifiable(stored);
+      // Only now: what could not be read is not to be written over.
+      _preferences = prefs;
     } catch (error) {
       debugPrint('Shop: sent reviews not known — ${error.runtimeType}');
     }
@@ -726,9 +732,20 @@ class ShopReviews extends ChangeNotifier {
   /// Products asked of the catalogue at a time.
   static const int cardsAtOnce = 4;
 
+  /// How long a page of the list waits for the catalogue: a product not known by then
+  /// goes by its id.
+  static const Duration cardsTimeout = Duration(seconds: 5);
+
   List<ShopReviewProduct> _purchases = const <ShopReviewProduct>[];
   List<ShopReview> _reviews = const <ShopReview>[];
   int _loads = 0;
+
+  /// The server has answered since the sign-in: there is a list to show without it.
+  bool _loaded = false;
+
+  /// A review is sent since the last page 1: the next one does not wait for the server.
+  bool get unlisted => _unlisted;
+  bool _unlisted = false;
 
   /// What the pages after the first are cut from: the list page 1 was cut from.
   List<ShopReview> _listed = const <ShopReview>[];
@@ -745,7 +762,9 @@ class ShopReviews extends ChangeNotifier {
       <String, ShopReviewProduct>{};
   final Map<String, String> _reviewed = <String, String>{};
 
-  final Map<String, Future<ShopReviewCard?>> _cards =
+  /// The products the catalogue gave, and those it was asked for: `null` — not found.
+  final Map<String, ShopReviewCard> _cards = <String, ShopReviewCard>{};
+  final Map<String, Future<ShopReviewCard?>> _askedCards =
       <String, Future<ShopReviewCard?>>{};
   final List<Completer<void>> _cardsQueue = <Completer<void>>[];
   int _cardsRunning = 0;
@@ -776,11 +795,17 @@ class ShopReviews extends ChangeNotifier {
     if (load == _loads) {
       _purchases = purchases;
       _reviews = reviews;
+      _loaded = true;
       for (final product in purchases) {
         _products[product.pair] = product;
       }
       notifyListeners();
     }
+    return _withSent(reviews);
+  }
+
+  /// [reviews] of the server with those sent that it does not list yet before them.
+  List<ShopReview> _withSent(List<ShopReview> reviews) {
     final pairs = {for (final review in reviews) review.pair};
     return [
       for (final review in _sent)
@@ -789,22 +814,34 @@ class ShopReviews extends ChangeNotifier {
     ];
   }
 
-  /// A page of the list for the kit; the first asks for all of them.
+  /// A page of the list for the kit; the first asks for all of them. Right after a
+  /// review is sent it is what is known already, with the review: at once, neither the
+  /// server nor the catalogue is waited for. What is known is shown also when the server
+  /// fails.
   Future<PersonalizationReviewsPage> page(int page) async {
     var all = _listed;
+    var atOnce = false;
     if (page == 1) {
       final list = ++_lists;
-      all = await _load();
+      atOnce = _unlisted;
+      _unlisted = false;
+      if (atOnce) {
+        all = _withSent(_reviews);
+      } else {
+        try {
+          all = await _load();
+        } catch (_) {
+          // The backend has logged why.
+          if (!_loaded) rethrow;
+          all = _withSent(_reviews);
+        }
+      }
       if (list == _lists) _listed = all;
     }
     final shown = all.skip((page - 1) * pageSize).take(pageSize).toList();
-    final cards = await Future.wait([
-      for (final review in shown) _card(review),
-    ]);
+    if (!atOnce) await _findCards(shown);
     return PersonalizationReviewsPage(
-      reviews: [
-        for (final (i, review) in shown.indexed) _record(review, cards[i]),
-      ],
+      reviews: [for (final review in shown) _record(review, _cardOf(review))],
       hasMore: all.length > page * pageSize,
       total: all.length,
       waitingCount: waiting.length,
@@ -838,15 +875,25 @@ class ShopReviews extends ChangeNotifier {
     );
   }
 
-  /// The product of [review]: its own, of an order, else of the catalogue.
-  Future<ShopReviewCard?> _card(ShopReview review) async {
-    final known =
-        review.card ??
-        _purchases
-            .where((product) => product.product == review.product)
-            .firstOrNull
-            ?.card;
-    return known ?? (_cards[review.product] ??= _askCard(review.product));
+  /// The product of [review]: its own, of an order, else what the catalogue gave.
+  ShopReviewCard? _cardOf(ShopReview review) =>
+      review.card ??
+      _purchases
+          .where((product) => product.product == review.product)
+          .firstOrNull
+          ?.card ??
+      _cards[review.product];
+
+  /// Asks the catalogue for the products of [reviews] not known, [cardsTimeout] for all
+  /// of them; what comes later is there for the next showing.
+  Future<void> _findCards(List<ShopReview> reviews) async {
+    final asked = [
+      for (final review in reviews)
+        if (_cardOf(review) == null)
+          _askedCards[review.product] ??= _askCard(review.product),
+    ];
+    if (asked.isEmpty) return;
+    await Future.wait(asked).timeout(cardsTimeout, onTimeout: () => const []);
   }
 
   /// Never fails; what did not come is asked for again the next time.
@@ -859,12 +906,15 @@ class ShopReviews extends ChangeNotifier {
       await turn.future;
     }
     try {
-      return await Future.sync(
-        () => backend.card(product),
-      ).timeout(shopOtpTimeout);
+      final answer = Future.sync(() => backend.card(product)).then((card) {
+        // Kept however late it comes.
+        if (card != null) _cards[product] = card;
+        return card;
+      });
+      return await answer.timeout(shopOtpTimeout);
     } catch (error) {
       debugPrint('Shop: a reviewed product not known — ${error.runtimeType}');
-      unawaited(_cards.remove(product));
+      unawaited(_askedCards.remove(product));
       return null;
     } finally {
       // The place goes to the next one.
@@ -896,6 +946,7 @@ class ShopReviews extends ChangeNotifier {
     }
     _done.add(item.id);
     if (sent != null) _sent.insert(0, sent);
+    _unlisted = true;
     notifyListeners();
     return PersonalizationReviewSubmitResult.ok;
   }

@@ -130,6 +130,41 @@ const ShopReviewProduct _product = ShopReviewProduct(
   card: ShopReviewCard(name: 'Name p1'),
 );
 
+/// 10 reviews of products only the catalogue may know, a product to review.
+class _Catalogue implements ShopReviewsBackend {
+  _Catalogue(this.find);
+
+  final Future<ShopReviewCard?> Function(String product) find;
+
+  @override
+  bool get productsInShop => true;
+
+  @override
+  Future<List<ShopReviewProduct>> purchases() async => const [
+    ShopReviewProduct(
+      product: 'p9',
+      order: 'o9',
+      card: ShopReviewCard(name: 'Product p9'),
+    ),
+  ];
+
+  @override
+  Future<List<ShopReview>> reviews() async => [
+    for (var i = 1; i < 11; i++)
+      ShopReview(id: '$i', product: 'x$i', order: 'o1', rating: 5),
+  ];
+
+  @override
+  Future<ShopReview?> send(
+    ShopReviewProduct product, {
+    required int rating,
+    required String? text,
+  }) async => null;
+
+  @override
+  Future<ShopReviewCard?> card(String product) => find(product);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -165,6 +200,35 @@ void main() {
       ]) {
         expect(shopReviewText(form), text);
       }
+    });
+
+    test('a comment alone that begins as a part has its label, and is read '
+        'back as the comment', () {
+      for (final comment in [
+        'Recommendation: Yes',
+        'Advantages: none',
+        'Disadvantages: none\n\nReally',
+        'Comment: no',
+        'Advantages:',
+      ]) {
+        final text = shopReviewText(
+          PersonalizationReviewForm(rating: 1, comment: comment),
+        );
+        expect(text, 'Comment: $comment');
+        final (:recommended, :sections) = shopReviewParts(text);
+        expect(recommended, isNull);
+        expect(sections.single.title, 'Comment');
+        expect(sections.single.text, comment);
+      }
+      expect(
+        shopReviewText(
+          const PersonalizationReviewForm(
+            rating: 1,
+            comment: 'No advantages: none',
+          ),
+        ),
+        'No advantages: none',
+      );
     });
 
     test('is read back; a paragraph without a label goes on with its part; any '
@@ -527,16 +591,96 @@ void main() {
       expect(told, 1);
       List<String> waiting() => [for (final item in reviews.waiting) item.name];
       expect(waiting(), ['Name p2']);
-      for (final late in [true, false]) {
-        if (!late) listed = [_review(9), ...listed];
+      // The first page after: at once, the server is not asked.
+      final asked = transport.calls.length;
+      for (final (server, status) in [
+        (null, 'On moderation'),
+        (listed, 'On moderation'),
+        ([_review(9), ...listed], 'Published'),
+      ]) {
+        if (server != null) listed = server;
         final page = await reviews.page(1);
         expect([for (final review in page.reviews) review.id], ['9', '1']);
-        expect(
-          page.reviews.first.statusText,
-          late ? 'On moderation' : 'Published',
-        );
+        expect(page.reviews.first.statusText, status);
         expect((page.total, page.waitingCount), (2, 1));
+        expect(
+          transport.calls.length > asked,
+          server != null,
+          reason: 'the server is asked from the second one on',
+        );
       }
+    });
+
+    test(
+      'sent: the pages after the first go on from the list with it',
+      () async {
+        final transport = _Transport(
+          (request) => request.method == 'GET'
+              ? _list([
+                  for (var id = 20; id > 0; id--) _review(id, order: 'old$id'),
+                ])
+              : _json(200, {
+                  'status': 'success',
+                  'payload': {'review': _review(99, state: 'moderation')},
+                }),
+        );
+        final reviews = ShopReviews(
+          await _server(
+            transport,
+            orders: [
+              ('o1', ['p1']),
+            ],
+          ),
+        );
+        await reviews.page(1);
+        await reviews.submit(
+          reviews.waiting.single,
+          const PersonalizationReviewForm(rating: 3),
+        );
+        final pages = [for (var i = 1; i < 4; i++) await reviews.page(i)];
+        expect(
+          [
+            for (final page in pages)
+              for (final review in page.reviews) review.id,
+          ],
+          ['99', for (var id = 20; id > 0; id--) '$id'],
+        );
+        expect(transport.calls, hasLength(2));
+      },
+    );
+
+    test('the server fails: what is known is listed; nothing is — the '
+        'error', () async {
+      var fails = false;
+      final transport = _Transport(
+        (_) => fails ? _error(500, 'x') : _list([_review(1, order: 'old')]),
+      );
+      final reviews = ShopReviews(
+        await _server(
+          transport,
+          orders: [
+            ('o1', ['p1', 'p2']),
+          ],
+        ),
+      );
+      await _logs(() async {
+        fails = true;
+        await expectLater(
+          reviews.page(1),
+          throwsA(isA<ShopReviewsException>()),
+        );
+        fails = false;
+        await reviews.refresh();
+        fails = true;
+        final page = await reviews.page(1);
+        expect([for (final review in page.reviews) review.id], ['1']);
+        expect(page.waitingCount, 2);
+        // The badge keeps its own error.
+        await expectLater(
+          reviews.refresh(),
+          throwsA(isA<ShopReviewsException>()),
+        );
+      });
     });
 
     test(
@@ -597,6 +741,41 @@ void main() {
       answers[0].complete(_list(const []));
       await first;
       expect(reviews.waiting, isEmpty);
+    });
+
+    testWidgets('the catalogue holds the page for 5 seconds at most, not at '
+        'all after a send; what comes later is there for the next page', (
+      tester,
+    ) async {
+      final answers = <String, Completer<ShopReviewCard?>>{};
+      final reviews = ShopReviews(
+        _Catalogue((id) => (answers[id] = Completer<ShopReviewCard?>()).future),
+      );
+      final pages = <PersonalizationReviewsPage>[];
+      unawaited(reviews.page(1).then(pages.add));
+      await tester.pump(const Duration(milliseconds: 4900));
+      expect(pages, isEmpty);
+      expect(answers, hasLength(4));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(pages.single.reviews, hasLength(10));
+      expect(pages.single.reviews.first.name, 'x1');
+
+      final logs = await _logs(() async {
+        // The calls are given up, then one of them is answered.
+        await tester.pump(const Duration(seconds: 30));
+        answers['x1']!.complete(const ShopReviewCard(name: 'Late x1'));
+        await tester.pump();
+      });
+      expect(logs, contains('TimeoutException'));
+      await reviews.submit(
+        reviews.waiting.single,
+        const PersonalizationReviewForm(rating: 5),
+      );
+      unawaited(reviews.page(1).then(pages.add));
+      await tester.pump();
+      expect(pages, hasLength(2));
+      expect(pages.last.reviews.first.name, 'Late x1');
+      expect(pages.last.reviews.last.name, 'x10');
     });
 
     test('a product of no order comes from the catalogue, 4 at a time, once; '
@@ -750,6 +929,31 @@ void main() {
         }
       },
     );
+
+    test('stored reviews that cannot be read are not written over', () async {
+      final key = ShopSentReviews.keyOf(_id, _phone);
+      // Another type: reading it throws.
+      SharedPreferences.setMockInitialValues(<String, Object>{key: 'stored'});
+      SharedPreferences.resetStatic();
+      final kept = ShopSentReviews(
+        shopId: _id,
+        phone: _phone,
+        preferences: SharedPreferences.getInstance(),
+      );
+      final logs = await _logs(() async {
+        final reviews = ShopReviews(stub(kept));
+        await reviews.refresh();
+        await reviews.submit(
+          reviews.waiting.first,
+          const PersonalizationReviewForm(rating: 5),
+        );
+        // For this launch it is there.
+        expect(reviews.waiting, hasLength(2));
+        expect((await reviews.page(1)).total, 13);
+      });
+      expect(logs, contains('sent reviews not known'));
+      expect((await SharedPreferences.getInstance()).get(key), 'stored');
+    });
 
     test('the last 100 are kept; what cannot be read is left out', () async {
       final key = ShopSentReviews.keyOf(_id, _phone);
