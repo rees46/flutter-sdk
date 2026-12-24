@@ -135,6 +135,18 @@ export 'widgets/personalization_inbox.dart'
         PersonalizationInboxPage;
 export 'widgets/personalization_messages_screen.dart';
 export 'widgets/personalization_message_group_screen.dart';
+// Отзывы кабинета: модели, список оставленных и форма нового.
+export 'widgets/personalization_review.dart'
+    show
+        PersonalizationReviewItem,
+        PersonalizationReviewRecord,
+        PersonalizationReviewsPage,
+        PersonalizationReviewForm,
+        PersonalizationReviewSubmitResult,
+        PersonalizationReviewSubmitOk,
+        PersonalizationReviewSubmitError;
+export 'widgets/personalization_reviews_screen.dart';
+export 'widgets/personalization_new_review_screen.dart';
 // Вход и регистрация по коду из SMS: источник хоста, модели и экраны. Из общего шага
 // кода (personalization_auth_steps.dart) — только контроллер экрана.
 export 'widgets/personalization_auth.dart';

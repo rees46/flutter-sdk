@@ -122,6 +122,39 @@ void main() {
   group('my review', () {
     final review = find.byType(PersonalizationUserReview);
 
+    testWidgets('a status between the stars and the recommendation, 12 from '
+        'both; without a text the review is as before', (tester) async {
+      final status = find.byType(PersonalizationStatus);
+      double? plain;
+      for (final text in [null, '', 'On moderation']) {
+        await _pump(
+          tester,
+          PersonalizationUserReview(
+            productName: 'Laptop',
+            rating: 5,
+            date: 'Date',
+            statusText: text,
+            status: PersonalizationStatusView.warning,
+            recommendation: 'I recommend',
+          ),
+        );
+        final height = tester.getRect(review).height;
+        if (text != 'On moderation') {
+          expect(status, findsNothing);
+          expect(height, plain ??= height);
+          continue;
+        }
+        final drawn = tester.widget<PersonalizationStatus>(status);
+        expect(drawn.size, PersonalizationStatusSize.sm);
+        expect(drawn.view, PersonalizationStatusView.warning);
+        expect(height, plain! + 16 + 12);
+        final rect = tester.getRect(status);
+        expect(rect.left, tester.getRect(review).left);
+        expect(rect.top - tester.getRect(stars).bottom, 12);
+        expect(tester.getRect(find.text('I recommend')).top - rect.bottom, 12);
+      }
+    });
+
     for (final (brightness, colors) in kitSchemes) {
       testWidgets('texts, ${brightness.name}', (tester) async {
         await _pump(

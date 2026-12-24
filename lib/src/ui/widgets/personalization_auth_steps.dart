@@ -118,15 +118,17 @@ void authFailed(
 /// Иконка кнопки на время запроса: вместо неё рисуется загрузчик кита.
 const String _busyIcon = 'personalization:auth-busy';
 
-/// Основная кнопка экрана: LG на всю ширину; пока идёт запрос ([busy]) — недоступна,
-/// с загрузчиком на месте иконки.
+/// Основная кнопка экрана: LG (или [size]) на всю ширину; пока идёт запрос ([busy]) —
+/// недоступна, с загрузчиком на месте иконки.
 Widget authButton({
   required String label,
   required bool busy,
   required VoidCallback? onPressed,
+  PersonalizationButtonSize size = PersonalizationButtonSize.lg,
   AuthIconBuilder? iconBuilder,
 }) => PersonalizationButton(
   label: label,
+  size: size,
   iconStart: busy ? _busyIcon : null,
   iconBuilder: (context, asset, size, color) => asset == _busyIcon
       ? FittedBox(child: PersonalizationLoader(size: size))
