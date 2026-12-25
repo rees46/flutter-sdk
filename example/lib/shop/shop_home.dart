@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:rees46_sdk/rees46_sdk.dart'
     hide Product, ProductCategory, ProductsListResponse;
 import 'package:rees46_sdk/models.dart';
@@ -17,12 +18,13 @@ import 'shop_search_field.dart';
 /// host would integrate them. It is the home of the "Shop" tab (see `DemoTabs`) and
 /// the whole app of `main_shop.dart`.
 /// Home has the kit's Header with the account (favorites, subscriptions) and the cart, a
-/// row with the search field and the popups menu, the stories bar, the recommender
-/// block and the top-level categories; a tap on the field turns home into the instant
-/// search. From there the category, product, search, account, favorites, subscriptions,
-/// cart and order screens go on the tab's own navigator, so they open under the tab bar
-/// and back walks them in reverse. Every screen of the shop has the Header instead of an app bar. "Add to
-/// cart" puts the product into the shop's cart, a heart into the shop's favorites.
+/// row with the search field and the popups menu, the shop's banners, the stories bar, the
+/// recommender block and the top-level categories; a tap on the field turns home into the
+/// instant search. From there the category, product, search, account, favorites,
+/// subscriptions, cart and order screens go on the tab's own navigator, so they open under
+/// the tab bar and back walks them in reverse. Every screen of the shop has the Header
+/// instead of an app bar. "Add to cart" puts the product into the shop's cart, a heart into
+/// the shop's favorites.
 ///
 /// The Android, iOS and React Native demos build the same shop.
 class ShopPane extends StatefulWidget {
@@ -139,7 +141,7 @@ class _ShopPaneState extends State<ShopPane> {
                       ),
               ),
               // Offstage, not removed: the stories and the block keep what they loaded.
-              Offstage(offstage: searching, child: _home(context)),
+              Offstage(offstage: searching, child: _home(context, searching)),
             ],
           ),
         ),
@@ -147,7 +149,7 @@ class _ShopPaneState extends State<ShopPane> {
     );
   }
 
-  Widget _home(BuildContext context) {
+  Widget _home(BuildContext context, bool searching) {
     final shopId = widget.shopId;
     const side = EdgeInsets.symmetric(
       horizontal: PersonalizationSpacing.paddingX,
@@ -155,6 +157,24 @@ class _ShopPaneState extends State<ShopPane> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // The shop's banner group: popups v3 as a part of the page, cards of the page's
+        // width by their own design. The kit picks, draws and tracks them and handles the
+        // taps. Its gaps come with the banners only: 12 above, and 12 more to the stories'
+        // own 12 below. Offstage keeps the size of what it hides; the still tickers tell
+        // the group that it is not on screen in the search mode, so no show is counted.
+        TickerMode(
+          enabled: !searching,
+          child: _GapsWithContent(
+            padding: side.copyWith(
+              top: PersonalizationSpacing.lg,
+              bottom: PersonalizationSpacing.xl3 - PersonalizationSpacing.lg,
+            ),
+            child: PersonalizationBannerGroup(
+              code: shopBannerGroupCode,
+              shopId: shopId,
+            ),
+          ),
+        ),
         const SizedBox(height: PersonalizationSpacing.lg),
         // Collapses when the block is empty or fails. The bar runs edge to edge, its
         // covers start at the page's margin. A product of a story closes the viewer
@@ -235,6 +255,49 @@ class _ShopPaneState extends State<ShopPane> {
         const SizedBox(height: PersonalizationSpacing.lg),
         content,
       ],
+    );
+  }
+}
+
+/// [padding] around [child] while the child has a height; an empty child takes no space
+/// at all, its [padding] neither. The layout itself decides, so the gaps come and go in
+/// the same frame as the content.
+class _GapsWithContent extends SingleChildRenderObjectWidget {
+  const _GapsWithContent({required this.padding, required super.child});
+
+  final EdgeInsets padding;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderGapsWithContent(padding);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderGapsWithContent renderObject,
+  ) => renderObject.padding = padding;
+}
+
+class _RenderGapsWithContent extends RenderShiftedBox {
+  _RenderGapsWithContent(this._padding) : super(null);
+
+  EdgeInsets _padding;
+  set padding(EdgeInsets value) {
+    if (_padding == value) return;
+    _padding = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void performLayout() {
+    final child = this.child!;
+    child.layout(constraints.deflate(_padding), parentUsesSize: true);
+    final empty = child.size.height == 0;
+    (child.parentData! as BoxParentData).offset = empty
+        ? Offset.zero
+        : _padding.topLeft;
+    size = constraints.constrain(
+      empty ? Size.zero : _padding.inflateSize(child.size),
     );
   }
 }
