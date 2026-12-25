@@ -94,6 +94,37 @@ void main() {
     expect(style.color, PersonalizationColors.light.textPrimary);
   });
 
+  testWidgets(
+    'a line of the text is 22, higher than the font: one line stays 50, '
+    'two lines are 14 + 44 + 14',
+    (tester) async {
+      addTearDown(tester.view.reset);
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1;
+      // Шрифт тестов — квадраты в кегль: 14 знаков в строке ширины 260.
+      const text = 'abcdefghij klmnopqrst';
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Center(
+            child: SizedBox(
+              width: 300,
+              child: PersonalizationToast(text: text),
+            ),
+          ),
+        ),
+      );
+
+      final style = tester.widget<Text>(find.text(text)).style!;
+      expect(style.fontSize! * style.height!, 22);
+      // Две строки по 22.
+      expect(tester.getSize(find.text(text)).height, 44);
+      expect(
+        tester.getSize(find.byType(PersonalizationToast)).height,
+        14 + 44 + 14,
+      );
+    },
+  );
+
   testWidgets('shows at the bottom and hides after the duration', (
     tester,
   ) async {

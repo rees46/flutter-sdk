@@ -13,6 +13,7 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     ShopStores.reset();
+    PersonalizationFavorites.resetForTesting();
   });
 
   testWidgets('the shop-only demo opens the shop, without the tabs', (

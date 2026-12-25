@@ -43,3 +43,7 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# The demo's local config: the shop's id and secret for the codes of the sign-in
+# (lib/shop/shop_otp.dart), given with --dart-define-from-file. Never in git.
+/shop.local.json

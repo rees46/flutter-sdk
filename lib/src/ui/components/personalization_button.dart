@@ -79,6 +79,10 @@ class PersonalizationButton extends StatefulWidget {
 }
 
 class _PersonalizationButtonState extends State<PersonalizationButton> {
+  /// Ширина ряда иконки и подписи, когда кнопке ширину не ограничили: заведомо больше
+  /// любой кнопки.
+  static const double _unboundedRow = 100000;
+
   bool _pressed = false;
 
   bool get _enabled => widget.onPressed != null;
@@ -143,20 +147,28 @@ class _PersonalizationButtonState extends State<PersonalizationButton> {
               ),
         // Кнопка с одной подписью кладёт её прямо в контейнер: в тесноте (узкая колонка,
         // крупный шрифт) подпись укорачивается многоточием, а не вылезает за кнопку.
-        // Flexible в Row для этого не годится — в Row без Expanded или в горизонтальном
-        // скролле кнопка получает бесконечную ширину, и flex-ребёнок падает.
+        // С иконкой подпись в Row — Flexible, и укорачивается так же (кнопки поровну в
+        // панели экрана заказа). В Row без Expanded или в горизонтальном скролле кнопка
+        // получает бесконечную ширину, и flex-ребёнок упал бы: LimitedBox даёт ряду
+        // конечную ширину только тогда, а по содержимому ряд от этого не меняется.
         child: children.length == 1 && _hasText
             ? Align(widthFactor: 1, heightFactor: 1, child: children.single)
-            : Row(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: <Widget>[
-                  for (int i = 0; i < children.length; i++) ...<Widget>[
-                    if (i > 0) const SizedBox(width: 8),
-                    children[i],
+            : LimitedBox(
+                maxWidth: _unboundedRow,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: <Widget>[
+                    for (int i = 0; i < children.length; i++) ...<Widget>[
+                      if (i > 0) const SizedBox(width: 8),
+                      if (_hasText && children[i] is Text)
+                        Flexible(child: children[i])
+                      else
+                        children[i],
+                    ],
                   ],
-                ],
+                ),
               ),
       ),
     );
