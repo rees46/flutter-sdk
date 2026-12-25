@@ -1,3 +1,14 @@
+# [2.6.0](https://github.com/rees46/flutter-sdk/compare/v2.5.0...v2.6.0) (2026-12-25)
+
+
+### Features
+
+* **demo:** the banner group mntest on the shop's home, between the search and the stories: popups v3 as a part of the page; its gaps come with the banners only, the search mode hides it and counts no show ([ad6971e](https://github.com/rees46/flutter-sdk/commit/ad6971ee208ef2d3c8da9727d868d5f29087976f))
+
+
+
+
+
 # [2.5.0](https://github.com/rees46/flutter-sdk/compare/v2.4.0...v2.5.0) (2026-12-25)
 
 
