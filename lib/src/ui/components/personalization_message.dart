@@ -12,12 +12,16 @@ import '../personalization_theme.dart';
 /// 85% места. Слева 8 отведено под хвост.
 ///
 /// В RTL облачко стоит справа, хвост — тоже.
+///
+/// С [onTap] облачко — кнопка: нажимается целиком (место рядом с ним — нет), и скринридер
+/// читает его одной кнопкой. Вид от этого не меняется.
 class PersonalizationMessage extends StatelessWidget {
   const PersonalizationMessage({
     super.key,
     this.title,
     required this.text,
     this.time,
+    this.onTap,
   });
 
   /// Заголовок. `null` — без него.
@@ -26,6 +30,9 @@ class PersonalizationMessage extends StatelessWidget {
 
   /// `null` — без времени.
   final String? time;
+
+  /// Нажато облачко; `null` — не нажимается.
+  final VoidCallback? onTap;
 
   static const double _tail = 8;
   static const double _maxWidth = 0.85;
@@ -57,50 +64,68 @@ class PersonalizationMessage extends StatelessWidget {
             constraints: BoxConstraints(
               maxWidth: constraints.maxWidth * _maxWidth,
             ),
-            child: DecoratedBox(
-              decoration: ShapeDecoration(
-                color: colors.backgroundCard,
-                shape: _BubbleBorder(
-                  theme.radius.card,
-                  Directionality.of(context),
+            child: _tappable(
+              DecoratedBox(
+                decoration: ShapeDecoration(
+                  color: colors.backgroundCard,
+                  shape: _BubbleBorder(
+                    theme.radius.card,
+                    Directionality.of(context),
+                  ),
+                  shadows: <BoxShadow>[
+                    for (final shadow in PersonalizationElevation.e1)
+                      shadow.copyWith(color: colors.shadowHeavy),
+                  ],
                 ),
-                shadows: <BoxShadow>[
-                  for (final shadow in PersonalizationElevation.e1)
-                    shadow.copyWith(color: colors.shadowHeavy),
-                ],
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(PersonalizationSpacing.lg),
-                child: IntrinsicWidth(
-                  child: MergeSemantics(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        if (title != null)
-                          Text(
-                            title,
-                            style: style(FontWeight.w600, colors.textPrimary),
-                          ),
-                        Text(
-                          text,
-                          style: style(FontWeight.w400, colors.textSecondary),
-                        ),
-                        if (time != null)
-                          Align(
-                            alignment: AlignmentDirectional.centerEnd,
-                            child: Text(
-                              time,
-                              style: style(FontWeight.w400, colors.textHint),
+                child: Padding(
+                  padding: const EdgeInsets.all(PersonalizationSpacing.lg),
+                  child: IntrinsicWidth(
+                    child: MergeSemantics(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          if (title != null)
+                            Text(
+                              title,
+                              style: style(FontWeight.w600, colors.textPrimary),
                             ),
+                          Text(
+                            text,
+                            style: style(FontWeight.w400, colors.textSecondary),
                           ),
-                      ],
+                          if (time != null)
+                            Align(
+                              alignment: AlignmentDirectional.centerEnd,
+                              child: Text(
+                                time,
+                                style: style(FontWeight.w400, colors.textHint),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  /// [bubble] кнопкой, если есть [onTap].
+  Widget _tappable(Widget bubble) {
+    final onTap = this.onTap;
+    if (onTap == null) return bubble;
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: bubble,
         ),
       ),
     );

@@ -91,7 +91,11 @@ class PersonalizationOrderCard extends StatelessWidget {
             children: <Widget>[
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: _inset),
-                child: _header(theme),
+                child: PersonalizationOrderStatusHeader(
+                  title: title,
+                  delivery: delivery,
+                  status: status,
+                ),
               ),
               if (products.isNotEmpty)
                 SingleChildScrollView(
@@ -142,8 +146,36 @@ class PersonalizationOrderCard extends StatelessWidget {
       ),
     );
   }
+}
 
-  Widget _header(PersonalizationTheme theme) {
+/// Шапка заказа: полоса цвета [status] во всю высоту текста, через 12 — заголовок 20/28
+/// и под ним доставка 16/20. Шапка [PersonalizationOrderCard] и экрана деталей заказа
+/// (686:7267: там доставка Text/Hint). Из кита не экспортируется.
+class PersonalizationOrderStatusHeader extends StatelessWidget {
+  const PersonalizationOrderStatusHeader({
+    super.key,
+    required this.title,
+    this.delivery,
+    this.status = PersonalizationOrderStatus.neutral,
+    this.hintDelivery = false,
+  });
+
+  final String title;
+
+  /// `null` — без строки доставки.
+  final String? delivery;
+  final PersonalizationOrderStatus status;
+
+  /// Доставка цветом Text/Hint, как на экране деталей; иначе Text/Primary, как в
+  /// карточке.
+  final bool hintDelivery;
+
+  /// Толщина полосы статуса.
+  static const double barWidth = 4;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = PersonalizationTheme.of(context);
     final colors = theme.colors;
     final delivery = this.delivery;
     Widget text(
@@ -151,6 +183,7 @@ class PersonalizationOrderCard extends StatelessWidget {
       double fontSize,
       double lineHeight,
       FontWeight weight,
+      Color color,
     ) => Text(
       text,
       style: TextStyle(
@@ -160,7 +193,7 @@ class PersonalizationOrderCard extends StatelessWidget {
         fontWeight: weight,
         fontFamily: theme.fontFamily.familyFor(weight),
         package: theme.fontFamily.package,
-        color: colors.textPrimary,
+        color: color,
       ),
     );
     // Полоса во всю высоту текста рядом с ней.
@@ -170,7 +203,7 @@ class PersonalizationOrderCard extends StatelessWidget {
         spacing: PersonalizationSpacing.lg,
         children: <Widget>[
           SizedBox(
-            width: 4,
+            width: barWidth,
             child: DecoratedBox(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(theme.radius.rounded),
@@ -189,8 +222,15 @@ class PersonalizationOrderCard extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                text(title, 20, 28, FontWeight.w600),
-                if (delivery != null) text(delivery, 16, 20, FontWeight.w400),
+                text(title, 20, 28, FontWeight.w600, colors.textPrimary),
+                if (delivery != null)
+                  text(
+                    delivery,
+                    16,
+                    20,
+                    FontWeight.w400,
+                    hintDelivery ? colors.textHint : colors.textPrimary,
+                  ),
               ],
             ),
           ),

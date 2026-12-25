@@ -6,7 +6,9 @@ import 'package:rees46_sdk/models.dart';
 
 import '../demo_app.dart';
 import 'shop.dart';
+import 'shop_account.dart';
 import 'shop_cart.dart';
+import 'shop_cart_store.dart';
 import 'shop_category.dart';
 import 'shop_product.dart';
 import 'shop_products.dart';
@@ -15,13 +17,14 @@ import 'shop_search_field.dart';
 /// "Shop" — a demo shop built from the kit and the public SDK methods: the way a
 /// host would integrate them. It is the home of the "Shop" tab (see `DemoTabs`) and
 /// the whole app of `main_shop.dart`.
-/// Home has the kit's Header with the cart, a row with the search field and the popups
-/// menu, the shop's banners, the stories bar, the recommender block and the top-level
-/// categories; a tap on the field turns home into the instant search. From there the
-/// category, product, search, cart and order screens go on the tab's own navigator, so
-/// they open under the tab bar and back walks them in reverse. Every screen of the shop
-/// has the Header instead of an app bar. "Add to cart" puts the product into the shop's
-/// cart.
+/// Home has the kit's Header with the account (favorites, subscriptions) and the cart, a
+/// row with the search field and the popups menu, the shop's banners, the stories bar, the
+/// recommender block and the top-level categories; a tap on the field turns home into the
+/// instant search. From there the category, product, search, account, favorites,
+/// subscriptions, cart and order screens go on the tab's own navigator, so they open under
+/// the tab bar and back walks them in reverse. Every screen of the shop has the Header
+/// instead of an app bar. "Add to cart" puts the product into the shop's cart, a heart into
+/// the shop's favorites.
 ///
 /// The Android, iOS and React Native demos build the same shop.
 class ShopPane extends StatefulWidget {
@@ -51,6 +54,8 @@ class _ShopPaneState extends State<ShopPane> {
   @override
   void initState() {
     super.initState();
+    // Who is signed in is read at the start, so the account knows it when it opens.
+    ShopStores.customer(widget.shopId);
     _loadCategories();
   }
 
@@ -82,6 +87,10 @@ class _ShopPaneState extends State<ShopPane> {
         onCart: () {
           _search.currentState?.close();
           ShopCartScreen.open(context, widget.shopId);
+        },
+        onAccount: () {
+          _search.currentState?.close();
+          ShopAccountScreen.open(context, widget.shopId);
         },
       ),
       // Search mode puts the field with Cancel in place of the search row and the
@@ -189,26 +198,31 @@ class _ShopPaneState extends State<ShopPane> {
         if (_popularCount > 0)
           const SizedBox(height: PersonalizationSpacing.xl3),
         // Title from the response; hidden until its products arrive. The card button
-        // remembers the block as the source before the cart event goes out. The block
-        // has its own margins of 16.
-        PersonalizationRecommenderBlock(
-          code: shopRecommenderCode,
-          shopId: shopId,
-          actionText: shopAddToCartText,
-          onLoaded: (count) {
-            if (mounted && _popularCount != count) {
-              setState(() => _popularCount = count);
-            }
-          },
-          onProductTap: (product) =>
-              ShopProductScreen.open(context, shopId, product.id),
-          onProductAction: (product) => addCardToShopCart(
-            context,
-            shopId,
-            product,
-            blockCode: shopRecommenderCode,
+        // remembers the block as the source before the cart event goes out; the heart
+        // goes to the shop's favorites. The block has its own margins of 16.
+        ListenableBuilder(
+          listenable: ShopStores.favorites(shopId),
+          builder: (context, _) => PersonalizationRecommenderBlock(
+            code: shopRecommenderCode,
+            shopId: shopId,
+            actionText: shopAddToCartText,
+            onLoaded: (count) {
+              if (mounted && _popularCount != count) {
+                setState(() => _popularCount = count);
+              }
+            },
+            onProductTap: (product) =>
+                ShopProductScreen.open(context, shopId, product.id),
+            onProductAction: (product) => addCardToShopCart(
+              context,
+              shopId,
+              product,
+              blockCode: shopRecommenderCode,
+            ),
+            favoriteIds: ShopStores.favorites(shopId).ids,
+            onFavoriteChanged: ShopStores.favorites(shopId).set,
+            iconBuilder: shopIcon,
           ),
-          iconBuilder: shopIcon,
         ),
         Padding(padding: side, child: _categoriesSection(context)),
       ],

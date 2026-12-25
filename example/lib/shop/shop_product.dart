@@ -142,27 +142,33 @@ class _ShopProductScreenState extends State<ShopProductScreen> {
               for (final String code in _productBlocks) ...<Widget>[
                 if ((_blockCounts[code] ?? 0) > 0)
                   const SizedBox(height: PersonalizationSpacing.xl3),
-                // The block has its own margins of 16.
-                PersonalizationRecommenderBlock(
+                // The block has its own margins of 16; the hearts are the shop's
+                // favorites.
+                ListenableBuilder(
                   key: ValueKey<String>(code),
-                  code: code,
-                  itemId: widget.productId,
-                  shopId: widget.shopId,
-                  actionText: shopAddToCartText,
-                  onLoaded: (count) {
-                    if (mounted && _blockCounts[code] != count) {
-                      setState(() => _blockCounts[code] = count);
-                    }
-                  },
-                  onProductTap: (item) =>
-                      ShopProductScreen.open(context, widget.shopId, item.id),
-                  onProductAction: (item) => addCardToShopCart(
-                    context,
-                    widget.shopId,
-                    item,
-                    blockCode: code,
+                  listenable: ShopStores.favorites(widget.shopId),
+                  builder: (context, _) => PersonalizationRecommenderBlock(
+                    code: code,
+                    itemId: widget.productId,
+                    shopId: widget.shopId,
+                    actionText: shopAddToCartText,
+                    onLoaded: (count) {
+                      if (mounted && _blockCounts[code] != count) {
+                        setState(() => _blockCounts[code] = count);
+                      }
+                    },
+                    onProductTap: (item) =>
+                        ShopProductScreen.open(context, widget.shopId, item.id),
+                    onProductAction: (item) => addCardToShopCart(
+                      context,
+                      widget.shopId,
+                      item,
+                      blockCode: code,
+                    ),
+                    favoriteIds: ShopStores.favorites(widget.shopId).ids,
+                    onFavoriteChanged: ShopStores.favorites(widget.shopId).set,
+                    iconBuilder: shopIcon,
                   ),
-                  iconBuilder: shopIcon,
                 ),
               ],
             ],

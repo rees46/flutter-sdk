@@ -74,6 +74,15 @@ class PersonalizationInputField extends StatefulWidget {
     this.showPasswordLabel = 'Show password',
     this.hidePasswordLabel = 'Hide password',
     this.multiline = false,
+    this.keyboardType,
+    this.textInputAction,
+    this.autofillHints = const <String>[],
+    this.scrollPadding = const EdgeInsets.all(20),
+    this.iconEnd,
+    this.iconEndColor,
+    this.iconEndLabel,
+    this.focusNode,
+    this.autocorrect,
   }) : assert(step > 0);
 
   final TextEditingController? controller;
@@ -118,6 +127,44 @@ class PersonalizationInputField extends StatefulWidget {
   /// [onSubmitted] не зовётся. На другие типы не влияет.
   final bool multiline;
 
+  /// Клавиатура поля вместо той, что даёт тип: телефон, почта. `null` — по типу (у
+  /// Number — цифры, у Password — видимый пароль, у многострочного — текст со строками).
+  final TextInputType? keyboardType;
+
+  /// Кнопка действия на клавиатуре вместо той, что даёт тип: «дальше» в форме. `null` —
+  /// «искать» у Search, новая строка у многострочного, «готово» у остальных.
+  final TextInputAction? textInputAction;
+
+  /// Что автозаполнение системы может подставить в поле
+  /// (`AutofillHints.telephoneNumber`, `AutofillHints.email`). По умолчанию пусто — как
+  /// у [TextField]: поле участвует в автозаполнении без подсказок, как до этого
+  /// параметра; `null` — автозаполнение у поля выключено.
+  final Iterable<String>? autofillHints;
+
+  /// Сколько места вокруг поля держать видимым, когда к нему прокручивают (клавиатура
+  /// открылась): снизу — чтобы кнопка под полем не уходила под клавиатуру.
+  final EdgeInsets scrollPadding;
+
+  /// Иконка справа в однострочном поле типа Input — признак, а не кнопка: например,
+  /// «подтверждено» (`PersonalizationIcons.checkRosetteFill`). Размер — иконки поля
+  /// (32 · 24 · 24), от правого края — тот же отступ, что у текста слева, от текста — 8.
+  /// `null` — без неё; у других типов и у многострочного поля не рисуется.
+  final String? iconEnd;
+
+  /// Цвет [iconEnd]; `null` — Text/Hint.
+  final Color? iconEndColor;
+
+  /// Что скринридер читает за [iconEnd] («Verified»); `null` — иконку он пропускает.
+  final String? iconEndLabel;
+
+  /// Фокус поля, если хосту нужно ставить его сам (перевести к полю с ошибкой);
+  /// `null` — поле держит свой.
+  final FocusNode? focusNode;
+
+  /// Автоисправление клавиатуры; `null` — как у [TextField] (у Password выключено
+  /// всегда). Имена — `false`: исправление подменяет фамилии.
+  final bool? autocorrect;
+
   /// Подписи кнопок-иконок для скринридера: крестик Search, минус и плюс Number, иконка
   /// Password (по тому, что она сделает).
   final String clearLabel;
@@ -144,7 +191,9 @@ class PersonalizationInputField extends StatefulWidget {
 class _PersonalizationInputFieldState extends State<PersonalizationInputField> {
   late final TextEditingController _controller =
       widget.controller ?? TextEditingController();
-  final FocusNode _focusNode = FocusNode();
+  final FocusNode _ownFocusNode = FocusNode();
+
+  FocusNode get _focusNode => widget.focusNode ?? _ownFocusNode;
 
   /// Поле остаётся тем же, когда над или под ним появляется текст: ошибка приходит во
   /// время ввода, и терять из-за неё фокус нельзя.
@@ -167,9 +216,20 @@ class _PersonalizationInputFieldState extends State<PersonalizationInputField> {
   }
 
   @override
+  void didUpdateWidget(PersonalizationInputField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final old = oldWidget.focusNode ?? _ownFocusNode;
+    if (old != _focusNode) {
+      old.removeListener(_onFocusChanged);
+      _focusNode.addListener(_onFocusChanged);
+      _focused = _focusNode.hasFocus;
+    }
+  }
+
+  @override
   void dispose() {
     _focusNode.removeListener(_onFocusChanged);
-    _focusNode.dispose();
+    _ownFocusNode.dispose();
     _controller.removeListener(_onTextChanged);
     if (_ownsController) _controller.dispose();
     super.dispose();
@@ -269,9 +329,10 @@ class _PersonalizationInputFieldState extends State<PersonalizationInputField> {
               colors,
               // Высота многострочного поля — в строках, с учётом системного шрифта.
               MediaQuery.textScalerOf(context).scale(metrics.lineHeight),
-              EdgeInsets.only(
-                left: start == null ? _textInset(metrics) - _border : 0,
-                right: end == null ? _textInset(metrics) - _border : 0,
+              // По направлению текста: в RTL строка зеркалится, отступы — с ней.
+              EdgeInsetsDirectional.only(
+                start: start == null ? _textInset(metrics) - _border : 0,
+                end: end == null ? _textInset(metrics) - _border : 0,
                 top: inset,
                 bottom: inset,
               ),
@@ -315,7 +376,7 @@ class _PersonalizationInputFieldState extends State<PersonalizationInputField> {
     double inset,
   ) => switch (widget.type) {
     PersonalizationInputFieldType.search => Padding(
-      padding: EdgeInsets.fromLTRB(inset, inset, _gap, inset),
+      padding: EdgeInsetsDirectional.fromSTEB(inset, inset, _gap, inset),
       child: _icon(
         context,
         PersonalizationIcons.magnifier,
@@ -340,10 +401,37 @@ class _PersonalizationInputFieldState extends State<PersonalizationInputField> {
     _InputMetrics metrics,
     double inset,
   ) {
-    final padding = EdgeInsets.fromLTRB(_gap, inset, inset, inset);
+    final padding = EdgeInsetsDirectional.fromSTEB(_gap, inset, inset, inset);
     switch (widget.type) {
       case PersonalizationInputFieldType.input:
-        return null;
+        final icon = widget.iconEnd;
+        if (icon == null || _multiline) return null;
+        final mark = Padding(
+          // Справа — отступ текста типа Input: иконка стоит там, где кончился бы текст.
+          padding: EdgeInsetsDirectional.fromSTEB(
+            _gap,
+            inset,
+            metrics.paddingInput - _border,
+            inset,
+          ),
+          child: _icon(
+            context,
+            icon,
+            metrics,
+            widget.iconEndColor ?? colors.textHint,
+          ),
+        );
+        // Значок — часть поля: нажатие на него ставит фокус в поле, как на текст.
+        final tappable = GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          onTap: widget.enabled ? _focusNode.requestFocus : null,
+          child: mark,
+        );
+        final label = widget.iconEndLabel;
+        return label == null
+            ? ExcludeSemantics(child: tappable)
+            : Semantics(container: true, label: label, child: tappable);
       case PersonalizationInputFieldType.search:
         // Крестик — это очистка, поэтому он появляется только когда есть что чистить.
         if (_controller.text.isEmpty || !widget.enabled) return null;
@@ -412,8 +500,8 @@ class _PersonalizationInputFieldState extends State<PersonalizationInputField> {
       color: enabled ? colors.textSecondary : colors.textHint,
       metrics: metrics,
       padding: minus
-          ? EdgeInsets.fromLTRB(inset, inset, _gap, inset)
-          : EdgeInsets.fromLTRB(_gap, inset, inset, inset),
+          ? EdgeInsetsDirectional.fromSTEB(inset, inset, _gap, inset)
+          : EdgeInsetsDirectional.fromSTEB(_gap, inset, inset, inset),
       onTap: enabled ? () => _stepBy(direction) : null,
     );
   }
@@ -425,7 +513,7 @@ class _PersonalizationInputFieldState extends State<PersonalizationInputField> {
     required String label,
     required Color color,
     required _InputMetrics metrics,
-    required EdgeInsets padding,
+    required EdgeInsetsGeometry padding,
     required VoidCallback? onTap,
   }) {
     return Semantics(
@@ -448,7 +536,7 @@ class _PersonalizationInputFieldState extends State<PersonalizationInputField> {
     TextStyle style,
     PersonalizationColors colors,
     double lineHeight,
-    EdgeInsets padding,
+    EdgeInsetsGeometry padding,
   ) {
     if (widget.type == PersonalizationInputFieldType.select) {
       final filled = _controller.text.isNotEmpty;
@@ -474,25 +562,31 @@ class _PersonalizationInputFieldState extends State<PersonalizationInputField> {
         enabled: widget.enabled,
         onChanged: _changed,
         onSubmitted: _submitted,
-        textInputAction: widget.type == PersonalizationInputFieldType.search
-            ? TextInputAction.search
-            : _multiline
-            ? TextInputAction.newline
-            : TextInputAction.done,
+        textInputAction:
+            widget.textInputAction ??
+            (widget.type == PersonalizationInputFieldType.search
+                ? TextInputAction.search
+                : _multiline
+                ? TextInputAction.newline
+                : TextInputAction.done),
         minLines: _multiline ? 1 : null,
         maxLines: _multiline ? _maxLines : 1,
         textAlignVertical: _multiline ? TextAlignVertical.top : null,
         textAlign: number ? TextAlign.center : TextAlign.start,
-        keyboardType: number
-            ? TextInputType.numberWithOptions(
-                signed: _signed,
-                decimal: _decimal,
-              )
-            : password
-            ? TextInputType.visiblePassword
-            : _multiline
-            ? TextInputType.multiline
-            : null,
+        keyboardType:
+            widget.keyboardType ??
+            (number
+                ? TextInputType.numberWithOptions(
+                    signed: _signed,
+                    decimal: _decimal,
+                  )
+                : password
+                ? TextInputType.visiblePassword
+                : _multiline
+                ? TextInputType.multiline
+                : null),
+        autofillHints: widget.autofillHints,
+        scrollPadding: widget.scrollPadding,
         inputFormatters: number
             ? <FilteringTextInputFormatter>[
                 FilteringTextInputFormatter.allow(
@@ -504,7 +598,7 @@ class _PersonalizationInputFieldState extends State<PersonalizationInputField> {
             : null,
         obscureText: password && !_revealed,
         enableSuggestions: !password,
-        autocorrect: password ? false : null,
+        autocorrect: password ? false : widget.autocorrect,
         style: style,
         // Отступы внутри: строка текста ниже поля, а нажимается всё поле.
         decoration:

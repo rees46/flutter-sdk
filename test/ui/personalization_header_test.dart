@@ -295,6 +295,19 @@ void main() {
       );
     });
 
+    testWidgets('details: the letters of the avatar are not read apart, the '
+        'name is next to them', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await _pump(
+        tester,
+        const PersonalizationPageTitle.details(title: 'Orders', initials: 'O'),
+      );
+      expect(find.text('O'), findsOneWidget);
+      expect(find.bySemanticsLabel('O'), findsNothing);
+      expect(find.bySemanticsLabel('Orders'), findsOneWidget);
+      semantics.dispose();
+    });
+
     testWidgets('details: a small avatar, 8 to the texts, 4 between them', (
       tester,
     ) async {
